@@ -1,0 +1,3 @@
+module qs.Services
+singleton WellbeingService 1.0 WellbeingService.qml
+singleton DMSService 1.0 DMSService.qml

@@ -1,0 +1,8 @@
+# Local tooling and AI working directories are not part of the plugin.
+.agents/
+.codex/
+.ai/
+__pycache__/
+*.pyc
+*.sqlite3*
+.pytest_cache/

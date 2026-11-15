@@ -1,0 +1,80 @@
+// UI date, chart, and label helpers; delegates established archive formatting to the shared module.
+.pragma library
+.import "../../Format.js" as Shared
+
+function dateKey(date) { return Shared.dateKey(date); }
+function duration(seconds) { return Shared.duration(seconds); }
+function delta(value) { return Shared.delta(value); }
+function shifted(selection, direction) { return Shared.shifted(selection, direction); }
+
+function parseDate(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+        return null;
+    const date = new Date(value + "T12:00:00");
+    return Number.isFinite(date.getTime()) && dateKey(date) === value && date.getFullYear() >= 2 ? date : null;
+}
+
+function validSelection(selection, today) {
+    if (!["day", "week", "month", "year", "custom", "all"].includes(selection.kind))
+        return false;
+    if (selection.kind === "all")
+        return true;
+    if (selection.kind === "custom")
+        return !!parseDate(selection.start) && !!parseDate(selection.end) && selection.start <= selection.end && selection.end <= today;
+    return !!parseDate(selection.anchor) && selection.anchor <= today;
+}
+
+function compactDuration(seconds) {
+    const minutes = Math.floor(Math.abs(seconds || 0) / 60);
+    return minutes < 60 ? minutes + "m" : Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+}
+
+function periodLabel(period, kind, locale) {
+    if (!period)
+        return "—";
+    const start = parseDate(period.start);
+    const end = parseDate(period.end);
+    if (!start || !end)
+        return "—";
+    if (kind === "month")
+        return start.toLocaleDateString(locale, "MMMM yyyy");
+    if (kind === "year")
+        return start.toLocaleDateString(locale, "yyyy");
+    if (period.start === period.end)
+        return start.toLocaleDateString(locale, "ddd, d MMM yyyy");
+    return start.toLocaleDateString(locale, "d MMM") + " – " + end.toLocaleDateString(locale, "d MMM yyyy");
+}
+
+function bucketSelection(bucket) {
+    const monthly = /^\d{4}-\d{2}$/.test(bucket.date || "");
+    return {kind: monthly ? "month" : "day", anchor: bucket.date + (monthly ? "-01" : "")};
+}
+
+function chartGeometry(count, viewport, scrollable, minimumSlot, gap) {
+    const slot = Math.max(scrollable ? minimumSlot : 0, Math.max(0, viewport) / Math.max(1, count));
+    return {slot: slot, bar: Math.max(1, slot - Math.min(gap, slot * 0.4)), width: slot * count};
+}
+
+function chartBuckets(report) {
+    if (!report)
+        return [];
+    if (!["week", "month", "year"].includes(report.period))
+        return report.chart || [];
+    const source = {};
+    for (const bucket of report.chart || [])
+        source[bucket.date] = bucket;
+    const cursor = parseDate(report.current.start);
+    const end = parseDate(report.current.end);
+    const result = [];
+    if (!cursor || !end)
+        return report.chart || [];
+    while (cursor <= end) {
+        const key = report.period === "year" ? dateKey(cursor).slice(0, 7) : dateKey(cursor);
+        result.push(source[key] || {date: key, seconds: 0, observed_days: 0});
+        if (report.period === "year")
+            cursor.setMonth(cursor.getMonth() + 1);
+        else
+            cursor.setDate(cursor.getDate() + 1);
+    }
+    return result;
+}
