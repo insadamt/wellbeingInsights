@@ -83,8 +83,16 @@ def query(db, payload):
     kind, start, end, prior_start, prior_end = periods(payload, today, earliest)
     current = aggregate(db, start, end, today)
     previous = aggregate(db, prior_start, prior_end, today)
-    # Unknown historical zeros cannot establish a valid comparison baseline.
-    available = bool(current["available"] and previous and previous["available"])
+    # Imported gaps must not suppress comparisons between genuine recorded totals.
+    available = bool(current["observed_days"] and previous and previous["observed_days"])
+    reason = ("all_time" if previous is None else "no_current_records" if not current["observed_days"]
+              else "no_previous_records" if not previous["observed_days"]
+              else "zero_baseline" if previous["total"] == 0 else "recorded_totals")
+    comparison = {"available": available, "reason": reason,
+                  "current_observed_days": current["observed_days"],
+                  "current_calendar_days": current["calendar_days"],
+                  "previous_observed_days": previous["observed_days"] if previous else 0,
+                  "previous_calendar_days": previous["calendar_days"] if previous else 0}
     previous_apps = previous["apps"] if previous else {}
     apps = [{"id": app, "seconds": current["apps"].get(app, 0),
              "share": current["apps"].get(app, 0) / current["total"] * 100 if current["total"] else 0,
@@ -109,7 +117,7 @@ def query(db, payload):
     current.pop("apps")
     if previous:
         previous.pop("apps")
-    return {"period": kind, "current": current, "previous": previous,
+    return {"period": kind, "current": current, "previous": previous, "comparison": comparison,
             "total_delta": delta(current["total"], previous["total"] if previous else 0, available),
             "average_delta": delta(current["average"], previous["average"] if previous else 0, available),
             "apps": apps, "chart": list(buckets.values()), "monthly": monthly,

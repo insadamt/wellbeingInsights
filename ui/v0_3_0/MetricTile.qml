@@ -10,6 +10,8 @@ DCard {
     property string detail: ""
     property string iconName: "schedule"
     property var delta: null
+    property var comparison: null
+    property bool omitComparison: false
     property bool showDelta: true
     property bool prominent: false
     Accessible.name: label + ", " + value
@@ -48,8 +50,9 @@ DCard {
         }
         DeltaBadge {
             width: Math.min(implicitWidth, parent.width)
-            visible: root.showDelta
+            visible: root.showDelta && !root.omitComparison
             delta: root.delta
+            comparison: root.comparison
             foreground: root.prominent ? root.contentColor : delta?.seconds > 0 ? Theme.tertiary : Theme.primary
         }
         StyledText {

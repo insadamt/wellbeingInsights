@@ -9,8 +9,8 @@ import shutil
 import tempfile
 
 RUNTIME_FILES = ("plugin.json", "Format.js", "InsightsDaemon.qml", "InsightsTab.qml",
-                 "InsightsCard.qml", "InsightsSettings.qml", "ui/v0_2_0/MetricTile.qml", "ui/v0_2_0/UsageChart.qml",
-                 "ui/v0_2_0/DeltaBadge.qml", "ui/v0_2_0/AppUsageRow.qml", "ui/v0_2_0/PeriodNavigation.qml", "ui/v0_2_0/Presentation.js")
+                 "InsightsCard.qml", "InsightsSettings.qml", "ui/v0_3_0/MetricTile.qml", "ui/v0_3_0/UsageChart.qml",
+                 "ui/v0_3_0/DeltaBadge.qml", "ui/v0_3_0/AppUsageRow.qml", "ui/v0_3_0/PeriodNavigation.qml", "ui/v0_3_0/Presentation.js", "ui/v0_3_0/Curve.js")
 
 
 def install(destination):

@@ -32,9 +32,11 @@ Use the Day, Week, Month, Year, Custom, and All time chips to change periods. Ar
 
 Day/week/month/year compare against the **whole previous calendar period**, even while the selected period is unfinished. Custom ranges compare with the immediately preceding range of the same number of days. All time has no baseline. No partial-period badge or message is displayed.
 
-Each total, daily average, and app row shows a signed time difference and percentage. A zero baseline gives a time delta and `—` for percentage. Missing or uncertain date coverage gives `—` for the comparison. An absent app in a known day counts as zero. Apps present only in the previous period remain in the list with negative deltas.
+Totals, daily averages, and app rows show compact changes such as **+55m · +8.5%** whenever both periods have recorded data, even when some dates are missing. Hover or focus a badge for recorded-day coverage and the full value. A known zero baseline shows a time delta and `—` for percentage. An absent baseline shows **No comparison**, with an explanatory tooltip. All Time omits comparison badges. Apps present only in the previous period remain in the list with negative deltas.
 
-Daily averages divide by elapsed calendar days for an ongoing period and all days for a completed one. Months can differ in length, so compare averages as well as totals. Year charts use monthly buckets; custom/all-time charts switch to months above 92 days. Day/week/month/year charts fit the panel width; long custom/all-time charts can scroll horizontally. Hover or focus a bar for exact values; click or press Enter to open its day/month. Left/right arrows move between focused bars. Future calendar slots cannot be activated.
+Daily averages divide by elapsed calendar days for an ongoing period and all days for a completed one. Months can differ in length, so compare averages as well as totals. **Day view hides the chart**, shows one prominent total, and summarizes the most-used app. Longer periods keep three statistic cards and a smooth rounded line chart. Week/Month/Year fit the panel; long Custom/All Time charts can scroll. Year charts use monthly buckets; custom/all-time charts switch to months above 92 days.
+
+Hover or keyboard-focus the trend for a crosshair and exact date/duration. Left/right arrows move through recorded points; clicking or pressing Enter opens the point's day/month. Unknown or future dates break the line, known zero values remain real zero points, and a lone observed value appears as a dot. The curve is bounded by real endpoint values, avoiding invented spikes. No continuous animation or repaint timer runs in the background.
 
 App rows show desktop icons (with a generic fallback), duration, share of usage, and a signed comparison badge. Search filters by application name while retaining usage order. The entire dashboard uses one vertical scroll area; narrower panels stack statistics and app details. The overview card uses the same tonal styling and reduces app rows at small sizes. Surfaces, accents, focus states, and motion settings follow DMS.
 
@@ -76,7 +78,7 @@ The bridge check uses a temporary offscreen Quickshell configuration, synthetic 
 QML linting needs DMS's generated tooling imports (a directory containing the `qs` module):
 
 ```bash
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v0_2_0/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v0_3_0/*.qml
 ```
 
 During development this was checked against a source-only import tree from DMS v2.1.2 and its pinned shared-widget revision. The archive tests use temporary databases and never change the live archive.

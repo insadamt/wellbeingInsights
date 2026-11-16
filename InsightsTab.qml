@@ -2,17 +2,21 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import "ui/v0_2_0" as UI
+import "ui/v0_3_0" as UI
 import qs.Services
 import qs.DCommon.Widgets
+import qs.Modules.ControlCenter.Widgets
 import qs.Modules.Plugins
 import qs.Modules.DDash
-import "ui/v0_2_0/Presentation.js" as Format
+import "ui/v0_3_0/Presentation.js" as Format
 
 DashTabComponent {
     id: root
     readonly property var controller: pluginService?.getGlobalVar(pluginId, "controller", null) ?? null
     readonly property var report: controller?.results.selection ?? null
+    readonly property bool dayView: selection.kind === "day"
+    readonly property bool allTimeView: selection.kind === "all"
+    readonly property var topApp: (report?.apps ?? []).find(app => app.seconds > 0) ?? null
     property var selection: ({kind: "day", anchor: Format.dateKey(new Date())})
     property bool restored: false
     property Item navigationFocus: null
@@ -137,7 +141,7 @@ DashTabComponent {
             Grid {
                 id: metrics
                 width: parent.width
-                columns: width >= Theme.fontSizeMedium * 40 ? 3 : 1
+                columns: !root.dayView && width >= Theme.fontSizeMedium * 40 ? 3 : 1
                 spacing: Theme.spacingS
                 readonly property real tileWidth: (width - spacing * (columns - 1)) / columns
                 readonly property real tileHeight: Math.max(total.implicitHeight, average.implicitHeight, peak.implicitHeight)
@@ -150,18 +154,24 @@ DashTabComponent {
                     prominent: true
                     value: Format.compactDuration(root.report?.current.total)
                     delta: root.report?.total_delta
+                    comparison: root.report?.comparison
+                    omitComparison: root.allTimeView
                 }
                 UI.MetricTile {
                     id: average
+                    visible: !root.dayView
                     width: metrics.tileWidth
                     height: metrics.tileHeight
                     label: I18n.trFor(root.pluginId, "Daily average")
                     iconName: "query_stats"
                     value: Format.compactDuration(root.report?.current.average)
                     delta: root.report?.average_delta
+                    comparison: root.report?.comparison
+                    omitComparison: root.allTimeView
                 }
                 UI.MetricTile {
                     id: peak
+                    visible: !root.dayView
                     width: metrics.tileWidth
                     height: metrics.tileHeight
                     label: I18n.trFor(root.pluginId, "Highest usage")
@@ -173,15 +183,29 @@ DashTabComponent {
             }
 
             UI.UsageChart {
+                visible: !root.dayView
                 width: parent.width
-                height: implicitHeight
+                height: visible ? implicitHeight : 0
                 pluginId: root.pluginId
-                live: root.live
+                live: root.live && !root.dayView
                 period: root.selection.kind
                 buckets: root.live ? Format.chartBuckets(root.report) : []
                 onBucketActivated: next => root.select(next)
             }
 
+            Row {
+                visible: root.dayView && !!root.topApp
+                width: parent.width
+                spacing: Theme.spacingS
+                CcAppIcon { appId: root.topApp?.id ?? ""; iconSize: Theme.iconSize }
+                StyledText {
+                    width: parent.width - Theme.iconSize - Theme.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.topApp ? I18n.trFor(root.pluginId, "Most used: %1 · %2").arg(WellbeingService.appName(root.topApp.id)).arg(Format.compactDuration(root.topApp.seconds)) : ""
+                    color: Theme.surfaceVariantText
+                    elide: Text.ElideRight
+                }
+            }
             Row {
                 width: parent.width
                 spacing: Theme.spacingS
@@ -210,6 +234,8 @@ DashTabComponent {
             required property int index
             width: apps.width
             app: modelData
+            comparison: root.report?.comparison
+            omitComparison: root.allTimeView
             firstInGroup: index === 0
             lastInGroup: index === root.filteredApps.length - 1
         }

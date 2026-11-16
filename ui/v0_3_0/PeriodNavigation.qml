@@ -79,10 +79,9 @@ Column {
             onClicked: root.selectionRequested(Format.shifted(root.selection, -1))
         }
         DButton {
-            width: Math.max(Theme.buttonHeightXS, parent.width - Theme.buttonHeightXS * 2 - todayButton.width - parent.spacing * 3)
-            text: root.width < Theme.fontSizeMedium * 35 ? I18n.trFor(root.pluginId, "Dates") : Format.periodLabel(root.report?.current, root.selection.kind, Qt.locale())
+            text: I18n.trFor(root.pluginId, "Dates")
             iconName: "calendar_month"
-            variant: "tonal"
+            variant: "text"
             buttonHeight: Theme.buttonHeightXS
             tooltipText: I18n.trFor(root.pluginId, "Choose dates")
             onClicked: root.editDates()

@@ -99,11 +99,38 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(result["previous"]["average"], 100)
         self.assertEqual(result["total_delta"]["seconds"], -1600)
 
-    def test_missing_days_suppress_incomplete_period_deltas(self):
+    def test_gaps_compare_recorded_totals(self):
         self.import_day(date="2026-10-31", active=3100)
         self.import_day(active=1500)
         result = self.report(kind="month")
         self.assertEqual(result["current"]["total"], 1500)
+        self.assertEqual(result["total_delta"]["seconds"], -1600)
+        self.assertEqual(result["comparison"]["reason"], "recorded_totals")
+        self.assertEqual(result["comparison"]["previous_observed_days"], 1)
+
+    def test_missing_baseline_has_explicit_reason(self):
+        self.import_day(active=1500)
+        result = self.report(kind="month")
+        self.assertIsNone(result["total_delta"]["percent"])
+        self.assertEqual(result["comparison"]["reason"], "no_previous_records")
+        self.assertFalse(result["comparison"]["available"])
+
+    def test_known_zero_baseline_is_not_missing(self):
+        self.import_day(date="2026-11-14", active=0)
+        self.import_day(active=300)
+        result = self.report()
+        self.assertEqual(result["total_delta"], {"seconds": 300, "percent": None})
+        self.assertEqual(result["comparison"]["reason"], "zero_baseline")
+        self.assertTrue(result["comparison"]["available"])
+
+    def test_all_time_comparison_is_explicitly_disabled(self):
+        self.import_day()
+        self.assertEqual(self.report(kind="all")["comparison"]["reason"], "all_time")
+
+    def test_no_current_records_does_not_claim_negative_usage(self):
+        self.import_day(date="2026-11-14")
+        result = self.report()
+        self.assertEqual(result["comparison"]["reason"], "no_current_records")
         self.assertIsNone(result["total_delta"]["seconds"])
 
     def test_previous_only_app_gets_negative_delta(self):

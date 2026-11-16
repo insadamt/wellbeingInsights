@@ -9,9 +9,11 @@ import "Presentation.js" as Format
 DListItem {
     id: root
     property var app: ({id: "", seconds: 0, share: 0, delta: null})
+    property var comparison: null
+    property bool omitComparison: false
     readonly property bool compact: width < Theme.fontSizeMedium * 35
     readonly property string appName: WellbeingService.appName(app.id)
-    height: compact ? Theme.iconSizeLarge + Theme.spacingL * 2 + Theme.fontSizeSmall * 3 : Theme.iconSizeLarge + Theme.spacingL * 2
+    height: Math.max(Theme.iconSizeLarge, compact ? nameBlock.implicitHeight : numbers.implicitHeight) + Theme.spacingM * 2
     surfaceColor: Theme.surfaceContainerHigh
     Accessible.name: appName + ", " + Format.compactDuration(app.seconds) + ", " + Format.delta(app.delta)
 
@@ -51,7 +53,7 @@ DListItem {
                 font.pixelSize: Theme.fontSizeSmall
             }
         }
-        DeltaBadge { width: Math.min(implicitWidth, parent.width); visible: root.compact; delta: root.app.delta }
+        DeltaBadge { width: Math.min(implicitWidth, parent.width); visible: root.compact && !root.omitComparison; delta: root.app.delta; comparison: root.comparison }
         Rectangle {
             visible: root.compact
             width: parent.width
@@ -90,13 +92,13 @@ DListItem {
         anchors.rightMargin: Theme.spacingM
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.spacingS
-        width: Math.max(badge.implicitWidth, Theme.fontSizeMedium * 8)
+        width: Math.max(root.omitComparison ? 0 : badge.implicitWidth, Theme.fontSizeMedium * 8)
         StyledText {
             anchors.right: parent.right
             text: Format.compactDuration(root.app.seconds)
             font.weight: Theme.fontWeightMedium
             color: root.contentColor
         }
-        DeltaBadge { id: badge; anchors.right: parent.right; delta: root.app.delta }
+        DeltaBadge { id: badge; anchors.right: parent.right; visible: !root.omitComparison; delta: root.app.delta; comparison: root.comparison }
     }
 }

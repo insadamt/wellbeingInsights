@@ -4,7 +4,13 @@
 
 function dateKey(date) { return Shared.dateKey(date); }
 function duration(seconds) { return Shared.duration(seconds); }
-function delta(value) { return Shared.delta(value); }
+function delta(value) {
+    if (value?.seconds === null || value?.seconds === undefined)
+        return "—";
+    const sign = value.seconds > 0 ? "+" : value.seconds < 0 ? "−" : "";
+    const percent = value.percent === null || value.percent === undefined ? "—" : (value.percent > 0 ? "+" : "") + value.percent.toFixed(1) + "%";
+    return sign + compactDuration(value.seconds) + " · " + percent;
+}
 function shifted(selection, direction) { return Shared.shifted(selection, direction); }
 
 function parseDate(value) {

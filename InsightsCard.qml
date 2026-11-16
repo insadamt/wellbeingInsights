@@ -2,12 +2,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import "ui/v0_2_0" as UI
+import "ui/v0_3_0" as UI
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
 import qs.Modules.ControlCenter.Widgets
-import "ui/v0_2_0/Presentation.js" as Format
+import "ui/v0_3_0/Presentation.js" as Format
 
 DashCardComponent {
     id: root
@@ -37,7 +37,7 @@ DashCardComponent {
                 elide: Text.ElideRight
             }
         }
-        UI.DeltaBadge { id: delta; width: Math.min(implicitWidth, parent.width); delta: root.report?.total_delta; foreground: root.contentColor }
+        UI.DeltaBadge { id: delta; width: Math.min(implicitWidth, parent.width); delta: root.report?.total_delta; comparison: root.report?.comparison; foreground: root.contentColor }
         Repeater {
             model: root.live ? (root.report?.apps ?? []).filter(app => app.seconds > 0).slice(0, root.visibleAppCount) : []
             Row {

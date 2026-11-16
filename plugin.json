@@ -2,22 +2,36 @@
   "id": "wellbeingInsights",
   "name": "Digital Wellbeing Insights",
   "description": "Permanent screen-time history, statistics, and automatic period comparisons using DMS tracking.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "Wellbeing Insights contributors",
   "type": "composite",
   "icon": "digital_wellbeing",
-  "capabilities": ["daemon", "dash-tab", "dash-card"],
+  "capabilities": [
+    "daemon",
+    "dash-tab",
+    "dash-card"
+  ],
   "components": {
     "daemon": "./InsightsDaemon.qml",
     "dash": "./InsightsTab.qml",
     "dashCard": "./InsightsCard.qml"
   },
   "settings": "./InsightsSettings.qml",
-  "permissions": ["settings_read", "settings_write"],
+  "permissions": [
+    "settings_read",
+    "settings_write"
+  ],
   "requires_dms": ">=2.1.2",
   "dash": {
     "title": "Digital Wellbeing",
     "icon": "digital_wellbeing",
-    "card": {"title": "Screen time", "w": 2, "h": 2, "minW": 2, "minH": 1, "maxH": 3}
+    "card": {
+      "title": "Screen time",
+      "w": 2,
+      "h": 2,
+      "minW": 2,
+      "minH": 1,
+      "maxH": 3
+    }
   }
 }
