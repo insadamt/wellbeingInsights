@@ -14,15 +14,42 @@ Item {
     property string generation: ""
     property int serial: 0
     property var pages: ({})
+    property var dirtyPages: ({})
+    property string contextKey: ""
     property var pending: ({})
     property var slots: ({})
     property var order: []
     property int total: 0
-    onReportChanged: reset()
+    onReportChanged: refreshReport()
     onSearchChanged: debounce.restart()
-    onLiveChanged: if (live && report && !pages[0]) requestPage(0)
+    onLiveChanged: {
+        if (!live || !report) return;
+        if (!pages[0]) requestPage(0);
+        for (const page of Object.keys(dirtyPages)) requestPage(Number(page));
+    }
 
+    function reportContext() {
+        return JSON.stringify([report?.period, report?.current?.start, report?.current?.end, search, currentOnly]);
+    }
+    function refreshReport() {
+        if (!report || reportContext() !== contextKey) { reset(); return; }
+        generation = "apps:" + Date.now() + ":" + (++serial) + ":";
+        pending = {}; slots = {};
+        const dirty = {};
+        for (const page of Object.keys(pages)) dirty[page] = true;
+        dirtyPages = dirty;
+        // Keep visible rows while refreshing their pages so the list model never collapses to zero.
+        if (!search && !currentOnly) {
+            total = report.apps_total ?? report.apps?.length ?? 0;
+            const next = Object.assign({}, pages);
+            if (next[0]) { next[0] = report.apps ?? []; delete dirtyPages[0]; }
+            pages = next;
+        } else pages = Object.assign({}, pages);
+        if (live && (currentOnly || search) && !pages[0]) requestPage(0);
+    }
     function reset() {
+        contextKey = reportContext();
+        dirtyPages = {};
         generation = "apps:" + Date.now() + ":" + (++serial) + ":";
         pending = {}; slots = {}; order = []; pages = {};
         total = search || currentOnly ? 0 : report?.apps_total ?? report?.apps?.length ?? 0;
@@ -32,7 +59,7 @@ Item {
     function row(index) { return pages[Math.floor(index / 50)]?.[index % 50] ?? null; }
     function requestRow(index) { if (index >= 0) requestPage(Math.floor(index / 50)); }
     function requestPage(page) {
-        if (!live || !controller || !report || pages[page] || pending[page]) return;
+        if (!live || !controller || !report || (pages[page] && !dirtyPages[page]) || pending[page]) return;
         const slot = page % 3;
         const nextPending = Object.assign({}, pending);
         if (slots[slot] !== undefined) delete nextPending[slots[slot]];
@@ -49,6 +76,7 @@ Item {
             let nextOrder = order.filter(value => value !== page).concat(page);
             const next = Object.assign({}, pages, {[page]: result.apps});
             while (nextOrder.length > 3) delete next[nextOrder.shift()];
+            const nextDirty = Object.assign({}, dirtyPages); delete nextDirty[page]; dirtyPages = nextDirty;
             const nextPending = Object.assign({}, pending); delete nextPending[page];
             pending = nextPending; order = nextOrder; total = result.total; pages = next;
         }

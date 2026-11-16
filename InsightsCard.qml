@@ -2,11 +2,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import "ui/v0_8_3" as UI
+import "ui/v0_8_7" as UI
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
-import "ui/v0_8_3/Presentation.js" as Format
+import "ui/v0_8_7/Presentation.js" as Format
 
 DashCardComponent {
     id: root
@@ -15,7 +15,7 @@ DashCardComponent {
     readonly property real summaryHeight: Theme.fontSizeXXLarge + delta.implicitHeight + Theme.spacingS * 2
     readonly property int visibleAppCount: Math.max(0, Math.min(3, Math.floor((height - pad * 2 - Theme.fontSizeMedium - summaryHeight) / (Theme.iconSize + Theme.spacingS))))
     title: I18n.trFor(pluginId, "Screen time")
-    tone: "primary"
+    color: Theme.surfaceContainerHigh
     clickable: true
     opensTab: false
     onClicked: controller?.openWindow()
@@ -28,7 +28,7 @@ DashCardComponent {
         Row {
             width: parent.width
             spacing: Theme.spacingS
-            DIcon { anchors.verticalCenter: parent.verticalCenter; name: "schedule"; size: Theme.iconSizeMedium; color: root.accentColor }
+            DIcon { anchors.verticalCenter: parent.verticalCenter; name: "schedule"; size: Theme.iconSizeMedium; color: root.contentColor }
             StyledText {
                 width: parent.width - Theme.iconSizeMedium - Theme.spacingS
                 text: Format.compactDuration(root.report?.current.total)
@@ -38,7 +38,7 @@ DashCardComponent {
                 elide: Text.ElideRight
             }
         }
-        UI.DeltaBadge { id: delta; width: Math.min(implicitWidth, parent.width); delta: root.report?.total_delta; comparison: root.report?.comparison; foreground: root.contentColor }
+        UI.DeltaBadge { id: delta; width: Math.min(implicitWidth, parent.width); delta: root.report?.total_delta; comparison: root.report?.comparison }
         Repeater {
             model: root.live ? (root.report?.apps ?? []).filter(app => app.seconds > 0).slice(0, root.visibleAppCount) : []
             Row {

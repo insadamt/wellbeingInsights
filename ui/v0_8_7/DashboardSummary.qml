@@ -22,7 +22,7 @@ DashTabComponent {
         Row {
             width: parent.width
             spacing: Theme.spacingS
-            DIcon { anchors.verticalCenter: parent.verticalCenter; name: "digital_wellbeing"; size: Theme.iconSizeLarge; color: Theme.primary }
+            DIcon { anchors.verticalCenter: parent.verticalCenter; name: "digital_wellbeing"; size: Theme.iconSizeLarge; color: Theme.surfaceText }
             StyledText { width: parent.width - Theme.iconSizeLarge - openButton.width - parent.spacing * 2; anchors.verticalCenter: parent.verticalCenter; text: I18n.trFor(root.pluginId, "Today"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
             DActionButton { id: openButton; objectName: "wellbeingOpenInsights"; iconName: "open_in_new"; tooltipText: I18n.trFor(root.pluginId, "Open full insights"); onClicked: root.controller?.openWindow() }
         }
@@ -36,7 +36,7 @@ DashTabComponent {
                 StyledText { text: I18n.trFor(root.pluginId, "Screen time"); color: Theme.surfaceVariantText }
                 Flow {
                     width: parent.width; spacing: Theme.spacingM
-                    StyledText { text: root.report ? Format.compactDuration(root.report.current.total) : "—"; font.pixelSize: Theme.fontSizeXXLarge; font.weight: Theme.fontWeightMedium }
+                    StyledText { text: root.report ? Format.compactDuration(root.report.current.total) : "—"; color: Theme.surfaceText; font.pixelSize: Theme.fontSizeXXLarge; font.weight: Theme.fontWeightMedium }
                     DeltaBadge { delta: root.report?.total_delta; comparison: root.report?.comparison }
                 }
             }

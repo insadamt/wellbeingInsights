@@ -1,4 +1,4 @@
-// Tonal metric card with a clear value hierarchy; depends on DMS card roles and DeltaBadge.
+// Neutral metric card with a clear value hierarchy; depends on DMS card roles and DeltaBadge.
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
@@ -15,9 +15,9 @@ DCard {
     property bool showDelta: true
     property bool prominent: false
     Accessible.name: label + ", " + value
-    tone: prominent ? "primary" : ""
+    color: Theme.surfaceContainerHigh
     border.width: Theme.outlineWidth
-    border.color: Theme.withAlpha(prominent ? contentColor : Theme.outline, Theme.stateLayerFocus * 2)
+    border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
     implicitHeight: labels.implicitHeight + pad * 2
     radius: Theme.cornerRadius
 
@@ -28,7 +28,7 @@ DCard {
         Row {
             width: parent.width
             spacing: Theme.spacingS
-            DIcon { name: root.iconName; size: Theme.iconSizeMedium; color: root.accentColor }
+            DIcon { name: root.iconName; size: Theme.iconSizeMedium; color: root.contentColor }
             StyledText {
                 width: parent.width - Theme.iconSizeMedium - Theme.spacingS
                 anchors.verticalCenter: parent.verticalCenter
@@ -53,7 +53,6 @@ DCard {
             visible: root.showDelta && !root.omitComparison
             delta: root.delta
             comparison: root.comparison
-            foreground: root.prominent ? root.contentColor : delta?.seconds > 0 ? Theme.tertiary : Theme.primary
         }
         StyledText {
             visible: !root.showDelta && root.detail !== ""

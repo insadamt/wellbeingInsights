@@ -1,4 +1,4 @@
-// Tonal comparison tag separates time and percentage for scanning; depends on DMS theme and coverage metadata.
+// Neutral comparison tag separates time and percentage without judging usage changes; depends on DMS theme and coverage metadata.
 import QtQuick
 import qs.Common
 import qs.DCommon.Common as DCommon
@@ -9,7 +9,7 @@ Rectangle {
     id: root
     property var delta: null
     property var comparison: null
-    property color foreground: delta?.seconds > 0 ? Theme.tertiary : Theme.primary
+    property color foreground: Theme.surfaceVariantText
     readonly property bool available: delta?.seconds !== null && delta?.seconds !== undefined
     readonly property bool changed: available && delta.seconds !== 0
     readonly property color ink: changed ? foreground : Theme.surfaceVariantText

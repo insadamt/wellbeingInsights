@@ -12,6 +12,7 @@ DCard {
     property var report: null
     property bool loading: false
     property bool live: false
+    onAppIdChanged: scroll.contentY = 0
     signal closeRequested()
     signal periodRequested(var selection)
     signal mergeRequested(string appId)
@@ -19,6 +20,7 @@ DCard {
     ReportTransition { id: transition; incoming: root.report; live: root.live }
     DFlickable {
         id: scroll
+        objectName: "wellbeingDetailScroll"
         anchors.fill: parent
         contentWidth: width
         contentHeight: content.implicitHeight
@@ -36,7 +38,8 @@ DCard {
                 DActionButton { id: mergeButton; iconName: "merge"; tooltipText: I18n.trFor("wellbeingInsights", "Combine with another app"); enabled: !!root.report?.app; onClicked: root.mergeRequested(root.report.app.canonical_id) }
             }
             Row {
-                visible: root.loading
+                height: Theme.iconSizeSmall
+                opacity: root.loading ? 1 : 0
                 spacing: Theme.spacingS
                 DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && root.loading }
                 StyledText { text: I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.surfaceVariantText }
@@ -44,14 +47,14 @@ DCard {
             Column {
                 width: parent.width
                 spacing: Theme.spacingM
-                opacity: transition.contentOpacity * (root.loading ? 0.65 : 1)
+                opacity: transition.contentOpacity
                 StatisticsCards { width: parent.width; report: transition.displayed; appMode: true }
                 Loader {
                     width: parent.width; height: active ? implicitHeight : 0
-                    active: root.live && !!transition.displayed && transition.displayed.period !== "day"
+                    active: !!transition.displayed && transition.displayed.period !== "day"
                     visible: active
                     sourceComponent: UsageChart {
-                        live: root.live && !root.loading
+                        live: root.live
                         period: transition.displayed?.period ?? "day"
                         buckets: Dates.chartBuckets(transition.displayed)
                         scrollHost: scroll

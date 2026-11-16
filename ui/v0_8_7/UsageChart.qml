@@ -33,7 +33,7 @@ DCard {
     readonly property real renderScale: 2
     readonly property var visibleTicks: axisTicks()
     readonly property color strokeColor: Theme.primary
-    readonly property color fillColor: Theme.withAlpha(Theme.primary, Theme.stateLayerFocus)
+    readonly property color fillColor: Theme.withAlpha(strokeColor, 0.08)
     signal bucketActivated(var selection)
     title: I18n.trFor(pluginId, "Usage over time")
     implicitHeight: plotHeight + Theme.fontSizeSmall * 2 + Theme.buttonHeightXS + pad * 2 + Theme.fontSizeMedium + Theme.spacingL * 2
@@ -190,7 +190,7 @@ DCard {
                         y: root.pointPadding
                         width: Theme.outlineWidth
                         height: root.plotHeight - root.pointPadding * 2
-                        color: Theme.withAlpha(Theme.primary, 0.4)
+                        color: Theme.withAlpha(root.strokeColor, 0.4)
                     }
                     Rectangle {
                         visible: !!root.highlighted
@@ -199,7 +199,7 @@ DCard {
                         width: Theme.spacingS
                         height: width
                         radius: width / 2
-                        color: Theme.primary
+                        color: root.strokeColor
                         border.width: Theme.outlineWidthFocused
                         border.color: Theme.surfaceText
                     }
@@ -239,7 +239,7 @@ DCard {
                 Keys.onRightPressed: root.focusPoint(1)
                 Keys.onReturnPressed: if (root.highlighted) root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]))
                 Keys.onEnterPressed: if (root.highlighted) root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]))
-                Rectangle { anchors.fill: parent; color: "transparent"; radius: Theme.cornerRadius; border.width: focusTarget.activeFocus ? Theme.outlineWidthFocused : 0; border.color: Theme.primary }
+                Rectangle { anchors.fill: parent; color: "transparent"; radius: Theme.cornerRadius; border.width: focusTarget.activeFocus ? Theme.outlineWidthFocused : 0; border.color: root.strokeColor }
             }
         }
     }

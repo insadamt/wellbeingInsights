@@ -2,7 +2,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
 import "Presentation.js" as Dates
 import "ViewState.js" as ViewState
@@ -20,7 +19,6 @@ Item {
     property int serial: 0
     property bool loading: false
     readonly property bool inspecting: detailOpen
-    readonly property int motionDuration: live && !DCommon.Style.reduceMotion ? Theme.shortDuration * 2 : 0
     signal selectionRequested(var selection)
     onSelectionChanged: refreshDetail()
     onLiveChanged: { if (live) refreshDetail(); else navigation.cancelEditor(); }
@@ -38,11 +36,10 @@ Item {
     }
     function closeDetail() {
         detailOpen = false; requestToken = ""; loading = false;
-        if (motionDuration === 0) { appId = ""; report = null; }
         manager.focusCatalog();
     }
     function selectForMerge(id) { closeDetail(); manager.selectForMerge(id); }
-    function resetForOpening() { closeDetail(); manager.resetForOpening(); }
+    function resetForOpening() { closeDetail(); appId = ""; report = null; manager.resetForOpening(); }
     function handleEscape() {
         if (navigation.editorOpen) { navigation.cancelEditor(); return true; }
         if (inspecting) { closeDetail(); return true; }
@@ -88,23 +85,18 @@ Item {
             visible: !root.inspecting
             live: root.live && visible
             onAppRequested: id => root.inspect(id)
+            transform: Translate { x: catalogMotion.offset }
+            PageMotion { id: catalogMotion; target: manager; shown: root.live && !root.inspecting; direction: -1 }
         }
         Loader {
             id: details
             readonly property AppDetails panel: item as AppDetails
-            active: root.inspecting || opacity > 0
-            opacity: root.inspecting ? 1 : 0
+            active: root.appId !== ""
+            opacity: 1
+            visible: root.inspecting
             enabled: root.inspecting
-            transform: Translate {
-                x: root.inspecting ? 0 : Theme.spacingL
-                Behavior on x { NumberAnimation { duration: root.motionDuration; easing.type: Easing.OutCubic } }
-            }
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: root.motionDuration; easing.type: Easing.OutCubic
-                    onStopped: if (!root.inspecting && details.opacity === 0) { root.appId = ""; root.report = null; }
-                }
-            }
+            transform: Translate { x: detailMotion.offset }
+            PageMotion { id: detailMotion; target: details; shown: root.live && root.inspecting }
             anchors.right: parent.right
             width: parent.width
             height: parent.height

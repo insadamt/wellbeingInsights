@@ -71,6 +71,10 @@ def main():
         subprocess.run(["python3", str(plugin / "helper/main.py")], env=env,
                        input=json.dumps({"operation": "ingest", "today": str(today), "days": days}),
                        text=True, capture_output=True, check=True)
+        subprocess.run(["python3", str(plugin / "helper/main.py")], env=env,
+                       input=json.dumps({"operation": "catalog_update", "enrich": False, "entries": [
+                           {"raw_id": app, "name": "Test Editor", "component_id": "org.test.Editor"}
+                           for app in ("app0", "app1")]}), text=True, capture_output=True, check=True)
         result = subprocess.run(["qs", "--no-color", "-p", str(root)], env=env,
                                 text=True, capture_output=True, timeout=25)
         log = result.stdout + result.stderr

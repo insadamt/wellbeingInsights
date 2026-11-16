@@ -17,6 +17,7 @@ DListView {
     readonly property var shown: transition.displayed
     property var controller: null
     property var selection: ({kind: "day"})
+    onLiveChanged: if (!live) { stopMomentum(); savedY = contentY; }
     signal appRequested(string appId)
     signal periodRequested(var selection)
     function resetForOpening() { searchText = ""; currentIndex = -1; resetScroll(); }
@@ -32,23 +33,21 @@ DListView {
         spacing: Theme.spacingM
         opacity: transition.contentOpacity
         Row {
-            visible: root.loading
+            height: Theme.iconSizeSmall
+            opacity: root.loading ? 1 : 0
             spacing: Theme.spacingS
             DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && root.loading }
             StyledText { text: I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.surfaceVariantText }
         }
         StatisticsCards { width: parent.width; report: root.shown; period: root.selectionKind }
         Loader {
-            property real retainedHeight: 0
             readonly property bool hasChart: !!root.shown && root.shown.period !== "day"
             width: parent.width
-            height: hasChart ? (active ? implicitHeight : retainedHeight) : 0
-            active: root.live && hasChart
+            height: hasChart ? implicitHeight : 0
+            active: hasChart
             visible: hasChart
-            // Preserve list geometry while hidden without retaining a chart renderer.
-            onImplicitHeightChanged: if (active && implicitHeight > 0) retainedHeight = implicitHeight
             sourceComponent: UsageChart {
-                live: root.live && !root.loading
+                live: root.live
                 period: root.shown?.period ?? "day"
                 buckets: Dates.chartBuckets(root.shown)
                 scrollHost: root

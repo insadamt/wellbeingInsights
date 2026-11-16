@@ -63,12 +63,12 @@ DListItem {
             width: parent.width
             height: Theme.spacingXS
             radius: height / 2
-            color: Theme.withAlpha(Theme.primary, Theme.stateLayerFocus)
+            color: Theme.withAlpha(Theme.surfaceVariantText, 0.12)
             Rectangle {
                 width: parent.width * Math.min(1, Math.max(0, root.app.share / 100))
                 height: parent.height
                 radius: parent.radius
-                color: Theme.primary
+                color: Theme.surfaceVariantText
             }
         }
     }
@@ -81,12 +81,12 @@ DListItem {
         anchors.verticalCenter: parent.verticalCenter
         height: Theme.spacingS
         radius: height / 2
-        color: Theme.withAlpha(Theme.primary, Theme.stateLayerFocus)
+        color: Theme.withAlpha(Theme.surfaceVariantText, 0.12)
         Rectangle {
             width: parent.width * Math.min(1, Math.max(0, root.app.share / 100))
             height: parent.height
             radius: parent.radius
-            color: Theme.primary
+            color: Theme.surfaceVariantText
         }
     }
     Column {

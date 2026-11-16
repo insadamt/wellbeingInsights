@@ -1,7 +1,7 @@
 // Bounded page-cache and asynchronous identity checks; depends only on QtTest and the real page-cache component.
 import QtQuick
 import QtTest
-import "../ui/v0_8_3" as UI
+import "../ui/v0_8_7" as UI
 
 TestCase {
     id: test
@@ -43,6 +43,17 @@ TestCase {
         compare(cache.row(50), null);
         controller.reply(latest, "new");
         compare(cache.row(50).id, "new0");
+    }
+    function test_samePeriodRefreshKeepsRowsUntilTheirReplacementArrives() {
+        cache.requestPage(1);
+        controller.reply(controller.requests[0], "before");
+        cache.report = {apps: [{id: "updated-seed"}], apps_total: 500};
+        compare(cache.total, 500);
+        compare(cache.row(50).id, "before0");
+        cache.requestRow(50);
+        controller.reply(controller.requests[controller.requests.length - 1], "after");
+        compare(cache.row(50).id, "after0");
+        verify(Object.keys(cache.pages).length <= 3);
     }
     function test_hiddenCacheDoesNotRequestData() {
         cache.live = false;

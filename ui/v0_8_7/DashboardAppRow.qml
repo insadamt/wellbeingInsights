@@ -8,6 +8,7 @@ DListItem {
     id: root
     required property var app
     signal inspectRequested(string appId)
+    surfaceColor: Theme.surfaceContainerHigh
     height: 68
     Accessible.name: (app.name || app.id) + ", " + Format.compactDuration(app.seconds)
     Accessible.description: I18n.trFor("wellbeingInsights", "View statistics")
@@ -50,12 +51,12 @@ DListItem {
                 height: 4
                 radius: height / 2
                 anchors.verticalCenter: parent.verticalCenter
-                color: Theme.withAlpha(Theme.primary, Theme.stateLayerFocus)
+                color: Theme.withAlpha(Theme.surfaceVariantText, 0.12)
                 Rectangle {
                     width: parent.width * Math.max(0, Math.min(1, (root.app.share || 0) / 100))
                     height: parent.height
                     radius: parent.radius
-                    color: Theme.primary
+                    color: Theme.surfaceVariantText
                 }
             }
             StyledText {

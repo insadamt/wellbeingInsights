@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.Services
-import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
 import qs.Modules.DDash
@@ -29,6 +28,7 @@ DashTabComponent {
     property bool sessionStarted: false
     property bool openingPrepared: false
     property bool resetting: false
+    property int sectionDirection: 1
     property string currentSection: "insights"
     property bool appsVisited: false
     property bool archiveVisited: false
@@ -40,7 +40,6 @@ DashTabComponent {
     readonly property int archiveFirstDay: controller?.firstDayOfWeek ?? 1
     readonly property string archiveDate: controller?.currentDate ?? ""
     readonly property string archiveError: controller?.errorMessage ?? ""
-    readonly property int motionDuration: live && !resetting && !DCommon.Style.reduceMotion ? Theme.shortDuration * 2 : 0
     focusTarget: navigation.focusTarget
     implicitHeight: DashMetrics.tabMinHeight
     LayoutMirroring.enabled: I18n.isRtl
@@ -54,7 +53,7 @@ DashTabComponent {
             if (openingPrepared) openingPrepared = false;
             else refresh();
         }
-        else { navigation.cancelEditor(); if (!detailsOpen) clearApp(); }
+        else navigation.cancelEditor();
     }
     onArchiveFirstDayChanged: refresh()
     // Date updates may originate inside requestQuery; defer to avoid replacing its subscriber token reentrantly.
@@ -123,7 +122,6 @@ DashTabComponent {
         detailsOpen = false;
         detailToken = "";
         detailLoading = false;
-        if (motionDuration === 0) clearApp();
         if (overview.currentItem) overview.currentItem.forceActiveFocus();
         else overview.forceActiveFocus();
     }
@@ -132,6 +130,8 @@ DashTabComponent {
         PopoutService.openSettingsWithTab("wellbeing");
     }
     function navigate(section) {
+        if (section === currentSection || !["insights", "apps", "archive"].includes(section)) return;
+        sectionDirection = ["insights", "apps", "archive"].indexOf(section) > ["insights", "apps", "archive"].indexOf(currentSection) ? 1 : -1;
         navigation.cancelEditor();
         currentSection = section;
         if (section === "apps") appsVisited = true;
@@ -172,6 +172,8 @@ DashTabComponent {
         Item {
             anchors.fill: parent
             visible: root.currentSection === "insights"
+            transform: Translate { x: insightsMotion.offset }
+            PageMotion { id: insightsMotion; target: parent; shown: root.live && root.currentSection === "insights"; direction: root.sectionDirection }
             Column {
                 id: toolbar
                 width: parent.width
@@ -222,27 +224,21 @@ DashTabComponent {
                     enabled: !root.detailsOpen
                     visible: !root.detailsOpen
                     onAppRequested: appId => root.openApp(appId)
+                    transform: Translate { x: overviewMotion.offset }
+                    PageMotion { id: overviewMotion; target: overview; shown: root.live && root.currentSection === "insights" && !root.detailsOpen; direction: -1 }
                     onPeriodRequested: next => root.select(next)
                 }
                 Loader {
                     id: details
                     readonly property AppDetails panel: item as AppDetails
-                    active: root.detailsOpen || opacity > 0
-                    opacity: root.detailsOpen ? 1 : 0
+                    active: root.activeAppId !== ""
+                    opacity: 1
                     enabled: root.detailsOpen
-                    transform: Translate {
-                        x: root.detailsOpen ? 0 : Theme.spacingL
-                        Behavior on x { NumberAnimation { duration: root.motionDuration; easing.type: Easing.OutCubic } }
-                    }
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: root.motionDuration; easing.type: Easing.OutCubic
-                            onStopped: if (!root.detailsOpen && details.opacity === 0) root.clearApp()
-                        }
-                    }
+                    transform: Translate { x: detailMotion.offset }
+                    PageMotion { id: detailMotion; target: details; shown: root.live && root.detailsOpen && root.currentSection === "insights" }
                     width: workspace.width
                     height: parent.height
-                    visible: root.detailsOpen || opacity > 0
+                    visible: root.detailsOpen
                     sourceComponent: AppDetails {
                         appId: root.activeAppId
                         report: root.detailReport
@@ -267,7 +263,8 @@ DashTabComponent {
                 selection: root.selection
                 live: root.live && root.currentSection === "apps"
                 onSelectionRequested: next => root.select(next)
-                PageMotion { target: parent; shown: root.live && root.currentSection === "apps" }
+                transform: Translate { x: appsMotion.offset }
+                PageMotion { id: appsMotion; target: parent; shown: root.live && root.currentSection === "apps"; direction: root.sectionDirection }
             }
         }
         Loader {
@@ -281,7 +278,8 @@ DashTabComponent {
                 report: root.report
                 selection: root.selection
                 live: root.live && root.currentSection === "archive"
-                PageMotion { target: parent; shown: root.live && root.currentSection === "archive" }
+                transform: Translate { x: archiveMotion.offset }
+                PageMotion { id: archiveMotion; target: parent; shown: root.live && root.currentSection === "archive"; direction: root.sectionDirection }
             }
         }
     }

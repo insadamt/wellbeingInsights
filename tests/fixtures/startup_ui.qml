@@ -4,7 +4,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
-import "Plugin/ui/v0_8_3" as UI
+import "Plugin/ui/v0_8_7" as UI
 
 ShellRoot {
     id: root
@@ -13,7 +13,10 @@ ShellRoot {
     property var manager: null
     property var apps: null
     property var archiveControls: null
+    property bool checkedSuggestionBack: false
     property string syncBeforeCatalog: ""
+    property var continuityPanel: null
+    property real retainedDetailY: 0
     property var savedWindow: null
     readonly property string today: Qt.formatDateTime(new Date(), "yyyy-MM-dd")
     QtObject {
@@ -91,7 +94,7 @@ ShellRoot {
                     if (root.view.overviewLoading || !root.chart()) return;
                     daemon.independentWindow.minimized = true; root.stage = 3;
                 } else if (root.stage === 3) {
-                    if (root.view.live || root.chart()) throw new Error("Minimized window retained active chart");
+                    if (root.view.live || root.chart()?.live) throw new Error("Minimized window retained active chart");
                     daemon.independentWindow.minimized = false; root.stage = 4;
                 } else if (root.stage === 4) {
                     if (root.view.overviewLoading) return;
@@ -113,7 +116,15 @@ ShellRoot {
                     root.manager.appRequested("app1"); root.stage = 16;
                 } else if (root.stage === 7) {
                     if (!root.manager.preview) return;
+                    if (!root.checkedSuggestionBack) {
+                        root.checkedSuggestionBack = true;
+                        root.manager.backFromPreview();
+                        if (root.manager.mode !== "suggestions") throw new Error("Suggested preview Back left Suggestions");
+                        root.stage = 34; return;
+                    }
                     if (root.manager.preview.selected.current.total !== 20 || root.manager.preview.all_time.current.total !== 40) throw new Error("Combined preview is incorrect");
+                    root.locate(root.manager, item => item.objectName === "wellbeingMergeName").text = "My tools";
+                    root.manager.iconIndex = 1;
                     root.view.navigate("archive"); root.view.navigate("apps"); root.stage=20;
                 } else if (root.stage === 8) {
                     if (root.manager.pendingAction || root.manager.loading || !root.manager.catalog?.undo_available) return;
@@ -145,7 +156,7 @@ ShellRoot {
                     daemon.openWindow(); root.stage = 12;
                 } else if (root.stage === 12) {
                     if (root.view.overviewLoading) return;
-                    if (root.view.width >= 820 || root.view.motionDuration !== 0) throw new Error("Narrow/reduced-motion state is incorrect width=" + root.view.width + " motion=" + root.view.motionDuration);
+                    if (root.view.width >= 820 || root.locate(root.view, item => item.objectName === "wellbeingPageMotion" && (item.animate || item.offset !== 0))) throw new Error("Narrow/reduced-motion state is incorrect");
                     root.assertToday();
                     root.view.openManager("");
                     root.apps = root.locate(root.view,item=>item.objectName === "wellbeingAppsPage");
@@ -169,10 +180,30 @@ ShellRoot {
                     root.apps.closeDetail();
                     root.view.navigate("archive"); root.view.navigate("apps");
                     if (root.locate(root.view,item=>item.objectName==="wellbeingAppManager") !== root.manager) throw new Error("Section switch recreated catalog");
-                    root.manager.selectedIds = ["app0","app1"]; root.manager.requestPreview(); root.stage=7;
+                    root.manager.mode = "suggestions"; root.manager.offset = 0;
+                    root.manager.refreshSuggestions(); root.stage = 33;
+                } else if (root.stage === 33) {
+                    if (root.manager.loading || !root.manager.matches) return;
+                    const list = root.locate(root.manager, item => item.objectName === "wellbeingCatalogList");
+                    if (list.count !== 1) throw new Error("Expected one metadata-backed suggestion");
+                    const row = list.itemAtIndex(0);
+                    if (!row) return;
+                    row.clicked(); root.stage = 7;
+                } else if (root.stage === 34) {
+                    if (root.manager.loading) return;
+                    const list = root.locate(root.manager, item => item.objectName === "wellbeingCatalogList");
+                    const review = root.locate(list.itemAtIndex(0), item => item.objectName === "wellbeingReviewSuggestion");
+                    if (!review) return;
+                    review.clicked(); root.stage = 7;
                 } else if (root.stage === 20) {
                     if (root.manager.loading || !root.manager.preview) return;
-                    root.manager.confirmMerge(); root.stage=8;
+                    if (root.locate(root.manager, item => item.objectName === "wellbeingMergeName").text !== "My tools" || root.manager.iconIndex !== 1) throw new Error("Returning to preview lost the edited name or icon");
+                    const combine = root.locate(root.manager, item => item.objectName === "wellbeingConfirmMerge");
+                    if (!combine?.enabled) throw new Error("Suggested merge confirmation stayed disabled");
+                    combine.clicked();
+                    const confirmation = root.locate(root.manager, item => item.objectName === "wellbeingMergeConfirmation");
+                    if (!confirmation?.options?.onConfirm) throw new Error("Merge confirmation did not open");
+                    confirmation.options.onConfirm(); root.stage=8;
                 } else if (root.stage === 17) {
                     if (root.apps.loading || !root.apps.report) return;
                     if (root.locate(root.manager,item=>item.objectName === "wellbeingCatalogList").count === 0 || Math.abs(root.locate(root.manager,item=>item.objectName === "wellbeingCatalogList").contentY - 120) > 1) throw new Error("Hidden catalog lost its model or scroll position");
@@ -203,6 +234,25 @@ ShellRoot {
                 } else if (root.stage === 15) {
                     root.view = root.findView(); if (!root.view?.report) return;
                     root.assertToday();
+                    const overview = root.locate(root.view, item => item.objectName === "wellbeingOverview");
+                    overview.contentY = 120; overview.savedY = 120;
+                    root.view.openApp("app0"); root.stage = 30;
+                } else if (root.stage === 30) {
+                    if (root.view.detailLoading || !root.view.detailReport) return;
+                    root.continuityPanel = root.locate(root.view, item => item.objectName === "wellbeingAppDetails");
+                    const scroll = root.locate(root.continuityPanel, item => item.objectName === "wellbeingDetailScroll");
+                    scroll.contentY = 24; root.retainedDetailY = scroll.contentY;
+                    root.view.closeApp(); root.view.navigate("archive"); root.view.navigate("insights"); root.stage = 31;
+                } else if (root.stage === 31) {
+                    if (root.view.overviewLoading) return;
+                    const overview = root.locate(root.view, item => item.objectName === "wellbeingOverview");
+                    if (Math.abs(overview.contentY - 120) > 1) throw new Error("Back/section switch reset Insights scroll");
+                    root.view.openApp("app0"); root.stage = 32;
+                } else if (root.stage === 32) {
+                    if (root.view.detailLoading) return;
+                    const panel = root.locate(root.view, item => item.objectName === "wellbeingAppDetails");
+                    const scroll = root.locate(panel, item => item.objectName === "wellbeingDetailScroll");
+                    if (panel !== root.continuityPanel || Math.abs(scroll.contentY - root.retainedDetailY) > 1) throw new Error("Reopening the same app lost detail state");
                     console.warn("STARTUP_UI_PASS", "compact dashboard; Today/app routing; calendar; minimize/restore; 150-row cache; merge preview/confirm/undo; bounded long chart; narrow/reduced motion; data controls; window release");
                     Qt.quit();
                 }
