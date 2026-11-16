@@ -21,8 +21,7 @@ Item {
             width: Math.min(parent.width, 800)
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: Theme.spacingM
-            StyledText { text: I18n.trFor("wellbeingInsights", "Archive & backups"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
-            StyledText { width: parent.width; text: I18n.trFor("wellbeingInsights", "Manage your saved history, backup files and exports."); color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
+            StyledText { text: I18n.trFor("wellbeingInsights", "Archive"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
             DataControls { id: controls; width: parent.width; controller: root.controller; selectionReport: root.report; initialSelection: root.selection; exportQueryKey: "archiveExport"; live: root.live }
         }
     }

@@ -40,17 +40,11 @@ Column {
         function onArchiveChanged() { root.refresh(); }
         function onErrorMessageChanged() { if (root.controller.errorMessage) root.loading = false; }
     }
-    StyledText {
-        width: parent.width
-        text: root.selection.kind === "all" ? I18n.trFor("wellbeingInsights", "All time") : Dates.periodLabel(root.report?.current, root.selection.kind, Qt.locale())
-        color: Theme.surfaceVariantText
-        wrapMode: Text.WordWrap
-    }
     PeriodNavigation {
         id: navigation
         width: parent.width
         selection: root.selection
-        report: null
+        report: root.report
         today: root.controller?.currentDate || Dates.dateKey(new Date())
         firstDay: root.controller?.firstDayOfWeek ?? 1
         live: root.live

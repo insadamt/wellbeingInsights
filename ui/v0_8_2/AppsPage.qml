@@ -19,7 +19,6 @@ Item {
     property string requestToken: ""
     property int serial: 0
     property bool loading: false
-    readonly property bool wide: width >= 820
     readonly property bool inspecting: detailOpen
     readonly property int motionDuration: live && !DCommon.Style.reduceMotion ? Theme.shortDuration * 2 : 0
     signal selectionRequested(var selection)
@@ -63,7 +62,6 @@ Item {
         width: parent.width
         spacing: Theme.spacingS
         StyledText { text: I18n.trFor("wellbeingInsights", "Apps"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
-        StyledText { width: parent.width; text: I18n.trFor("wellbeingInsights", "Explore app history and manage which identities belong together."); color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
         PeriodNavigation {
             id: navigation
             width: parent.width
@@ -83,11 +81,11 @@ Item {
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
         AppManager {
             id: manager
-            width: root.wide && root.inspecting ? parent.width - 380 - Theme.spacingM : parent.width
+            width: parent.width
             height: parent.height
             controller: root.controller
             selection: root.selection
-            visible: root.wide || !root.inspecting
+            visible: !root.inspecting
             live: root.live && visible
             onAppRequested: id => root.inspect(id)
         }
@@ -108,7 +106,7 @@ Item {
                 }
             }
             anchors.right: parent.right
-            width: root.wide ? 380 : parent.width
+            width: parent.width
             height: parent.height
             sourceComponent: AppDetails {
                 appId: root.appId

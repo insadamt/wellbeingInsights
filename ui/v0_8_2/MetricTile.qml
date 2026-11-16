@@ -56,7 +56,7 @@ DCard {
             foreground: root.prominent ? root.contentColor : delta?.seconds > 0 ? Theme.tertiary : Theme.primary
         }
         StyledText {
-            visible: !root.showDelta
+            visible: !root.showDelta && root.detail !== ""
             width: parent.width
             text: root.detail || "—"
             color: root.mutedColor

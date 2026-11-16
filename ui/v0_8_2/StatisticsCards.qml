@@ -10,7 +10,7 @@ Grid {
     property string period: "day"
     readonly property bool day: (report?.period ?? period) === "day"
     readonly property bool allTime: report?.period === "all"
-    columns: !day && width >= 560 ? 3 : 1
+    columns: width >= 560 ? (day ? (appMode ? 2 : 1) : 3) : 1
     spacing: Theme.spacingS
     readonly property real tileWidth: (width - spacing * (columns - 1)) / columns
     readonly property real tileHeight: Math.max(total.implicitHeight, average.implicitHeight, peak.implicitHeight)
@@ -46,7 +46,6 @@ Grid {
         label: I18n.trFor("wellbeingInsights", "Share of screen time")
         iconName: "pie_chart"; showDelta: false
         value: root.report ? Number(root.report.current.share ?? 0).toLocaleString(Qt.locale(), "f", 1) + "%" : "—"
-        detail: I18n.trFor("wellbeingInsights", "In the selected period")
     }
     MetricTile {
         visible: root.appMode && !root.day
@@ -54,6 +53,5 @@ Grid {
         label: I18n.trFor("wellbeingInsights", "Active days")
         iconName: "event_available"; showDelta: false
         value: root.report ? String(root.report.current.active_days) : "—"
-        detail: I18n.trFor("wellbeingInsights", "Days with recorded app usage")
     }
 }

@@ -25,7 +25,7 @@ dms ipc call dash open plugin_wellbeingInsights
 
 ## Compact dashboard and full window
 
-The **dashboard tab** shows today's total, the automatic delta against yesterday, up to three most-used apps, and **Open full insights**. It has no calendar, history chart, search, or management panels. Clicking an app opens its Today statistics in the full window.
+The **dashboard tab** shows today's total, the automatic delta against yesterday, up to three most-used apps, and an **Open full insights** icon in the top-right corner. It has no calendar, history chart, search, or management panels. Clicking an app opens its Today statistics in the full window.
 
 The **overview card** is smaller, adapts its number of app rows to available height, and opens the full window.
 
@@ -45,7 +45,7 @@ The window is independent of the dashboard popup and remains hosted by DMS. The 
 
 ## Periods, calendar, and comparisons
 
-Use **Day, Week, Month, Year, Custom, All time** in the full window. Previous/next buttons navigate periods; Today moves the current period to the present. The calendar provides localized weekday labels, DMS's first weekday, month/year shortcuts, and disabled future dates. Custom ranges show two months where space permits: pick a start, then an end; an earlier end begins a new range.
+Use **Day, Week, Month, Year, Custom, All time** in the full window. Connected period segments resize with the window. The date button shows the selected range and opens the calendar; arrows navigate periods and the Today icon returns to the current period. The calendar provides localized weekday labels, DMS's first weekday, month/year shortcuts, and disabled future dates. Custom ranges show two months where space permits: pick a start, then an end; an earlier end begins a new range.
 
 Calendar changes remain drafts until **Apply**. Cancel/Escape restores the current selection and returns focus to the calendar action. Arrow keys navigate days, Page Up/Down changes months, and **Type dates** reveals ISO `YYYY-MM-DD` fields. Invalid input leaves the current selection intact. Reopening starts a fresh Today visit; period choices are not saved.
 
@@ -59,7 +59,7 @@ Delta tags separate the time difference from a tonal percentage segment, use dir
 
 Wheel/touchpad scrolling over charts moves the page; horizontal gestures or Shift+wheel move a long timeline. Chart image buffers cover the viewport rather than the entire history. Cursor animation moves scene-graph markers without repainting the chart image. Motion follows DMS reduced-motion settings.
 
-App lists fetch 50-row pages and retain at most three pages. Search covers saved names and original IDs, including previous-period-only apps. App details open beside the overview when the content workspace is at least 820 logical pixels wide; narrower windows show a detail page with Back. Returning preserves search, position, and period during the visit.
+App lists fetch 50-row pages and retain at most three pages. Search covers saved names and original IDs, including previous-period-only apps. App details open as a full content page at every window size, with Back to return. Returning preserves search, position, and period during the visit.
 
 ## Permanent app identity and combinations
 
@@ -67,18 +67,18 @@ Each distinct DMS app ID gets a stable internal identity. Reusing the same ID af
 
 The app catalog preserves last valid display names, original source IDs, available installation metadata, and actual copied icon files. Removing an app or its desktop entry does not erase captured metadata. Missing/generic metadata does not overwrite a saved name/icon. Capture runs on activation, new source IDs, and relevant desktop/icon changes, rather than rescanning every import.
 
-Open **Apps** in the window navigation. Clicking a catalog row opens app statistics within Apps: beside the catalog when its available width is at least 820 logical pixels, or as a nested detail page on narrower layouts. Back/Escape returns to the same search, scroll position, and selected checkboxes. Section switching preserves this context. Use explicit checkboxes to select identities for combination; inspecting a row does not toggle selection. **All apps** includes archived/uninstalled entries and supports search, paging, and multiple selection. App details also offer **Treat as the same app…** with that app already selected.
+Open **Apps** in the window navigation. Clicking a catalog row opens app statistics as a full content page within Apps. Back/Escape returns to the same search, scroll position, and selected checkboxes. Section switching preserves this context. Use explicit checkboxes to select identities for combination; inspecting a row does not toggle selection. **All apps** includes archived/uninstalled entries and supports search, paging, and multiple selection. App details also offer a **Combine with another app** icon with that app already selected.
 
 **Suggested combinations never merge automatically.** Suggestions explain shared AppStream/desktop IDs or matching installed names; Stable/Beta/development editions remain separate. Dismiss unwanted suggestions or select apps manually. Similar names are evidence to review, not proof of identity.
 
 1. Select two or more apps, or choose a suggestion.
 2. Review combined selected-period and All Time usage and the original IDs/sources.
 3. Choose a display name and an icon from the selected apps.
-4. Confirm **Treat as the same app**.
+4. Confirm **Combine apps**.
 
 All historical and future usage for the approved IDs is combined. Original daily records and reset counters remain intact. A new, different ID still needs approval even if related IDs were previously combined. Preview confirmation checks that the selected groups have not changed in the meantime.
 
-**Undo latest merge** reverses combinations newest-first, restoring the previous identity groups and presentation, including usage recorded since merging. Multiple combinations can be undone in reverse order. Combined peak days and active-day counts are calculated from the combined daily records, not by adding individual peaks/counts.
+**Unmerge** shows the latest merged group and the exact names and source IDs that will be restored. Confirm **Unmerge group** to restore those identities, including usage recorded since merging. A stale review cannot undo a different merge. Multiple combinations can be undone in reverse order. Combined peak days and active-day counts are calculated from the combined daily records, not by adding individual peaks/counts.
 
 ## Archive, snapshots, and data controls
 
@@ -90,7 +90,7 @@ Completed weeks, months, and years have persistent overall/per-app snapshots con
 
 Current weeks/months use bounded daily reads. Current years and longer All Time views compose completed rollups and unfinished portions. Custom ranges are calculated on demand. Snapshot caches are rebuildable and are excluded from backups.
 
-Open **Archive** in the window, or plugin settings. Grouped sections show connection status, the last successful sync in local time, and the archive location. **Save backup…**, **Choose backup…**, and **Export CSV…** open the DMS file browser with a suggested filename and matching extension filter. Cancelling returns focus to the originating control. **Type a file path…** retains precise absolute-path entry.
+Open **Archive** in the window, or plugin settings. A compact status row shows connection and last sync. **Backups** groups save and restore actions; **Export CSV** has its own period controls. **Save backup**, **Restore backup**, and **Export CSV** open the DMS file browser with a suggested filename and matching extension filter. Cancelling returns focus to the originating control. **Advanced** contains the archive location, absolute-path entry, and archive deletion.
 
 CSV has its own period/calendar selection inside Archive, initially seeded from the current Insights selection. Editing it never navigates to or changes Insights. Results and errors appear beside their operation. A missing sync timestamp in a catalog response does not erase the last known successful sync.
 
@@ -121,7 +121,7 @@ QT_QPA_PLATFORM=offscreen qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v0_8_1/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v0_8_2/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
@@ -136,10 +136,10 @@ Version 0.8.1's navigation/resource regression ran 100 open/close cycles and ten
 - [ ] Save/cancel DMS file dialogs, check local success/failure feedback, and edit CSV periods without changing Insights.
 - [ ] Verify readable archive forms, stable sync timestamps, and explicit delete/restore confirmations.
 
-- [ ] Dashboard stays compact; its button/app rows open full/app-specific insights.
+- [ ] Dashboard header icon opens full insights; app rows open full-page app details.
 - [ ] General opening starts on Today; minimize/restore preserves the view; closing releases the full UI.
 - [ ] Names/icons survive uninstalling after capture; new source IDs remain separate until approved.
-- [ ] Review/dismiss suggestions; preview, confirm, and undo combinations, including new usage after merging.
+- [ ] Review/dismiss suggestions; combine apps, inspect the unmerge group/source preview, cancel, and confirm, including chained merges and new usage after merging.
 - [ ] Check combined daily peaks, active days, shares, and whole-previous-period deltas.
 - [ ] Verify snapshots update after late imports, resets, first-weekday changes, merge/undo, and restoration.
 - [ ] Check long-history scrolling/inspection, app paging/search, themes, keyboard focus, and reduced motion.

@@ -37,9 +37,6 @@ DashTabComponent {
     readonly property bool dashboardEntry: !standalone && live && (!dashHost || (dashHost.dashVisible && dashHost.activeTabId === entryId))
     readonly property alias calendarCreated: navigation.calendarCreated
     readonly property bool detailsCreated: details.item !== null
-    readonly property bool wide: body.width >= 820
-    readonly property bool dayView: selection.kind === "day"
-    readonly property bool allTimeView: selection.kind === "all"
     readonly property int archiveFirstDay: controller?.firstDayOfWeek ?? 1
     readonly property string archiveDate: controller?.currentDate ?? ""
     readonly property string archiveError: controller?.errorMessage ?? ""
@@ -186,12 +183,6 @@ DashTabComponent {
                         width: parent.width - settingsButton.width - parent.spacing
                         spacing: Theme.spacingXS
                         StyledText { text: I18n.trFor(root.pluginId, "Insights"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
-                        StyledText {
-                            width: parent.width
-                            text: root.allTimeView ? I18n.trFor(root.pluginId, "All time") : Dates.periodLabel(root.report?.current ?? (root.dayView ? {start: root.selection.anchor, end: root.selection.anchor} : null), root.report?.period ?? root.selection.kind, Qt.locale())
-                            color: Theme.surfaceVariantText
-                            elide: Text.ElideRight
-                        }
                     }
                     DActionButton { id: settingsButton; iconName: "settings"; tooltipText: I18n.trFor(root.pluginId, "Tracking and app limits"); onClicked: root.openSettings() }
                 }
@@ -219,7 +210,7 @@ DashTabComponent {
                 anchors.bottom: parent.bottom
                 OverviewPane {
                     id: overview
-                    width: root.wide && root.detailsOpen ? workspace.width - 380 - Theme.spacingM : workspace.width
+                    width: workspace.width
                     height: parent.height
                     report: root.report
                     selectionKind: root.selection.kind
@@ -227,9 +218,9 @@ DashTabComponent {
                     controller: root.controller
                     immediate: root.resetting
                     loading: root.overviewLoading
-                    live: root.live && root.currentSection === "insights" && (root.wide || !root.detailsOpen)
-                    enabled: root.wide || !root.detailsOpen
-                    visible: root.wide || !root.detailsOpen
+                    live: root.live && root.currentSection === "insights" && !root.detailsOpen
+                    enabled: !root.detailsOpen
+                    visible: !root.detailsOpen
                     onAppRequested: appId => root.openApp(appId)
                     onPeriodRequested: next => root.select(next)
                 }
@@ -249,8 +240,7 @@ DashTabComponent {
                             onStopped: if (!root.detailsOpen && details.opacity === 0) root.clearApp()
                         }
                     }
-                    x: root.wide ? workspace.width - width : 0
-                    width: root.wide ? 380 : workspace.width
+                    width: workspace.width
                     height: parent.height
                     visible: root.detailsOpen || opacity > 0
                     sourceComponent: AppDetails {

@@ -23,8 +23,9 @@ DashTabComponent {
         Row {
             width: parent.width
             spacing: Theme.spacingS
-            DIcon { name: "digital_wellbeing"; size: Theme.iconSizeLarge; color: Theme.primary }
-            StyledText { anchors.verticalCenter: parent.verticalCenter; text: I18n.trFor(root.pluginId, "Today"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
+            DIcon { anchors.verticalCenter: parent.verticalCenter; name: "digital_wellbeing"; size: Theme.iconSizeLarge; color: Theme.primary }
+            StyledText { width: parent.width - Theme.iconSizeLarge - openButton.width - parent.spacing * 2; anchors.verticalCenter: parent.verticalCenter; text: I18n.trFor(root.pluginId, "Today"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
+            DActionButton { id: openButton; objectName: "wellbeingOpenInsights"; iconName: "open_in_new"; tooltipText: I18n.trFor(root.pluginId, "Open full insights"); onClicked: root.controller?.openWindow() }
         }
         DCard {
             width: parent.width
@@ -56,6 +57,5 @@ DashTabComponent {
             }
         }
         StyledText { width: parent.width; visible: !root.report || root.topApps.length === 0; text: root.report ? I18n.trFor(root.pluginId, "No app usage recorded today") : I18n.trFor(root.pluginId, "Loading saved history…"); color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
-        DButton { id: openButton; text: I18n.trFor(root.pluginId, "Open full insights"); iconName: "open_in_new"; onClicked: root.controller?.openWindow() }
     }
 }

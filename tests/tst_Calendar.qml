@@ -1,9 +1,9 @@
 // Calendar drafts and stale-result guards are checked directly without a display or DMS session.
 import QtQuick
 import QtTest
-import "../ui/v0_8_1/Calendar.js" as Calendar
-import "../ui/v0_8_1/Presentation.js" as Dates
-import "../ui/v0_8_1/ViewState.js" as ViewState
+import "../ui/v0_8_2/Calendar.js" as Calendar
+import "../ui/v0_8_2/Presentation.js" as Dates
+import "../ui/v0_8_2/ViewState.js" as ViewState
 
 TestCase {
     name: "WellbeingCalendar"
@@ -20,6 +20,14 @@ TestCase {
         compare(Calendar.shiftMonth("2026-01-15", -1), "2025-12-01");
         compare(Calendar.shiftDay("2024-02-28", 1), "2024-02-29");
         compare(Calendar.shiftDay("2024-02-29", 1), "2024-03-01");
+    }
+    function test_periodLabelsFollowSelectionBeforeAQueryFinishes() {
+        compare(Dates.selectionBounds({kind: "day", anchor: "2024-02-29"}, "2026-11-16", 1), {start: "2024-02-29", end: "2024-02-29"});
+        compare(Dates.selectionBounds({kind: "week", anchor: "2026-11-15"}, "2026-11-16", 1), {start: "2026-11-09", end: "2026-11-15"});
+        compare(Dates.selectionBounds({kind: "week", anchor: "2026-11-15"}, "2026-11-16", 0), {start: "2026-11-15", end: "2026-11-21"});
+        compare(Dates.selectionBounds({kind: "month", anchor: "2024-02-29"}, "2026-11-16", 1), {start: "2024-02-01", end: "2024-02-29"});
+        compare(Dates.selectionBounds({kind: "year", anchor: "2024-02-29"}, "2026-11-16", 1), {start: "2024-01-01", end: "2024-12-31"});
+        compare(Dates.selectionBounds({kind: "custom", start: "2024-02-28", end: "2024-03-01"}, "2026-11-16", 1), {start: "2024-02-28", end: "2024-03-01"});
     }
     function test_rangeDraftDoesNotMutateCommittedSelection() {
         const original = {kind: "custom", start: "2026-11-01", end: "2026-11-10"};

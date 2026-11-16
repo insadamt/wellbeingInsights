@@ -4,7 +4,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
-import "Plugin/ui/v0_8_1" as UI
+import "Plugin/ui/v0_8_2" as UI
 
 ShellRoot {
     id: root
@@ -61,13 +61,26 @@ ShellRoot {
                     if (!daemon.todaySnapshot || daemon.busy || daemon.pending.length) return;
                     if (daemon.independentWindow || daemon.windowCreated) throw new Error("Full window was preloaded");
                     if (dashboard.topApps.length !== 3 || root.locate(dashboard, item => item.objectName === "wellbeingUsageChart")) throw new Error("Dashboard is not compact");
+                    const openButton = root.locate(dashboard, item => item.objectName === "wellbeingOpenInsights");
+                    if (!openButton || openButton.iconName !== "open_in_new" || openButton.y !== 0 || openButton.parent.y !== 0) throw new Error("Dashboard shortcut is not a header icon");
                     daemon.openWindow("app0"); root.stage = 1;
                 } else if (root.stage === 1) {
                     root.view = root.findView();
                     if (!root.view || root.view.detailLoading || !root.view.detailReport) return;
                     root.assertToday();
                     if (!root.view.detailsOpen || root.view.detailReport.app_id !== "app0") throw new Error("App-specific opening failed");
+                    const details = root.locate(root.view, item => item.objectName === "wellbeingAppDetails");
+                    const overview = root.locate(root.view, item => item.objectName === "wellbeingOverview");
+                    if (details.width !== overview.width || overview.visible) throw new Error("Insights details did not use the full page");
                     root.view.closeApp();
+                    const periods = root.locate(root.navigation(), item => typeof item.selectItem === "function");
+                    if (!periods || periods.width !== root.navigation().width || periods.height <= 0) throw new Error("Period segments did not fill the toolbar");
+                    periods.selectItem(1);
+                    if (root.view.selection.kind !== "week") throw new Error("Period segment did not commit selection");
+                    periods.selectItem(0);
+                    periods.selectItem(4);
+                    if (!root.navigation().editorOpen || root.view.selection.kind !== "day") throw new Error("Custom period did not preserve committed selection");
+                    root.view.handleKeyEvent({key: Qt.Key_Escape});
                     root.navigation().openEditor("custom");
                     if (!root.view.calendarCreated) throw new Error("Calendar did not load on demand");
                     root.view.handleKeyEvent({key: Qt.Key_Escape});
@@ -103,7 +116,15 @@ ShellRoot {
                 } else if (root.stage === 8) {
                     if (root.manager.pendingAction || root.manager.loading || !root.manager.catalog?.undo_available) return;
                     if (root.manager.catalog.total !== 159) throw new Error("Merge did not unify app rows");
-                    root.manager.pendingAction = true; daemon.runAction("undo_merge", "", true); root.stage = 9;
+                    root.manager.mode = "undo"; root.manager.refreshCatalog(); root.stage = 21;
+                } else if (root.stage === 21) {
+                    if (root.manager.loading || !root.manager.undoPreview) return;
+                    const review = root.locate(root.manager, item => item.objectName === "wellbeingUnmergeReview");
+                    const restoredIds = root.manager.undoPreview.restored_apps.reduce((ids, app) => ids.concat(app.source_ids), []).sort().join(",");
+                    if (!review?.visible || restoredIds !== "app0,app1" || !root.manager.undoPreview.group.name) throw new Error("Unmerge review did not show the group and restored identities");
+                    if (!root.manager.handleEscape() || root.manager.mode !== "catalog") throw new Error("Unmerge review cannot be cancelled");
+                    root.manager.mode = "undo";
+                    root.manager.confirmUnmerge(root.manager.undoPreview.seq); root.stage = 9;
                 } else if (root.stage === 9) {
                     if (root.manager.pendingAction || root.manager.loading) return;
                     if (root.manager.catalog.total !== 160) throw new Error("Undo did not restore app rows");
@@ -122,7 +143,7 @@ ShellRoot {
                     daemon.openWindow(); root.stage = 12;
                 } else if (root.stage === 12) {
                     if (root.view.overviewLoading) return;
-                    if (root.view.wide || root.view.motionDuration !== 0) throw new Error("Narrow/reduced-motion state is incorrect width=" + root.view.width + " motion=" + root.view.motionDuration);
+                    if (root.view.width >= 820 || root.view.motionDuration !== 0) throw new Error("Narrow/reduced-motion state is incorrect width=" + root.view.width + " motion=" + root.view.motionDuration);
                     root.assertToday();
                     root.view.openManager("");
                     root.apps = root.locate(root.view,item=>item.objectName === "wellbeingAppsPage");
@@ -140,7 +161,9 @@ ShellRoot {
                     daemon.openWindow(); root.stage = 15;
                 } else if (root.stage === 16) {
                     if (!root.apps?.report || root.apps.loading) return;
-                    if (!root.apps.wide || root.view.currentSection !== "apps" || root.apps.appId !== "app1" || root.manager.selectedIds[0] !== "app0" || root.manager.search !== "app") throw new Error("Inspection left Apps or lost selection");
+                    if (root.apps.width < 820 || root.view.currentSection !== "apps" || root.apps.appId !== "app1" || root.manager.selectedIds[0] !== "app0" || root.manager.search !== "app") throw new Error("Inspection left Apps or lost selection");
+                    const detailPage = root.locate(root.apps, item => item.objectName === "wellbeingAppDetails");
+                    if (root.manager.visible || detailPage.width !== root.manager.width) throw new Error("Apps details did not use the full page");
                     root.apps.closeDetail();
                     root.view.navigate("archive"); root.view.navigate("apps");
                     if (root.locate(root.view,item=>item.objectName==="wellbeingAppManager") !== root.manager) throw new Error("Section switch recreated catalog");
@@ -151,7 +174,7 @@ ShellRoot {
                 } else if (root.stage === 17) {
                     if (root.apps.loading || !root.apps.report) return;
                     if (root.locate(root.manager,item=>item.objectName === "wellbeingCatalogList").count === 0 || Math.abs(root.locate(root.manager,item=>item.objectName === "wellbeingCatalogList").contentY - 120) > 1) throw new Error("Hidden catalog lost its model or scroll position");
-                    if (root.apps.wide || root.view.currentSection !== "apps") throw new Error("Narrow app inspection left Apps");
+                    if (root.apps.width >= 820 || root.view.currentSection !== "apps") throw new Error("Narrow app inspection left Apps");
                     if (!root.apps.handleEscape() || root.apps.inspecting) throw new Error("Back did not return to catalog");
                     root.view.openArchive(); root.stage=13;
                 } else if (root.stage === 18) {

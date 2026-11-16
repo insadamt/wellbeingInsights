@@ -20,6 +20,8 @@ DCard {
     property var catalog: null
     property var matches: null
     property var preview: null
+    readonly property var undoPreview: catalog?.undo_preview ?? null
+    readonly property bool reviewing: mode === "preview" || mode === "undo"
     property string catalogToken: ""
     property string suggestionsToken: ""
     property string previewToken: ""
@@ -38,7 +40,7 @@ DCard {
     function selectForMerge(id) { initialAppId = id; selectedIds = [id]; mode = "catalog"; refreshCatalog(); }
     function resetForOpening() { initialAppId = ""; selectedIds = []; mode = "catalog"; searchField.text = ""; offset = 0; list.resetScroll(); }
     function handleEscape() {
-        if (mode === "preview") { mode = "catalog"; preview = null; return true; }
+        if (reviewing) { mode = "catalog"; preview = null; return true; }
         if (selectedIds.length) { selectedIds = []; return true; }
         return false;
     }
@@ -68,9 +70,14 @@ DCard {
         pendingAction = true;
         controller.runAction("merge", "", true, {app_ids: selectedIds, membership_signature: preview.membership_signature, name: nameField.text, icon_hash: preview.apps[iconIndex]?.icon_hash ?? ""});
     }
+    function confirmUnmerge(mergeSequence) {
+        if (pendingAction) return;
+        pendingAction = true;
+        controller.runAction("undo_merge", "", true, {merge_seq: mergeSequence});
+    }
     function accept() {
         const list = controller?.results.managerCatalog;
-        if (list?.request_token === catalogToken) { catalog = list; if (mode === "catalog") loading = false; }
+        if (list?.request_token === catalogToken) { catalog = list; if (mode === "catalog" || mode === "undo") loading = false; }
         const suggestions = controller?.results.managerSuggestions;
         if (suggestions?.request_token === suggestionsToken) { matches = suggestions; if (mode === "suggestions") loading = false; }
         const result = controller?.results.managerPreview;
@@ -96,17 +103,16 @@ DCard {
             width: parent.width
             spacing: Theme.spacingS
             DButton { text: I18n.trFor("wellbeingInsights", "All apps"); variant: root.mode === "catalog" ? "tonal" : "text"; onClicked: { root.mode = "catalog"; root.offset = 0; root.refreshCatalog(); } }
-            DButton { text: I18n.trFor("wellbeingInsights", "Suggested combinations"); variant: root.mode === "suggestions" ? "tonal" : "text"; onClicked: { root.mode = "suggestions"; root.offset = 0; root.refreshSuggestions(); } }
+            DButton { text: I18n.trFor("wellbeingInsights", "Suggestions"); variant: root.mode === "suggestions" ? "tonal" : "text"; onClicked: { root.mode = "suggestions"; root.offset = 0; root.refreshSuggestions(); } }
             DButton {
-                text: I18n.trFor("wellbeingInsights", "Undo latest merge")
-                variant: "text"
+                text: I18n.trFor("wellbeingInsights", "Unmerge")
+                iconName: "call_split"
+                variant: root.mode === "undo" ? "tonal" : "text"
                 enabled: root.catalog?.undo_available === true && !root.pendingAction
-                onClicked: confirm.showWithOptions({title: I18n.trFor("wellbeingInsights", "Undo latest merge?"), message: I18n.trFor("wellbeingInsights", "Restores the previous app identities, including usage recorded since combining them."), confirmText: I18n.trFor("wellbeingInsights", "Undo"), onConfirm: () => { root.pendingAction = true; root.controller.runAction("undo_merge", "", true); }})
+                onClicked: { root.mode = "undo"; root.refreshCatalog(); }
             }
         }
-        DTextField { id: searchField; objectName: "wellbeingCatalogSearch"; width: parent.width; visible: root.mode === "catalog"; leftIconName: "search"; placeholderText: I18n.trFor("wellbeingInsights", "Find installed or archived apps"); onTextChanged: { root.search = text; root.offset = 0; list.resetScroll(); searchDelay.restart(); } }
-        StyledText { width: parent.width; visible: root.mode === "catalog"; text: I18n.trFor("wellbeingInsights", "Select apps to treat as the same app. Original records are preserved."); color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
-        StyledText { width: parent.width; visible: root.mode === "suggestions"; text: I18n.trFor("wellbeingInsights", "Suggestions never combine apps automatically. Review the evidence before confirming."); color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
+        DTextField { id: searchField; objectName: "wellbeingCatalogSearch"; width: parent.width; visible: root.mode === "catalog"; leftIconName: "search"; placeholderText: I18n.trFor("wellbeingInsights", "Search apps"); onTextChanged: { root.search = text; root.offset = 0; list.resetScroll(); searchDelay.restart(); } }
         StyledText { width: parent.width; visible: !!root.controller?.errorMessage; text: root.controller?.errorMessage ?? ""; color: Theme.error; wrapMode: Text.WordWrap }
         Row { visible: root.loading || root.pendingAction; spacing: Theme.spacingS; DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && (root.loading || root.pendingAction) } StyledText { text: I18n.trFor("wellbeingInsights", "Loading…"); color: Theme.surfaceVariantText } }
     }
@@ -118,7 +124,7 @@ DCard {
         anchors.bottom: managerFooter.top
         anchors.bottomMargin: Theme.spacingM
         width: parent.width
-        visible: root.mode !== "preview"
+        visible: !root.reviewing
         clip: true
         spacing: Theme.spacingXS
         fadeInitialRows: false
@@ -188,23 +194,41 @@ DCard {
             }
         }
     }
+    MergeUndoReview {
+        anchors.top: managerHeader.bottom; anchors.topMargin: Theme.spacingM
+        anchors.bottom: managerFooter.top; anchors.bottomMargin: Theme.spacingM
+        width: parent.width
+        visible: root.mode === "undo"
+        preview: root.undoPreview
+    }
     Flow {
         id: managerFooter
         anchors.bottom: parent.bottom
         width: parent.width
         spacing: Theme.spacingS
-        DButton { visible: root.mode === "catalog"; enabled: root.selectedIds.length >= 2; text: I18n.trFor("wellbeingInsights", "Preview combination (%1)").arg(root.selectedIds.length); onClicked: root.requestPreview() }
+        DButton { visible: root.mode === "catalog"; enabled: root.selectedIds.length >= 2; text: I18n.trFor("wellbeingInsights", "Combine (%1)").arg(root.selectedIds.length); onClicked: root.requestPreview() }
         DButton { visible: root.mode === "catalog" && root.selectedIds.length > 0; variant: "text"; text: I18n.trFor("wellbeingInsights", "Clear selection"); onClicked: root.selectedIds = [] }
-        DButton { visible: root.mode !== "preview"; enabled: root.offset >= 50; variant: "text"; text: I18n.trFor("wellbeingInsights", "Previous"); onClicked: { list.resetScroll(); root.offset -= 50; root.mode === "catalog" ? root.refreshCatalog() : root.refreshSuggestions(); } }
-        DButton { visible: root.mode !== "preview"; enabled: root.offset + 50 < (root.mode === "catalog" ? root.catalog?.total ?? 0 : root.matches?.total ?? 0); variant: "text"; text: I18n.trFor("wellbeingInsights", "Next"); onClicked: { list.resetScroll(); root.offset += 50; root.mode === "catalog" ? root.refreshCatalog() : root.refreshSuggestions(); } }
+        DButton { visible: !root.reviewing; enabled: root.offset >= 50; variant: "text"; text: I18n.trFor("wellbeingInsights", "Previous"); onClicked: { list.resetScroll(); root.offset -= 50; root.mode === "catalog" ? root.refreshCatalog() : root.refreshSuggestions(); } }
+        DButton { visible: !root.reviewing; enabled: root.offset + 50 < (root.mode === "catalog" ? root.catalog?.total ?? 0 : root.matches?.total ?? 0); variant: "text"; text: I18n.trFor("wellbeingInsights", "Next"); onClicked: { list.resetScroll(); root.offset += 50; root.mode === "catalog" ? root.refreshCatalog() : root.refreshSuggestions(); } }
         DButton {
             visible: root.mode === "preview"
-            text: I18n.trFor("wellbeingInsights", "Treat as the same app")
+            text: I18n.trFor("wellbeingInsights", "Combine apps")
             enabled: !!root.preview && !root.pendingAction
-            onClicked: confirm.showWithOptions({title: I18n.trFor("wellbeingInsights", "Combine these app histories?"), message: I18n.trFor("wellbeingInsights", "Combines all history and future usage from these IDs. Original records remain intact. Undo latest merge can separate them again."), confirmText: I18n.trFor("wellbeingInsights", "Combine"), onConfirm: () => root.confirmMerge()})
+            onClicked: confirm.showWithOptions({title: I18n.trFor("wellbeingInsights", "Combine these app histories?"), message: I18n.trFor("wellbeingInsights", "Combines history and future usage from these IDs. Original records are preserved. Use Unmerge to separate them again."), confirmText: I18n.trFor("wellbeingInsights", "Combine"), onConfirm: () => root.confirmMerge()})
         }
-        DButton { visible: root.mode === "preview"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Back to selection"); onClicked: { root.mode = "catalog"; root.preview = null; } }
-        DButton { visible: root.mode === "preview"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Refresh preview"); enabled: !root.pendingAction; onClicked: root.requestPreview() }
+        DButton {
+            visible: root.mode === "undo"
+            text: I18n.trFor("wellbeingInsights", "Unmerge group")
+            iconName: "call_split"
+            enabled: !!root.undoPreview && !root.loading && !root.pendingAction
+            onClicked: {
+                const reviewed = root.undoPreview;
+                confirm.showWithOptions({title: I18n.trFor("wellbeingInsights", "Unmerge %1?").arg(reviewed.group.name), message: I18n.trFor("wellbeingInsights", "Restore these app groups, including their usage:\n%1").arg(reviewed.restored_apps.map(app => app.name + " (" + app.source_ids.join(", ") + ")").join("\n")), confirmText: I18n.trFor("wellbeingInsights", "Unmerge"), onConfirm: () => root.confirmUnmerge(reviewed.seq)});
+            }
+        }
+        DButton { visible: root.mode === "undo"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Back"); onClicked: root.mode = "catalog" }
+        DButton { visible: root.mode === "preview"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Back"); onClicked: { root.mode = "catalog"; root.preview = null; } }
+        DButton { visible: root.mode === "preview"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Refresh"); enabled: !root.pendingAction; onClicked: root.requestPreview() }
     }
     Timer { id: searchDelay; interval: 150; onTriggered: root.refreshCatalog() }
 }

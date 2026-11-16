@@ -56,6 +56,21 @@ function periodLabel(period, kind, locale) {
     return start.toLocaleDateString(locale, "d MMM") + " – " + end.toLocaleDateString(locale, "d MMM yyyy");
 }
 
+// Derive labels from the selection so a pending query cannot show the previous period's dates.
+function selectionBounds(selection, today, firstDay) {
+    if (selection.kind === "custom") return {start: selection.start, end: selection.end};
+    const start = parseDate(selection.anchor || today);
+    if (!start) return null;
+    if (selection.kind === "week") start.setDate(start.getDate() - (start.getDay() - firstDay + 7) % 7);
+    if (selection.kind === "month") start.setDate(1);
+    if (selection.kind === "year") start.setMonth(0, 1);
+    const end = new Date(start);
+    if (selection.kind === "week") end.setDate(end.getDate() + 6);
+    if (selection.kind === "month") end.setMonth(end.getMonth() + 1, 0);
+    if (selection.kind === "year") end.setMonth(11, 31);
+    return {start: dateKey(start), end: dateKey(end)};
+}
+
 function bucketSelection(bucket) {
     const monthly = /^\d{4}-\d{2}$/.test(bucket.date || "");
     return {kind: monthly ? "month" : "day", anchor: bucket.date + (monthly ? "-01" : "")};

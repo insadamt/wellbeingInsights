@@ -75,6 +75,31 @@ class CatalogSnapshotTests(unittest.TestCase):
         undo_merge(self.db,{"confirm":True})
         self.assertEqual(app_query(self.db,{**self.selection,"app_id":"flatpak"})["current"]["total"],280)
 
+    def test_unmerge_review_shows_saved_groups_and_rejects_stale_confirmation(self):
+        self.metadata("native", name="Native Editor")
+        self.metadata("flatpak", name="Flatpak Editor")
+        self.seed("2024-02-03", {"third": 70})
+        self.assertIsNone(catalog_page(self.db, {})["undo_preview"])
+        merge_apps(self.db, {"app_ids": ["native", "flatpak"], "confirm": True, "name": "Editors"})
+        first_review = catalog_page(self.db, {"search": "unrelated"})["undo_preview"]
+        self.assertEqual(first_review["group"]["name"], "Editors")
+        self.assertEqual({app["name"]: app["source_ids"] for app in first_review["restored_apps"]},
+                         {"Native Editor": ["native"], "Flatpak Editor": ["flatpak"]})
+        merge_apps(self.db, {"app_ids": ["native", "third"], "confirm": True, "name": "All editors"})
+        latest_review = catalog_page(self.db, {})["undo_preview"]
+        self.assertEqual(latest_review["group"]["name"], "All editors")
+        self.assertEqual({app["name"]: app["source_ids"] for app in latest_review["restored_apps"]},
+                         {"Editors": ["flatpak", "native"], "third": ["third"]})
+        with self.assertRaisesRegex(ValueError, "groups changed"):
+            undo_merge(self.db, {"confirm": True, "merge_seq": first_review["seq"]})
+        self.assertEqual(app_info(self.db, "third")["name"], "All editors")
+        undo_merge(self.db, {"confirm": True, "merge_seq": latest_review["seq"]})
+        self.assertEqual(catalog_page(self.db, {})["undo_preview"]["seq"], first_review["seq"])
+        undo_merge(self.db, {"confirm": True, "merge_seq": first_review["seq"]})
+        self.assertIsNone(catalog_page(self.db, {})["undo_preview"])
+        with self.assertRaisesRegex(ValueError, "No merge"):
+            undo_merge(self.db, {"confirm": True, "merge_seq": first_review["seq"]})
+
     def test_confirmation_rejects_changed_group_membership(self):
         self.seed("2024-02-03",{"third":70})
         preview=merge_preview(self.db,{**self.selection,"app_ids":["native","flatpak"]})

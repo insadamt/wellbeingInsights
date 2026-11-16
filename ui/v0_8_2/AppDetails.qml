@@ -1,4 +1,4 @@
-// Responsive app detail content; depends on app_query reports, shared chart, and DMS icons.
+// Full-page app statistics and history; depends on app_query reports, shared chart, and DMS icons.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -7,6 +7,7 @@ import "Presentation.js" as Dates
 
 DCard {
     id: root
+    objectName: "wellbeingAppDetails"
     property string appId: ""
     property var report: null
     property bool loading: false
@@ -31,14 +32,8 @@ DCard {
                 spacing: Theme.spacingS
                 DActionButton { id: backButton; iconName: "arrow_back"; tooltipText: I18n.trFor("wellbeingInsights", "Back to apps"); onClicked: root.closeRequested() }
                 ArchivedAppIcon { app: root.report?.app ?? ({id: root.appId}); iconSize: Theme.iconSizeLarge }
-                StyledText { width: parent.width - Theme.buttonHeightXS - Theme.iconSizeLarge - Theme.spacingS * 2; anchors.verticalCenter: parent.verticalCenter; text: root.report?.app?.name ?? root.appId; font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
-            }
-            DButton { text: I18n.trFor("wellbeingInsights", "Treat as the same app…"); iconName: "merge"; variant: "text"; enabled: !!root.report?.app; onClicked: root.mergeRequested(root.report.app.canonical_id) }
-            StyledText {
-                width: parent.width
-                text: transition.displayed ? Dates.periodLabel(transition.displayed.current, transition.displayed.period, Qt.locale()) : ""
-                color: Theme.surfaceVariantText
-                wrapMode: Text.WordWrap
+                StyledText { width: Math.max(0, parent.width - backButton.width - mergeButton.width - Theme.iconSizeLarge - Theme.spacingS * 3); anchors.verticalCenter: parent.verticalCenter; text: root.report?.app?.name ?? root.appId; font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
+                DActionButton { id: mergeButton; iconName: "merge"; tooltipText: I18n.trFor("wellbeingInsights", "Combine with another app"); enabled: !!root.report?.app; onClicked: root.mergeRequested(root.report.app.canonical_id) }
             }
             Row {
                 visible: root.loading

@@ -30,8 +30,10 @@ def catalog_page(db, payload):
     clause = "EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id) AND (instr(lower(i.name),?)>0 OR EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id AND instr(lower(s.raw_id),?)>0))"
     total = db.execute("SELECT COUNT(*) FROM identities i WHERE " + clause, (search, search)).fetchone()[0]
     rows = db.execute("SELECT id FROM identities i WHERE " + clause + " ORDER BY lower(name),id LIMIT ? OFFSET ?", (search, search, limit, offset))
+    undo = undo_preview(db)
     return {"apps": [app_info(db, row[0]) for row in rows], "total": total, "offset": offset,
-            "request_token": payload.get("request_token"), "undo_available": latest_merge(db) is not None}
+            "request_token": payload.get("request_token"), "undo_available": undo is not None,
+            "undo_preview": undo}
 
 
 def source_page(db, payload):
@@ -74,6 +76,20 @@ def update_metadata(db, payload):
 
 def latest_merge(db):
     return db.execute("SELECT * FROM merges WHERE undone=0 ORDER BY seq DESC LIMIT 1").fetchone()
+
+
+def undo_preview(db):
+    merge = latest_merge(db)
+    if not merge:
+        return None
+    state = json.loads(merge["before_state"])
+    restored_apps = []
+    for identity in state["identities"]:
+        source_ids = sorted(source["raw_id"] for source in state["sources"] if source["identity_id"] == identity["id"])
+        restored_apps.append({"canonical_id": identity["id"], "name": identity["name"],
+                              "icon": icon_url(db, identity["icon"]), "source_ids": source_ids})
+    return {"seq": merge["seq"], "created": merge["created"],
+            "group": app_info(db, state["sources"][0]["raw_id"]), "restored_apps": restored_apps}
 
 
 def invalidate_identities(db, ids):
@@ -128,6 +144,9 @@ def undo_merge(db, payload):
     merge = latest_merge(db)
     if not merge:
         raise ValueError("No merge to undo")
+    # A stale review must never undo a different group after another window changes merge history.
+    if "merge_seq" in payload and payload["merge_seq"] != merge["seq"]:
+        raise ValueError("App groups changed. Review the latest merge before unmerging.")
     state = json.loads(merge["before_state"])
     with db:
         current_ids = {resolve_id(db, row["raw_id"]) for row in state["sources"]}

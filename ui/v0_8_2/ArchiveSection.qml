@@ -13,7 +13,9 @@ Item {
     height: implicitHeight
     DCard {
         id: card
-        color: DCommon.Style.foregroundColor(DCommon.Style.chipSurface, card.floatingWindow)
+        color: DCommon.Style.foregroundColor(DCommon.Style.surfaceContainerLow, card.floatingWindow)
+        border.width: Theme.outlineWidth
+        border.color: Theme.withAlpha(Theme.outline, 0.25)
         anchors.fill: parent
         Column {
             id: layout
@@ -21,6 +23,7 @@ Item {
             spacing: Theme.spacingM
             Column {
                 width: parent.width
+                visible: root.title !== "" || root.description !== ""
                 spacing: Theme.spacingXS
                 StyledText { width: parent.width; text: root.title; font.weight: Theme.fontWeightMedium; wrapMode: Text.WordWrap }
                 StyledText { width: parent.width; visible: text !== ""; text: root.description; color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
