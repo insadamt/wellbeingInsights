@@ -29,6 +29,25 @@ class AppAnalyticsTests(unittest.TestCase):
         return {"operation": "app_query", "app_id": "editor", "kind": "week", "first_day": 1,
                 "today": "2026-11-15", "request_token": "selection:latest", **changes}
 
+    def test_today_pages_include_every_active_app_and_exclude_yesterday_only(self):
+        apps = {f"today-{index}": index + 1 for index in range(65)}
+        ingest(self.db, {"today": "2026-11-15", "days": [
+            {"date": "2026-11-14", "active": 100, "apps": {"yesterday-only": 100}},
+            {"date": "2026-11-15", "active": sum(apps.values()), "apps": apps},
+        ]})
+        payload = {"operation": "app_list", "kind": "day", "anchor": "2026-11-15",
+                   "today": "2026-11-15", "current_only": True, "limit": 50}
+        first = execute(self.db, payload)
+        second = execute(self.db, {**payload, "offset": 50})
+        self.assertEqual(first["total"], 65)
+        self.assertEqual(len(first["apps"]), 50)
+        self.assertEqual(len(second["apps"]), 15)
+        rows = first["apps"] + second["apps"]
+        self.assertEqual(len({app["id"] for app in rows}), 65)
+        self.assertTrue(all(app["seconds"] > 0 for app in rows))
+        self.assertEqual([app["seconds"] for app in rows], list(range(65, 0, -1)))
+        self.assertEqual(execute(self.db, {**payload, "search": "yesterday-only"})["total"], 0)
+
     def test_app_totals_share_active_days_and_peak(self):
         result = execute(self.db, self.request())
         self.assertEqual(result["current"]["total"], 300)

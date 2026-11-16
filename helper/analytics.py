@@ -29,7 +29,9 @@ def app_page(db, payload, available=None, total=None):
     current, args = totals_sql(db, kind, start, end, today, first_day, direct)
     previous, prior_args = totals_sql(db, kind, prior_start, prior_end, today, first_day, direct)
     prefix = f"WITH current AS ({current}),previous AS ({previous}),ids AS (SELECT app_id FROM current UNION SELECT app_id FROM previous) "
-    selection = "FROM ids JOIN identities i ON i.id=ids.app_id LEFT JOIN current c ON c.app_id=ids.app_id LEFT JOIN previous p ON p.app_id=ids.app_id WHERE instr(lower(i.name),?)>0 OR EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id AND instr(lower(s.raw_id),?)>0)"
+    selection = "FROM ids JOIN identities i ON i.id=ids.app_id LEFT JOIN current c ON c.app_id=ids.app_id LEFT JOIN previous p ON p.app_id=ids.app_id WHERE (instr(lower(i.name),?)>0 OR EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id AND instr(lower(s.raw_id),?)>0))"
+    if payload.get("current_only"):
+        selection += " AND COALESCE(c.seconds,0)>0"
     search = str(payload.get("search", "")).strip().lower()
     args = [*args, *prior_args, search, search]
     count = db.execute(prefix + "SELECT COUNT(*) " + selection, args).fetchone()[0]

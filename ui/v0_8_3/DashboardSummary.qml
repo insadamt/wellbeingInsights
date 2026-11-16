@@ -1,4 +1,4 @@
-// Minimal Today dashboard; depends only on the shared Today snapshot and three lightweight app rows.
+// Today dashboard with a scrollable app list; depends on shared Today totals, bounded app pages and DMS controls.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -10,7 +10,6 @@ DashTabComponent {
     id: root
     readonly property var controller: pluginService?.getGlobalVar(pluginId, "controller", null) ?? null
     readonly property var report: controller?.todaySnapshot ?? null
-    readonly property var topApps: (report?.apps ?? []).filter(app => app.seconds > 0).slice(0, 3)
     implicitHeight: content.implicitHeight
     focusTarget: openButton
     onLiveChanged: if (live) controller?.refreshToday()
@@ -42,20 +41,53 @@ DashTabComponent {
                 }
             }
         }
-        StyledText { text: I18n.trFor(root.pluginId, "Most used apps"); color: Theme.surfaceVariantText; visible: root.topApps.length > 0 }
-        Repeater {
-            model: root.live ? root.topApps : []
-            DashboardAppRow {
-                required property var modelData
+        Row {
+            width: parent.width
+            spacing: Theme.spacingS
+            StyledText { text: I18n.trFor(root.pluginId, "Apps used today"); font.weight: Theme.fontWeightMedium }
+            StyledText { text: String(cache.total); color: Theme.surfaceVariantText }
+        }
+        DListView {
+            id: appList
+            objectName: "wellbeingTodayApps"
+            width: parent.width
+            height: Math.min(420, cache.total * 72)
+            clip: true
+            spacing: Theme.spacingXS
+            model: cache.total
+            reuseItems: true
+            fadeInitialRows: false
+            delegate: DashboardAppRow {
+                id: appRow
                 required property int index
-                width: content.width
-                app: modelData
-                comparison: root.report?.comparison
+                property bool pooled: false
+                width: appList.width
+                app: cache.row(index) ?? ({id: "", name: I18n.trFor(root.pluginId, "Loading…"), seconds: 0, share: 0})
+                enabled: !!cache.row(index)
                 firstInGroup: index === 0
-                lastInGroup: index === root.topApps.length - 1
+                lastInGroup: index === cache.total - 1
+                Component.onCompleted: cache.requestRow(index)
+                onIndexChanged: if (!pooled) cache.requestRow(index)
+                ListView.onPooled: pooled = true
+                ListView.onReused: { pooled = false; cache.requestRow(index); }
+                Connections {
+                    target: cache
+                    function onPagesChanged() {
+                        Qt.callLater(() => { if (root.live && !appRow.pooled && appRow.visible) cache.requestRow(appRow.index); });
+                    }
+                }
                 onInspectRequested: appId => root.controller?.openWindow(appId)
             }
         }
-        StyledText { width: parent.width; visible: !root.report || root.topApps.length === 0; text: root.report ? I18n.trFor(root.pluginId, "No app usage recorded today") : I18n.trFor(root.pluginId, "Loading saved history…"); color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
+        StyledText { width: parent.width; visible: !root.report || cache.total === 0; text: root.report ? I18n.trFor(root.pluginId, "No app usage recorded today") : I18n.trFor(root.pluginId, "Loading saved history…"); color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
+    }
+    AppPageCache {
+        id: cache
+        controller: root.controller
+        selection: ({kind: "day", anchor: root.report?.current.start ?? root.controller?.currentDate})
+        report: root.report
+        live: root.live
+        currentOnly: true
+        resultPrefix: "dashboardPage"
     }
 }

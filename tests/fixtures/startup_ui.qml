@@ -4,7 +4,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
-import "Plugin/ui/v0_8_2" as UI
+import "Plugin/ui/v0_8_3" as UI
 
 ShellRoot {
     id: root
@@ -60,7 +60,9 @@ ShellRoot {
                 if (root.stage === 0) {
                     if (!daemon.todaySnapshot || daemon.busy || daemon.pending.length) return;
                     if (daemon.independentWindow || daemon.windowCreated) throw new Error("Full window was preloaded");
-                    if (dashboard.topApps.length !== 3 || root.locate(dashboard, item => item.objectName === "wellbeingUsageChart")) throw new Error("Dashboard is not compact");
+                    const todayApps = root.locate(dashboard, item => item.objectName === "wellbeingTodayApps");
+                    if (!todayApps || todayApps.count !== 160) return;
+                    if (root.locate(dashboard, item => item.objectName === "wellbeingUsageChart")) throw new Error("Dashboard created a chart");
                     const openButton = root.locate(dashboard, item => item.objectName === "wellbeingOpenInsights");
                     if (!openButton || openButton.iconName !== "open_in_new" || openButton.y !== 0 || openButton.parent.y !== 0) throw new Error("Dashboard shortcut is not a header icon");
                     daemon.openWindow("app0"); root.stage = 1;
@@ -78,7 +80,7 @@ ShellRoot {
                     periods.selectItem(1);
                     if (root.view.selection.kind !== "week") throw new Error("Period segment did not commit selection");
                     periods.selectItem(0);
-                    periods.selectItem(4);
+                    periods.selectItem(5);
                     if (!root.navigation().editorOpen || root.view.selection.kind !== "day") throw new Error("Custom period did not preserve committed selection");
                     root.view.handleKeyEvent({key: Qt.Key_Escape});
                     root.navigation().openEditor("custom");

@@ -1,0 +1,78 @@
+// Compact Today app row; depends on DMS grouped controls, archived icons and shared duration formatting.
+import QtQuick
+import qs.Common
+import qs.DCommon.Widgets
+import "Presentation.js" as Format
+
+DListItem {
+    id: root
+    required property var app
+    signal inspectRequested(string appId)
+    height: 68
+    Accessible.name: (app.name || app.id) + ", " + Format.compactDuration(app.seconds)
+    Accessible.description: I18n.trFor("wellbeingInsights", "View statistics")
+    onClicked: root.inspectRequested(app.canonical_id ?? app.id)
+    ArchivedAppIcon {
+        id: appIcon
+        app: root.app
+        iconSize: Theme.iconSizeLarge
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.spacingM
+        anchors.verticalCenter: parent.verticalCenter
+    }
+    Column {
+        anchors.left: appIcon.right
+        anchors.leftMargin: Theme.spacingM
+        anchors.right: chevron.left
+        anchors.rightMargin: Theme.spacingM
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Theme.spacingS
+        Row {
+            width: parent.width
+            spacing: Theme.spacingM
+            StyledText {
+                width: Math.max(0, parent.width - durationLabel.width - parent.spacing)
+                text: root.app.name || root.app.id
+                font.weight: Theme.fontWeightMedium
+                elide: Text.ElideRight
+            }
+            StyledText {
+                id: durationLabel
+                text: Format.compactDuration(root.app.seconds)
+                font.weight: Theme.fontWeightMedium
+            }
+        }
+        Row {
+            width: parent.width
+            spacing: Theme.spacingM
+            Rectangle {
+                width: Math.max(0, parent.width - shareLabel.width - parent.spacing)
+                height: 4
+                radius: height / 2
+                anchors.verticalCenter: parent.verticalCenter
+                color: Theme.withAlpha(Theme.primary, Theme.stateLayerFocus)
+                Rectangle {
+                    width: parent.width * Math.max(0, Math.min(1, (root.app.share || 0) / 100))
+                    height: parent.height
+                    radius: parent.radius
+                    color: Theme.primary
+                }
+            }
+            StyledText {
+                id: shareLabel
+                text: (root.app.share || 0).toLocaleString(Qt.locale(), "f", 1) + "%"
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+            }
+        }
+    }
+    DIcon {
+        id: chevron
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.spacingM
+        anchors.verticalCenter: parent.verticalCenter
+        name: "chevron_right"
+        size: Theme.iconSizeSmall
+        color: Theme.surfaceVariantText
+    }
+}

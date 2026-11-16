@@ -5,8 +5,8 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v0_8_2/TodayCache.js" as TodayCache
-import "ui/v0_8_2" as UI
+import "ui/v0_8_3/TodayCache.js" as TodayCache
+import "ui/v0_8_3" as UI
 
 Item {
     id: root
@@ -187,6 +187,7 @@ Item {
         pendingAppId = appId || "";
         windowRequested = true;
         windowCreated = true;
+        PopoutService.closeDankDash();
         if (independentWindow) { windowRequested = false; independentWindow.showWindow(pendingAppId); }
     }
 
@@ -200,7 +201,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v0_8_2/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v0_8_3/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;

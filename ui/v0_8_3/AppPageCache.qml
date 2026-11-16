@@ -4,6 +4,8 @@ import QtQuick
 Item {
     id: root
     objectName: "wellbeingAppPages"
+    property string resultPrefix: "windowPage"
+    property bool currentOnly: false
     property var controller: null
     property var selection: ({kind: "day"})
     property var report: null
@@ -23,8 +25,8 @@ Item {
     function reset() {
         generation = "apps:" + Date.now() + ":" + (++serial) + ":";
         pending = {}; slots = {}; order = []; pages = {};
-        total = search ? 0 : report?.apps_total ?? report?.apps?.length ?? 0;
-        if (!search && report) { pages = {0: report.apps ?? []}; order = [0]; }
+        total = search || currentOnly ? 0 : report?.apps_total ?? report?.apps?.length ?? 0;
+        if (!search && !currentOnly && report) { pages = {0: report.apps ?? []}; order = [0]; }
         else if (report && live) requestPage(0);
     }
     function row(index) { return pages[Math.floor(index / 50)]?.[index % 50] ?? null; }
@@ -36,11 +38,11 @@ Item {
         if (slots[slot] !== undefined) delete nextPending[slots[slot]];
         nextPending[page] = true; pending = nextPending;
         slots = Object.assign({}, slots, {[slot]: page});
-        controller.requestOperation(Object.assign({}, selection, {operation: "app_list", search: search, offset: page * 50, limit: 50, request_token: generation + page}), "windowPage" + slot);
+        controller.requestOperation(Object.assign({}, selection, {operation: "app_list", current_only: currentOnly, search: search, offset: page * 50, limit: 50, request_token: generation + page}), resultPrefix + slot);
     }
     function accept() {
         for (let slot = 0; slot < 3; slot++) {
-            const result = controller?.results["windowPage" + slot];
+            const result = controller?.results[resultPrefix + slot];
             if (!result?.request_token?.startsWith(generation)) continue;
             const page = Math.floor(result.offset / 50);
             if (result.request_token !== generation + page || !pending[page]) continue;
