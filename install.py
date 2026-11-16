@@ -9,8 +9,8 @@ import shutil
 import tempfile
 
 RUNTIME_FILES = ("plugin.json", "Format.js", "InsightsDaemon.qml", "InsightsTab.qml",
-                 "InsightsCard.qml", "InsightsSettings.qml", "ui/v0_3_0/MetricTile.qml", "ui/v0_3_0/UsageChart.qml",
-                 "ui/v0_3_0/DeltaBadge.qml", "ui/v0_3_0/AppUsageRow.qml", "ui/v0_3_0/PeriodNavigation.qml", "ui/v0_3_0/Presentation.js", "ui/v0_3_0/Curve.js")
+                 "InsightsCard.qml", "InsightsSettings.qml", "ui/v0_4_0/MetricTile.qml", "ui/v0_4_0/UsageChart.qml",
+                 "ui/v0_4_0/DeltaBadge.qml", "ui/v0_4_0/AppUsageRow.qml", "ui/v0_4_0/PeriodNavigation.qml", "ui/v0_4_0/Presentation.js", "ui/v0_4_0/Curve.js", "ui/v0_4_0/InsightsWindow.qml", "ui/v0_4_0/InsightsView.qml")
 
 
 def install(destination):
@@ -47,8 +47,17 @@ def main():
     config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--destination", type=Path, default=config / "dms/plugins/wellbeingInsights")
+    parser.add_argument("--no-launcher", action="store_true", help="Skip creating the app-launcher entry")
     args = parser.parse_args()
     previous = install(args.destination)
+    if not args.no_launcher:
+        data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+        launcher = data / "applications/dms-wellbeing-insights.desktop"
+        launcher.parent.mkdir(parents=True, exist_ok=True)
+        temporary_launcher = launcher.with_suffix(".desktop.tmp")
+        shutil.copy2(Path(__file__).resolve().parent / "digital-wellbeing.desktop", temporary_launcher)
+        temporary_launcher.replace(launcher)
+        print(f"Launcher: {launcher}")
     print(f"Installed: {args.destination}")
     if previous:
         print(f"Previous plugin files: {previous}")

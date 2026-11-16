@@ -6,9 +6,13 @@ This document explains permanent archival and comparison decisions for the DMS e
 
 DMS owns focus/idle tracking and limit notifications. A composite plugin supplies `daemon`, `dash`, and `dashCard` surfaces. `InsightsDaemon` registers itself as the plugin's shared `controller` via `PluginService.setGlobalVar`; the surfaces bind to its results and request queries through it.
 
+The daemon lazily creates one normal desktop window, exposed through the `wellbeing-insights` IPC target (`open`, `close`, `toggle`, `status`). The dashboard adapter and window reuse the versioned `InsightsView` component, with separate `selection` and `window` query keys and `selection`/`windowSelection` persisted choices. Both use the same serialized archive queue. Closing the window hides it without stopping the daemon; disabling the plugin destroys it. The installer creates an app-launcher entry unless `--no-launcher` is set.
+
 The daemon requests `wellbeing.summary` with `days: 92` from the existing DMS connection. A single queue serializes ingestion, analytics, and data-control operations through a short-lived Python process. Requests go through stdin as JSON, followed by EOF; stdout contains one JSON response. stderr is reserved for diagnostics. Commands use argument arrays, without a shell.
 
 UI period changes are coalesced by request key. The overview's today result and the selected-period result are independent. The queue has a 30-second helper timeout; DMS requests have a 15-second timeout and connection generation checks to reject stale callbacks. A 60-second background timer handles imports and detects midnight; there is no chart animation timer. Hidden tabs do not request analytics or instantiate app/chart delegates.
+
+Chart inspection evaluates the same bounded cubic path used for drawing. A short QML property animation moves the cursor's x coordinate, and its y position is evaluated on the curve each frame. Gaps and initial entry snap without interpolation, and reduced-motion mode bypasses easing. The chart image repaints only for data/layout/theme changes; scene-graph markers animate separately. Vertical wheel events are explicitly forwarded to the containing DMS list, while horizontal gestures route to scrollable timelines.
 
 ## Persistence and reset handling
 

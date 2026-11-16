@@ -50,3 +50,28 @@ function valueAt(curve, t) {
     const s = 1 - t;
     return s * s * s * curve.start.y + 3 * s * s * t * curve.c1.y + 3 * s * t * t * curve.c2.y + t * t * t * curve.end.y;
 }
+
+function inspect(groups, x, curves) {
+    let chosen = -1, distance = Infinity;
+    for (let i = 0; i < groups.length; i++) {
+        const group = groups[i];
+        const gap = Math.max(group[0].x - x, x - group[group.length - 1].x, 0);
+        if (gap < distance) { chosen = i; distance = gap; }
+    }
+    if (chosen < 0) return null;
+    const group = groups[chosen];
+    const targetX = Math.max(group[0].x, Math.min(group[group.length - 1].x, x));
+    if (group.length === 1)
+        return {group: chosen, index: group[0].index, x: group[0].x, y: group[0].y};
+    const paths = curves ? curves[chosen] : cubics(group);
+    const curve = paths.find(part => part.end.x >= targetX) || paths[paths.length - 1];
+    const t = (targetX - curve.start.x) / (curve.end.x - curve.start.x);
+    return {group: chosen, index: t < 0.5 ? curve.start.index : curve.end.index, x: targetX, y: valueAt(curve, t)};
+}
+
+function wheelDirection(angleX, angleY, pixelX, pixelY, shift) {
+    if (shift) return "horizontal";
+    const x = pixelX || pixelY ? pixelX : angleX;
+    const y = pixelX || pixelY ? pixelY : angleY;
+    return Math.abs(x) > Math.abs(y) ? "horizontal" : "vertical";
+}

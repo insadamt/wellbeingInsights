@@ -1,6 +1,6 @@
 # Digital Wellbeing Insights
 
-A DMS plugin that keeps screen-time history permanently and adds period statistics and automatic deltas. It depends on **DMS 2.1.2 or newer**, its Digital Wellbeing backend, and **Python 3.10+ with sqlite3**. It runs inside DMS; it is not a separate app.
+A DMS plugin that keeps screen-time history permanently and adds period statistics and automatic deltas. It provides both a dashboard and a dedicated desktop window. It depends on **DMS 2.1.2 or newer**, its Digital Wellbeing backend, and **Python 3.10+ with sqlite3**. DMS must remain running to supply tracking and host the window.
 
 ## Install and enable
 
@@ -11,6 +11,8 @@ python3 install.py
 ```
 
 The installer copies only runtime files into `$XDG_CONFIG_HOME/dms/plugins/wellbeingInsights` (normally `~/.config/dms/plugins/wellbeingInsights`). Existing plugin files are moved to a hidden backup directory first. The usage archive lives elsewhere and is untouched by updates.
+
+It also installs **Digital Wellbeing** in your app launcher, under `$XDG_DATA_HOME/applications/dms-wellbeing-insights.desktop` (normally `~/.local/share/applications/`). Pass `--no-launcher` to skip this entry.
 
 1. In DMS Settings → Digital Wellbeing, enable **Track screen time**.
 2. In Settings → Plugins, refresh the plugin list if needed and enable **Digital Wellbeing Insights**.
@@ -26,6 +28,19 @@ dms ipc call dash open plugin_wellbeingInsights
 
 If your DMS plugin directory differs, use `python3 install.py --destination /absolute/path/to/plugins/wellbeingInsights`.
 
+## Dedicated desktop window
+
+Open **Digital Wellbeing** from your app launcher or use the dashboard header's **Open Digital Wellbeing window** button. The window is resizable, has standard close/minimize/maximize controls, and keeps its own remembered period selection. Dashboard and window share the same permanent archive and one background writer. Closing the window leaves tracking and archiving running. Opening it again reuses the same window instance.
+
+```bash
+dms ipc call wellbeing-insights open
+dms ipc call wellbeing-insights close
+dms ipc call wellbeing-insights toggle
+dms ipc call wellbeing-insights status
+```
+
+These commands require the plugin to be enabled. The window is separate from the dashboard popup and is still hosted by DMS. Disabling the plugin closes its window.
+
 ## Periods and automatic deltas
 
 Use the Day, Week, Month, Year, Custom, and All time chips to change periods. Arrow buttons navigate previous/next periods; Today returns to the current period. The calendar button opens a date editor (`YYYY-MM-DD`); enter an anchor date and press Enter or Apply. Custom opens a two-date editor. Invalid dates leave the last valid selection intact. Dates and period headings follow your locale, and your selection is remembered.
@@ -36,7 +51,9 @@ Totals, daily averages, and app rows show compact changes such as **+55m · +8.5
 
 Daily averages divide by elapsed calendar days for an ongoing period and all days for a completed one. Months can differ in length, so compare averages as well as totals. **Day view hides the chart**, shows one prominent total, and summarizes the most-used app. Longer periods keep three statistic cards and a smooth rounded line chart. Week/Month/Year fit the panel; long Custom/All Time charts can scroll. Year charts use monthly buckets; custom/all-time charts switch to months above 92 days.
 
-Hover or keyboard-focus the trend for a crosshair and exact date/duration. Left/right arrows move through recorded points; clicking or pressing Enter opens the point's day/month. Unknown or future dates break the line, known zero values remain real zero points, and a lone observed value appears as a dot. The curve is bounded by real endpoint values, avoiding invented spikes. No continuous animation or repaint timer runs in the background.
+Hover or keyboard-focus the trend for a crosshair and exact date/duration. The inspection dot follows the actual curve continuously with theme-aware easing; it snaps across missing-data gaps rather than suggesting a connection. Reduced-motion mode removes the easing. Left/right arrows move through recorded points; clicking or pressing Enter opens the point's day/month. Unknown or future dates break the line, known zero values remain real zero points, and a lone observed value appears as a dot. The curve is bounded by real endpoint values, avoiding invented spikes. Supersampled rendering improves line edges on normal-sized charts, while cursor animations update only scene-graph markers rather than repainting the chart image.
+
+Mouse-wheel and vertical touchpad input over the chart scroll the page. Horizontal touchpad input and Shift+wheel navigate long Custom/All Time timelines. No continuous animation or repaint timer runs in the background.
 
 App rows show desktop icons (with a generic fallback), duration, share of usage, and a signed comparison badge. Search filters by application name while retaining usage order. The entire dashboard uses one vertical scroll area; narrower panels stack statistics and app details. The overview card uses the same tonal styling and reduces app rows at small sizes. Surfaces, accents, focus states, and motion settings follow DMS.
 
@@ -78,7 +95,7 @@ The bridge check uses a temporary offscreen Quickshell configuration, synthetic 
 QML linting needs DMS's generated tooling imports (a directory containing the `qs` module):
 
 ```bash
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v0_3_0/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v0_4_0/*.qml
 ```
 
 During development this was checked against a source-only import tree from DMS v2.1.2 and its pinned shared-widget revision. The archive tests use temporary databases and never change the live archive.

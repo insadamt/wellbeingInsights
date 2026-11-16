@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Digital Wellbeing
+Comment=Screen time, trends, and period comparisons
+Exec=dms ipc call wellbeing-insights open
+Icon=preferences-system-time
+Terminal=false
+Categories=Utility;
+StartupNotify=false

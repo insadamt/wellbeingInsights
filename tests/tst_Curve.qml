@@ -1,7 +1,7 @@
 // Numeric regression checks for bounded interpolation and faithful calendar gaps; no rendering required.
 import QtQuick
 import QtTest
-import "../ui/v0_3_0/Curve.js" as Curve
+import "../ui/v0_4_0/Curve.js" as Curve
 
 TestCase {
     name: "WellbeingCurve"
@@ -43,5 +43,36 @@ TestCase {
         compare(months[0][0].x, 5);
         compare(months[0][1].x, 95);
         compare(Curve.segments([], 100, 100, 1, 5, "2026-11-15").length, 0);
+    }
+
+    function test_inspectionFollowsTheCurveContinuously() {
+        const points = [{index: 0, x: 0, y: 100}, {index: 1, x: 50, y: 20}, {index: 2, x: 100, y: 80}];
+        const groups = [points];
+        const paths = [Curve.cubics(points)];
+        const first = Curve.inspect(groups, 25, paths);
+        const next = Curve.inspect(groups, 25.1, paths);
+        compare(first.x, 25);
+        compare(next.x, 25.1);
+        fuzzyCompare(first.y, Curve.valueAt(paths[0][0], 0.5), 0.0001);
+        verify(Math.abs(next.y - first.y) < 1);
+        verify(first.y > 20 && first.y < 100);
+    }
+
+    function test_inspectionDoesNotInterpolateAcrossGaps() {
+        const groups = [[{index: 0, x: 5, y: 50}], [{index: 2, x: 95, y: 10}]];
+        const left = Curve.inspect(groups, 25);
+        const right = Curve.inspect(groups, 75);
+        compare(left.x, 5);
+        compare(right.x, 95);
+        verify(left.group !== right.group);
+        compare(Curve.inspect([], 25), null);
+    }
+
+    function test_wheelInputPreservesVerticalPageScroll() {
+        compare(Curve.wheelDirection(0, 120, 0, 0, false), "vertical");
+        compare(Curve.wheelDirection(120, 0, 0, 0, false), "horizontal");
+        compare(Curve.wheelDirection(0, 0, 0, -20, false), "vertical");
+        compare(Curve.wheelDirection(0, 0, 25, 2, false), "horizontal");
+        compare(Curve.wheelDirection(0, 120, 0, 0, true), "horizontal");
     }
 }

@@ -20,6 +20,8 @@ Item {
     property var pending: []
     property var activeTask: null
     property string currentDate: Format.dateKey(new Date())
+    property bool windowCreated: false
+    readonly property var independentWindow: wellbeingWindow.item
     readonly property bool sourceAvailable: WellbeingService.available
     readonly property bool tracking: WellbeingService.tracking
     readonly property bool sourceConnected: sourceAvailable && tracking
@@ -96,6 +98,37 @@ Item {
 
     function refreshToday() {
         requestQuery({kind: "day", anchor: Format.dateKey(new Date())}, "today");
+    }
+
+    function openWindow() {
+        windowCreated = true;
+        if (independentWindow) independentWindow.showWindow();
+    }
+
+    function closeWindow() {
+        if (independentWindow) independentWindow.visible = false;
+    }
+
+    Loader {
+        id: wellbeingWindow
+        active: root.windowCreated
+        source: active ? Qt.resolvedUrl("ui/v0_4_0/InsightsWindow.qml") : ""
+        onLoaded: {
+            root.independentWindow.pluginId = root.pluginId;
+            root.independentWindow.pluginService = root.pluginService;
+            root.independentWindow.showWindow();
+        }
+    }
+
+    IpcHandler {
+        target: "wellbeing-insights"
+        function open(): string { root.openWindow(); return "Digital Wellbeing window opened"; }
+        function close(): string { root.closeWindow(); return "Digital Wellbeing window closed"; }
+        function toggle(): string {
+            if (root.independentWindow?.visible) return close();
+            return open();
+        }
+        function status(): string { return root.independentWindow?.visible ? "open" : "closed"; }
     }
 
     function runAction(operation, path, confirmed, range) {

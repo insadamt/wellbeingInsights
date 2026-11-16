@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import qs.DCommon.Common as DCommon
 import "Presentation.js" as Format
 import "Curve.js" as Curve
 
@@ -13,6 +14,10 @@ DCard {
     property string period: "week"
     property bool live: false
     property int highlightedIndex: -1
+    property var scrollHost: null
+    property var targetPoint: null
+    property bool animateMovement: false
+    property real animatedX: targetPoint?.x ?? 0
     readonly property real scaleMaximum: Math.max(3600, Math.ceil(Math.max(0, ...buckets.map(bucket => bucket.seconds)) / 3600) * 3600)
     readonly property bool scrollable: (period === "custom" || period === "all") && buckets.length > 24
     readonly property real plotHeight: Theme.fontSizeMedium * 9
@@ -20,7 +25,11 @@ DCard {
     readonly property real chartWidth: Math.max(plot?.width ?? 0, scrollable ? buckets.length * Theme.spacingXL * 2 : 0)
     readonly property var lines: live ? Curve.segments(buckets, chartWidth, plotHeight, scaleMaximum, pointPadding, Format.dateKey(new Date())) : []
     readonly property var points: lines.reduce((all, group) => all.concat(group), [])
-    readonly property var highlighted: highlightedIndex < 0 ? null : points.find(point => point.index === highlightedIndex) ?? null
+    readonly property var curves: lines.map(group => Curve.cubics(group))
+    readonly property var highlighted: targetPoint ? Curve.inspect(lines, animatedX, curves) : null
+    readonly property int inspectedIndex: highlighted?.index ?? -1
+    readonly property var inspectedBucket: buckets[inspectedIndex] ?? null
+    readonly property real renderScale: chartWidth <= 4096 ? 2 : 1
     readonly property color strokeColor: Theme.primary
     readonly property color fillColor: Theme.withAlpha(Theme.primary, Theme.stateLayerFocus)
     signal bucketActivated(var selection)
@@ -28,17 +37,36 @@ DCard {
     implicitHeight: plotHeight + Theme.fontSizeSmall * 2 + Theme.buttonHeightXS + pad * 2 + Theme.fontSizeMedium + Theme.spacingL * 2
     border.width: Theme.outlineWidth
     border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
-    onLinesChanged: { highlightedIndex = -1; repaint(); }
+    onLinesChanged: { highlightedIndex = -1; targetPoint = null; animateMovement = false; repaint(); }
     onStrokeColorChanged: repaint()
     onFillColorChanged: repaint()
-    onLiveChanged: { if (!live) highlightedIndex = -1; else repaint(); }
+    onLiveChanged: { if (!live) { highlightedIndex = -1; targetPoint = null; animateMovement = false; } else repaint(); }
+
+    Behavior on animatedX {
+        enabled: root.animateMovement && root.live && !DCommon.Style.reduceMotion
+        NumberAnimation { duration: Theme.shortDuration + Theme.shorterDuration; easing.type: Easing.OutCubic }
+    }
 
     function repaint() { if (live && canvas) canvas.requestPaint(); }
+    function inspectAt(x) {
+        const point = Curve.inspect(lines, x, curves);
+        animateMovement = !!targetPoint && !!point && targetPoint.group === point.group;
+        targetPoint = point;
+        highlightedIndex = point?.index ?? -1;
+    }
+    function routeWheel(event) {
+        const direction = Curve.wheelDirection(event.angleDelta.x, event.angleDelta.y, event.pixelDelta.x, event.pixelDelta.y, !!(event.modifiers & Qt.ShiftModifier));
+        const host = direction === "horizontal" ? (scrollable ? plot : null) : scrollHost;
+        if (!host) { event.accepted = false; return; }
+        if (event.phase === Qt.ScrollEnd) host.forwardWheelEnd();
+        else host.forwardWheel(event);
+        event.accepted = true;
+    }
     function focusPoint(direction) {
         if (!points.length) return;
         const current = points.findIndex(point => point.index === highlightedIndex);
         const next = current < 0 ? 0 : Math.max(0, Math.min(points.length - 1, current + direction));
-        highlightedIndex = points[next].index;
+        inspectAt(points[next].x);
         plot.contentX = Math.max(0, Math.min(chartWidth - plot.width, points[next].x - plot.width / 2));
     }
 
@@ -49,7 +77,7 @@ DCard {
             width: parent.width
             height: Theme.buttonHeightXS
             verticalAlignment: Text.AlignVCenter
-            text: root.highlighted ? Format.periodLabel({start: Format.bucketSelection(root.buckets[root.highlightedIndex]).anchor, end: Format.bucketSelection(root.buckets[root.highlightedIndex]).anchor}, root.buckets[root.highlightedIndex].date.length === 7 ? "month" : "day", Qt.locale()) + " · " + Format.compactDuration(root.buckets[root.highlightedIndex].seconds) : I18n.trFor(root.pluginId, "Explore the trend")
+            text: root.inspectedBucket ? Format.periodLabel({start: Format.bucketSelection(root.inspectedBucket).anchor, end: Format.bucketSelection(root.inspectedBucket).anchor}, root.inspectedBucket.date.length === 7 ? "month" : "day", Qt.locale()) + " · " + Format.compactDuration(root.inspectedBucket.seconds) : I18n.trFor(root.pluginId, "Explore the trend")
             color: root.mutedColor
             font.pixelSize: Theme.fontSizeSmall
             elide: Text.ElideRight
@@ -81,6 +109,7 @@ DCard {
                 fadeEdges: root.scrollable
                 showScrollBar: root.scrollable
                 enabled: root.live
+                wheelEnabled: root.scrollable
                 Item {
                     width: root.chartWidth
                     height: plot.height
@@ -97,8 +126,10 @@ DCard {
                     }
                     Canvas {
                         id: canvas
-                        width: root.chartWidth
-                        height: root.plotHeight
+                        width: root.chartWidth * root.renderScale
+                        height: root.plotHeight * root.renderScale
+                        scale: 1 / root.renderScale
+                        transformOrigin: Item.TopLeft
                         visible: root.live
                         antialiasing: true
                         onWidthChanged: root.repaint()
@@ -106,23 +137,26 @@ DCard {
                         onAvailableChanged: root.repaint()
                         onPaint: {
                             const ctx = getContext("2d");
+                            ctx.reset();
                             ctx.clearRect(0, 0, width, height);
                             if (!root.live) return;
+                            ctx.scale(root.renderScale, root.renderScale);
                             ctx.lineCap = "round";
                             ctx.lineJoin = "round";
                             ctx.lineWidth = Theme.outlineWidth + Theme.outlineWidthFocused;
                             ctx.strokeStyle = root.strokeColor;
-                            for (const group of root.lines) {
-                                const curves = Curve.cubics(group);
+                            for (let i = 0; i < root.lines.length; i++) {
+                                const group = root.lines[i];
+                                const curves = root.curves[i];
                                 if (curves.length) {
                                     ctx.beginPath(); ctx.moveTo(group[0].x, group[0].y);
                                     for (const curve of curves)
                                         ctx.bezierCurveTo(curve.c1.x, curve.c1.y, curve.c2.x, curve.c2.y, curve.end.x, curve.end.y);
                                     ctx.stroke();
-                                    ctx.lineTo(group[group.length - 1].x, height - root.pointPadding);
-                                    ctx.lineTo(group[0].x, height - root.pointPadding);
+                                    ctx.lineTo(group[group.length - 1].x, root.plotHeight - root.pointPadding);
+                                    ctx.lineTo(group[0].x, root.plotHeight - root.pointPadding);
                                     ctx.closePath();
-                                    const gradient = ctx.createLinearGradient(0, 0, 0, height);
+                                    const gradient = ctx.createLinearGradient(0, 0, 0, root.plotHeight);
                                     gradient.addColorStop(0, root.fillColor);
                                     gradient.addColorStop(1, Theme.withAlpha(root.strokeColor, 0));
                                     ctx.fillStyle = gradient; ctx.fill();
@@ -156,12 +190,8 @@ DCard {
                         anchors.fill: parent
                         height: root.plotHeight
                         hoverEnabled: true
-                        onPositionChanged: mouse => {
-                            let nearest = null;
-                            for (const point of root.points)
-                                if (!nearest || Math.abs(point.x - mouse.x) < Math.abs(nearest.x - mouse.x)) nearest = point;
-                            root.highlightedIndex = nearest?.index ?? -1;
-                        }
+                        onPositionChanged: mouse => root.inspectAt(mouse.x)
+                        onWheel: wheel => root.routeWheel(wheel)
                         onClicked: {
                             focusTarget.forceActiveFocus();
                             if (root.highlighted) root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]));
