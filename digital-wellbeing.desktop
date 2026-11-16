@@ -2,7 +2,7 @@
 Type=Application
 Name=Digital Wellbeing
 Comment=Screen time, trends, and period comparisons
-Exec=dms ipc call wellbeing-insights open
+Exec=@WELLBEING_LAUNCHER@
 Icon=preferences-system-time
 Terminal=false
 Categories=Utility;

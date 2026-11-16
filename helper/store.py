@@ -5,8 +5,8 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+from schema import SCHEMA_VERSION, ensure_source, upgrade
 
-SCHEMA_VERSION = 1
 MAX_SECONDS = 2**53 - 1
 
 
@@ -52,19 +52,12 @@ def connect(path):
     db = sqlite3.connect(path, timeout=5)
     db.row_factory = sqlite3.Row
     os.chmod(path, 0o600)
-    version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, SCHEMA_VERSION):
+    db.execute("PRAGMA foreign_keys = ON")
+    try:
+        upgrade(db, path)
+    except Exception:
         db.close()
-        raise ValueError("Unsupported archive schema version")
-    if version == 0:
-        with db:
-            db.execute("CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY, "
-                       "active INTEGER NOT NULL, apps TEXT NOT NULL, "
-                       "source_active INTEGER NOT NULL, source_apps TEXT NOT NULL, "
-                       "offset_active INTEGER NOT NULL, offset_apps TEXT NOT NULL, "
-                       "observed INTEGER NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-            db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        raise
     return db
 
 
@@ -86,6 +79,7 @@ def ingest(db, payload):
         raise ValueError("Duplicate source dates")
     if any(day["date"] > today for day in validated):
         raise ValueError("Source dates cannot be in the future")
+    changed, new_sources = [], False
     with db:
         # An explicit archive clear must not immediately reimport old DMS history.
         floor = metadata(db).get("ingest_floor", "")
@@ -110,9 +104,22 @@ def ingest(db, payload):
                 totals[app] = totals.get(app, 0) + value
             values = (date, seconds(offset + active), json.dumps(totals), active,
                       json.dumps(apps), offset, json.dumps(offsets), observed)
-            db.execute("INSERT OR REPLACE INTO days VALUES (?, ?, ?, ?, ?, ?, ?, ?)", values)
+            different = not previous or previous["active"] != values[1] or json.loads(previous["apps"]) != totals or previous["observed"] != observed
+            bookkeeping_changed = not previous or previous["source_active"] != active or previous["offset_active"] != offset or json.loads(previous["source_apps"]) != apps or json.loads(previous["offset_apps"]) != offsets
+            if different or bookkeeping_changed:
+                db.execute("INSERT INTO days VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(date) DO UPDATE SET active=excluded.active,apps=excluded.apps,source_active=excluded.source_active,source_apps=excluded.source_apps,offset_active=excluded.offset_active,offset_apps=excluded.offset_apps,observed=excluded.observed", values)
+            if different:
+                changed.append(date)
+                db.execute("DELETE FROM daily_apps WHERE date=?", (date,))
+                for raw_id, value in totals.items():
+                    new_sources = new_sources or not db.execute("SELECT 1 FROM sources WHERE raw_id=?", (raw_id,)).fetchone()
+                    ensure_source(db, raw_id)
+                    db.execute("INSERT INTO daily_apps VALUES (?,?,?)", (date, raw_id, value))
+                db.execute("UPDATE snapshots SET dirty=1 WHERE start<=? AND end>=?", (date, date))
+                from snapshots import register_date
+                register_date(db, parse_date(date), parse_date(today), payload.get("first_day", 1))
         set_metadata(db, "last_sync", dt.datetime.now(dt.timezone.utc).isoformat())
-    return {"last_sync": metadata(db).get("last_sync"), "imported": len(validated)}
+    return {"last_sync": metadata(db).get("last_sync"), "imported": len(validated), "changed_dates": changed, "new_sources": bool(new_sources)}
 
 
 def read_days(db, start, end):

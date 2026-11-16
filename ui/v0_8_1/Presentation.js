@@ -7,10 +7,15 @@ function duration(seconds) { return Shared.duration(seconds); }
 function delta(value) {
     if (value?.seconds === null || value?.seconds === undefined)
         return "—";
-    const sign = value.seconds > 0 ? "+" : value.seconds < 0 ? "−" : "";
-    const percent = value.percent === null || value.percent === undefined ? "—" : (value.percent > 0 ? "+" : "") + value.percent.toFixed(1) + "%";
-    return sign + compactDuration(value.seconds) + " · " + percent;
+    return deltaTime(value) + " · " + deltaPercent(value);
 }
+function deltaTime(value) {
+    if (value?.seconds === null || value?.seconds === undefined)
+        return "—";
+    const sign = value.seconds > 0 ? "+" : value.seconds < 0 ? "−" : "";
+    return sign + compactDuration(value.seconds);
+}
+function deltaPercent(value) { return value?.percent === null || value?.percent === undefined ? "—" : (value.percent > 0 ? "+" : "") + value.percent.toFixed(1) + "%"; }
 function shifted(selection, direction) { return Shared.shifted(selection, direction); }
 
 function parseDate(value) {
@@ -83,4 +88,12 @@ function chartBuckets(report) {
             cursor.setDate(cursor.getDate() + 1);
     }
     return result;
+}
+
+// Metadata replies may omit sync timestamps; formatting keeps the persisted UTC value readable locally.
+function syncLabel(value, locale) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return "—";
+    return date.toLocaleDateString(locale, "d MMM yyyy") + " · " + date.toLocaleTimeString(locale, "HH:mm:ss");
 }

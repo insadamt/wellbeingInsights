@@ -1,0 +1,165 @@
+"""Permanent identities and reversible, explicitly approved grouping; depends on schema, icons and SQLite."""
+import datetime as dt
+import json
+import hashlib
+
+from icons import copy_icon, icon_url
+from schema import ensure_source
+
+
+def resolve_id(db, identifier):
+    row = db.execute("SELECT identity_id FROM sources WHERE raw_id=? OR original_id=? ORDER BY raw_id LIMIT 1", (identifier, identifier)).fetchone()
+    return row[0] if row else identifier
+
+
+def app_info(db, identifier):
+    identity = resolve_id(db, identifier)
+    row = db.execute("SELECT * FROM identities WHERE id=?", (identity,)).fetchone()
+    sources = [dict(item) for item in db.execute("SELECT raw_id,name,desktop_id,component_id,source,edition,icon FROM sources WHERE identity_id=? ORDER BY raw_id", (identity,))]
+    name = row["name"] if row else identifier
+    raw_ids = [source["raw_id"] for source in sources]
+    return {"id": raw_ids[0] if len(raw_ids) == 1 else identity, "canonical_id": identity,
+            "name": name, "icon": icon_url(db, row["icon"]) if row else "",
+            "icon_hash": row["icon"] if row else "", "source_ids": raw_ids, "sources": sources}
+
+
+def catalog_page(db, payload):
+    limit = max(1, min(50, int(payload.get("limit", 50))))
+    offset = max(0, int(payload.get("offset", 0)))
+    search = str(payload.get("search", "")).strip().lower()
+    clause = "EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id) AND (instr(lower(i.name),?)>0 OR EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id AND instr(lower(s.raw_id),?)>0))"
+    total = db.execute("SELECT COUNT(*) FROM identities i WHERE " + clause, (search, search)).fetchone()[0]
+    rows = db.execute("SELECT id FROM identities i WHERE " + clause + " ORDER BY lower(name),id LIMIT ? OFFSET ?", (search, search, limit, offset))
+    return {"apps": [app_info(db, row[0]) for row in rows], "total": total, "offset": offset,
+            "request_token": payload.get("request_token"), "undo_available": latest_merge(db) is not None}
+
+
+def source_page(db, payload):
+    offset = max(0, int(payload.get("offset", 0)))
+    rows = [dict(row) for row in db.execute("SELECT * FROM sources ORDER BY raw_id LIMIT 50 OFFSET ?", (offset,))]
+    return {"sources": rows, "offset": offset, "more": offset + len(rows) < db.execute("SELECT COUNT(*) FROM sources").fetchone()[0]}
+
+
+def update_metadata(db, payload):
+    records = payload.get("entries", [])
+    if not isinstance(records, list) or len(records) > 50:
+        raise ValueError("Supply at most 50 metadata entries")
+    from desktop_metadata import enrich
+    records = enrich(records) if payload.get("enrich", True) else records
+    changed = 0
+    with db:
+        for record in records:
+            raw = record.get("raw_id")
+            source = db.execute("SELECT * FROM sources WHERE raw_id=?", (raw,)).fetchone()
+            if not source:
+                continue
+            name = record.get("name", "")
+            name = name.strip()[:512] if isinstance(name, str) else ""
+            if name == raw:
+                name = ""
+            icon = copy_icon(db, record.get("icon_path", ""))
+            values = {key: str(record.get(key, ""))[:512] or source[key] for key in ("desktop_id", "component_id", "source", "edition")}
+            name, icon = name or source["name"], icon or source["icon"]
+            if [name, icon, *values.values()] == [source["name"], source["icon"], *[source[key] for key in values]]:
+                continue
+            db.execute("UPDATE sources SET name=?,icon=?,desktop_id=?,component_id=?,source=?,edition=? WHERE raw_id=?", (name, icon, *values.values(), raw))
+            # Metadata updates never alter an identity mapping or overwrite a chosen merged name/icon.
+            current = db.execute("SELECT * FROM identities WHERE id=?", (source["original_id"],)).fetchone()
+            count = db.execute("SELECT COUNT(*) FROM sources WHERE identity_id=?", (source["original_id"],)).fetchone()[0]
+            if count == 1 and current["name"] in (raw, source["name"]):
+                db.execute("UPDATE identities SET name=?,icon=? WHERE id=?", (name or current["name"], icon or current["icon"], source["original_id"]))
+            changed += 1
+    return {"updated": changed}
+
+
+def latest_merge(db):
+    return db.execute("SELECT * FROM merges WHERE undone=0 ORDER BY seq DESC LIMIT 1").fetchone()
+
+
+def invalidate_identities(db, ids):
+    for identity in ids:
+        db.execute("UPDATE snapshots SET dirty=1 WHERE EXISTS(SELECT 1 FROM daily_apps a JOIN sources s ON s.raw_id=a.raw_id WHERE s.identity_id=? AND a.date BETWEEN snapshots.start AND snapshots.end)", (identity,))
+
+
+def selected_identities(db, payload):
+    ids = payload.get("app_ids")
+    if not isinstance(ids, list) or not 2 <= len(ids) <= 20 or any(not isinstance(value, str) for value in ids):
+        raise ValueError("Select between two and twenty apps")
+    identities = list(dict.fromkeys(resolve_id(db, value) for value in ids))
+    if len(identities) < 2 or any(not db.execute("SELECT 1 FROM sources WHERE identity_id=?", (value,)).fetchone() for value in identities):
+        raise ValueError("Select distinct existing apps")
+    return identities
+
+
+def membership_signature(db, identities):
+    placeholders = ",".join("?" for _ in identities)
+    rows = [tuple(row) for row in db.execute(f"SELECT raw_id,identity_id FROM sources WHERE identity_id IN ({placeholders}) ORDER BY raw_id", identities)]
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+
+def merge_apps(db, payload):
+    if payload.get("confirm") is not True:
+        raise ValueError("Combining apps requires confirmation")
+    identities = selected_identities(db, payload)
+    if payload.get("membership_signature") and payload["membership_signature"] != membership_signature(db, identities):
+        raise ValueError("App identities changed. Refresh the combination preview before confirming.")
+    target = identities[0]
+    name = str(payload.get("name", "")).strip() or app_info(db, target)["name"]
+    if len(name) > 512:
+        raise ValueError("Choose a shorter display name")
+    icon = str(payload.get("icon_hash", "")) or app_info(db, target)["icon_hash"]
+    valid_icons = {app_info(db, value)["icon_hash"] for value in identities}
+    if icon not in valid_icons:
+        raise ValueError("Choose an icon from the selected apps")
+    placeholders = ",".join("?" for _ in identities)
+    with db:
+        before = {"identities": [dict(row) for row in db.execute(f"SELECT * FROM identities WHERE id IN ({placeholders})", identities)],
+                  "sources": [dict(row) for row in db.execute(f"SELECT raw_id,identity_id FROM sources WHERE identity_id IN ({placeholders})", identities)]}
+        invalidate_identities(db, identities)
+        db.execute(f"UPDATE sources SET identity_id=? WHERE identity_id IN ({placeholders})", [target, *identities])
+        db.execute("UPDATE identities SET name=?,icon=? WHERE id=?", (name, icon, target))
+        db.execute("INSERT INTO merges(before_state,created) VALUES (?,?)", (json.dumps(before), dt.datetime.now(dt.timezone.utc).isoformat()))
+    return {"app": app_info(db, target), "merged": True}
+
+
+def undo_merge(db, payload):
+    if payload.get("confirm") is not True:
+        raise ValueError("Undo requires confirmation")
+    merge = latest_merge(db)
+    if not merge:
+        raise ValueError("No merge to undo")
+    state = json.loads(merge["before_state"])
+    with db:
+        current_ids = {resolve_id(db, row["raw_id"]) for row in state["sources"]}
+        invalidate_identities(db, current_ids)
+        for row in state["identities"]:
+            db.execute("UPDATE identities SET name=?,icon=? WHERE id=?", (row["name"], row["icon"], row["id"]))
+        for row in state["sources"]:
+            db.execute("UPDATE sources SET identity_id=? WHERE raw_id=?", (row["identity_id"], row["raw_id"]))
+        db.execute("UPDATE merges SET undone=1 WHERE seq=?", (merge["seq"],))
+    return {"undone": merge["seq"]}
+
+
+def suggestions(db, payload):
+    selected = resolve_id(db, payload.get("app_id", ""))
+    queries = []
+    for rank, field in enumerate(("component_id", "desktop_id", "name")):
+        non_generic = " AND lower(a.name) NOT IN ('electron','python','java','unknown')" if field == "name" else ""
+        queries.append(f"SELECT a.identity_id a,b.identity_id b,{rank} reason FROM sources a JOIN sources b ON lower(a.{field})=lower(b.{field}) AND a.edition=b.edition AND a.identity_id<b.identity_id WHERE a.{field}<>''" + non_generic)
+    prefix = "WITH candidates AS (" + " UNION ALL ".join(queries) + "),pairs AS (SELECT c.a,c.b,MIN(c.reason) reason FROM candidates c LEFT JOIN dismissed d ON d.a=c.a AND d.b=c.b WHERE d.a IS NULL AND (?='' OR c.a=? OR c.b=?) GROUP BY c.a,c.b) "
+    args = (selected, selected, selected)
+    total = db.execute(prefix + "SELECT COUNT(*) FROM pairs", args).fetchone()[0]
+    offset = max(0, int(payload.get("offset", 0)))
+    rows = db.execute(prefix + "SELECT * FROM pairs ORDER BY a,b LIMIT 50 OFFSET ?", (*args, offset))
+    reasons = ("Shared AppStream component ID", "Shared desktop application ID", "Matching installed display names")
+    found = [{"apps": [app_info(db, row["a"]), app_info(db, row["b"])], "reason": reasons[row["reason"]]} for row in rows]
+    return {"suggestions": found, "total": total, "offset": offset, "request_token": payload.get("request_token")}
+
+
+def dismiss_suggestion(db, payload):
+    ids = sorted(selected_identities(db, payload))
+    if len(ids) != 2:
+        raise ValueError("Dismiss one pair at a time")
+    with db:
+        db.execute("INSERT OR IGNORE INTO dismissed VALUES (?,?)", ids)
+    return {"dismissed": True}

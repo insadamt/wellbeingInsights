@@ -1,0 +1,178 @@
+"""Catalog, snapshot, migration, and backup regressions; all databases/assets are temporary."""
+import datetime as dt
+import json
+from pathlib import Path
+import sqlite3
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
+from analytics import app_query, query, merge_preview, app_page
+from catalog import app_info, update_metadata, merge_apps, undo_merge, suggestions, dismiss_suggestion, catalog_page
+from icons import asset_directory
+from main import execute
+from snapshots import background_work
+from store import connect, ingest
+from transfer import backup, restore
+
+
+class CatalogSnapshotTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.db = connect(self.root / "archive.sqlite3")
+        self.selection = {"kind":"month", "anchor":"2024-02-01", "today":"2024-04-15"}
+        self.seed("2024-02-01", {"native":100,"flatpak":200})
+        self.seed("2024-02-02", {"native":300})
+        self.seed("2024-03-01", {"flatpak":50})
+
+    def tearDown(self):
+        self.db.close()
+        self.temp.cleanup()
+
+    def seed(self, date, apps):
+        return ingest(self.db, {"today":"2024-04-15", "days":[{"date":date,"active":sum(apps.values()),"apps":apps}]})
+
+    def metadata(self, raw, **changes):
+        return update_metadata(self.db, {"enrich":False,"entries":[{"raw_id":raw,"name":"Editor","component_id":"org.example.Editor",**changes}]})
+
+    def test_metadata_preserved_and_suggestions_never_merge(self):
+        self.metadata("native");self.metadata("flatpak")
+        self.assertNotEqual(app_info(self.db,"native")["canonical_id"],app_info(self.db,"flatpak")["canonical_id"])
+        self.assertEqual(len(suggestions(self.db,{})["suggestions"]),1)
+        self.metadata("native",name="")
+        self.assertEqual(app_info(self.db,"native")["name"],"Editor")
+        dismiss_suggestion(self.db,{"app_ids":["native","flatpak"]})
+        self.assertEqual(suggestions(self.db,{})["suggestions"],[])
+
+    def test_editions_remain_separate(self):
+        self.metadata("native");self.metadata("flatpak",edition="beta")
+        self.assertEqual(suggestions(self.db,{})["suggestions"],[])
+
+    def test_merge_preview_rolls_back_and_combined_peak_is_daily_sum(self):
+        preview=merge_preview(self.db,{**self.selection,"app_ids":["native","flatpak"]})
+        self.assertEqual(preview["selected"]["current"]["total"],600)
+        self.assertEqual(preview["all_time"]["current"]["total"],650)
+        self.assertEqual(preview["selected"]["current"]["active_days"],2)
+        self.assertEqual(preview["selected"]["current"]["peak"],{"date":"2024-02-01","active":300})
+        self.assertNotEqual(app_info(self.db,"native")["canonical_id"],app_info(self.db,"flatpak")["canonical_id"])
+        with self.assertRaises(ValueError):merge_apps(self.db,{"app_ids":["native","flatpak"]})
+        merge_apps(self.db,{"app_ids":["native","flatpak"],"confirm":True,"name":"Combined"})
+        result=app_query(self.db,{**self.selection,"app_id":"flatpak"})
+        self.assertEqual(result["current"]["total"],600)
+        self.assertEqual(result["app"]["name"],"Combined")
+        self.assertEqual(query(self.db,self.selection)["current"]["total"],600)
+        self.assertEqual(len(query(self.db,self.selection)["apps"]),1)
+
+    def test_chained_undo_and_post_merge_imports(self):
+        self.seed("2024-02-03",{"third":70})
+        merge_apps(self.db,{"app_ids":["native","flatpak"],"confirm":True})
+        merge_apps(self.db,{"app_ids":["native","third"],"confirm":True})
+        self.seed("2024-02-04",{"flatpak":80})
+        undo_merge(self.db,{"confirm":True})
+        self.assertNotEqual(app_info(self.db,"native")["canonical_id"],app_info(self.db,"third")["canonical_id"])
+        undo_merge(self.db,{"confirm":True})
+        self.assertEqual(app_query(self.db,{**self.selection,"app_id":"flatpak"})["current"]["total"],280)
+
+    def test_confirmation_rejects_changed_group_membership(self):
+        self.seed("2024-02-03",{"third":70})
+        preview=merge_preview(self.db,{**self.selection,"app_ids":["native","flatpak"]})
+        merge_apps(self.db,{"app_ids":["native","third"],"confirm":True})
+        with self.assertRaises(ValueError):
+            merge_apps(self.db,{"app_ids":["native","flatpak"],"confirm":True,"membership_signature":preview["membership_signature"]})
+
+    def test_snapshot_cache_hits_and_identical_imports(self):
+        cached=query(self.db,self.selection)
+        statements=[];self.db.set_trace_callback(statements.append)
+        again=query(self.db,self.selection)
+        self.db.set_trace_callback(None)
+        self.assertEqual(cached,again)
+        self.assertFalse(any("FROM daily_apps" in sql or "FROM days d" in sql for sql in statements),statements)
+        result=self.seed("2024-02-01",{"native":100,"flatpak":200})
+        self.assertEqual(result["changed_dates"],[])
+        self.assertEqual(self.db.execute("SELECT dirty FROM snapshots WHERE kind='month' AND start='2024-02-01'").fetchone()[0],0)
+
+    def test_only_affected_snapshot_dirty_and_rebuilt(self):
+        query(self.db,self.selection)
+        query(self.db,{**self.selection,"anchor":"2024-03-01"})
+        self.seed("2024-02-01",{"native":150,"flatpak":200})
+        states=dict(self.db.execute("SELECT start,dirty FROM snapshots WHERE kind='month'"))
+        self.assertEqual(states["2024-02-01"],1);self.assertEqual(states["2024-03-01"],0)
+        self.assertEqual(query(self.db,self.selection)["current"]["total"],650)
+
+    def test_merge_invalidates_affected_app_snapshots(self):
+        query(self.db,self.selection)
+        merge_apps(self.db,{"app_ids":["native","flatpak"],"confirm":True})
+        merged=app_query(self.db,{**self.selection,"app_id":"native"})
+        self.assertEqual(merged["current"]["total"],600)
+        self.assertEqual(merged["current"]["active_days"],2)
+        undo_merge(self.db,{"confirm":True})
+        self.assertEqual(app_query(self.db,{**self.selection,"app_id":"native"})["current"]["total"],400)
+
+    def test_snapshot_and_direct_match_all_periods_and_week_starts(self):
+        for kind in ("day","week","month","year","custom","all"):
+            for first in (0,1,6):
+                payload={**self.selection,"kind":kind,"first_day":first,"start":"2024-01-25","end":"2024-03-10"}
+                for app in (None,"native","flatpak"):
+                    fn=query if app is None else app_query
+                    if app:payload["app_id"]=app
+                    self.assertEqual(fn(self.db,payload),fn(self.db,{**payload,"_direct":True}),(kind,first,app))
+
+    def test_background_jobs_bounded_and_finish(self):
+        count=0
+        while background_work(self.db,{"today":"2024-04-15","first_day":1})["more"]:
+            count+=1;self.assertLess(count,30)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM snapshots WHERE dirty=1").fetchone()[0],0)
+
+    def test_app_pages_and_search_are_bounded(self):
+        self.seed("2024-02-03",{f"app{i:03}":1 for i in range(160)})
+        one=app_page(self.db,{**self.selection,"limit":500})
+        two=app_page(self.db,{**self.selection,"offset":50})
+        self.assertEqual(len(one["apps"]),50);self.assertEqual(one["total"],162)
+        self.assertTrue({a["canonical_id"] for a in one["apps"]}.isdisjoint({a["canonical_id"] for a in two["apps"]}))
+        self.assertEqual(app_page(self.db,{**self.selection,"search":"app159"})["total"],1)
+        self.assertLessEqual(len(catalog_page(self.db,{"limit":500})["apps"]),50)
+
+    def test_icon_and_merge_backup_roundtrip_and_bad_asset(self):
+        icon=self.root/"editor.svg";icon.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>')
+        self.metadata("native",icon_path=str(icon));self.metadata("flatpak",icon_path=str(icon))
+        self.assertEqual(len(list(asset_directory(self.db).glob("*"))),1)
+        icon.unlink();self.metadata("native",icon_path=str(icon),name="")
+        self.assertTrue(app_info(self.db,"native")["icon"])
+        merge_apps(self.db,{"app_ids":["native","flatpak"],"confirm":True,"name":"Editors"})
+        path=self.root/"backup.json";backup(self.db,{"path":str(path)})
+        execute(self.db,{"operation":"clear","confirm":True,"today":"2024-04-15"})
+        restore(self.db,{"path":str(path)})
+        self.assertEqual(app_info(self.db,"flatpak")["name"],"Editors")
+        self.assertTrue(app_info(self.db,"flatpak")["icon"])
+        undo_merge(self.db,{"confirm":True})
+        data=json.loads(path.read_text());data["icons"]["../bad.svg"]="AA==";path.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):restore(self.db,{"path":str(path)})
+        self.assertEqual(app_query(self.db,{**self.selection,"app_id":"native"})["current"]["total"],400)
+
+    def test_version_one_backup_and_migration_recovery(self):
+        path=self.root/"v1.json";backup(self.db,{"path":str(path)})
+        data=json.loads(path.read_text());data["version"]=1;data.pop("catalog");data.pop("icons");path.write_text(json.dumps(data))
+        restore(self.db,{"path":str(path)})
+        self.assertEqual(query(self.db,self.selection)["current"]["total"],600)
+        old=self.root/"old.sqlite3"
+        legacy=sqlite3.connect(old)
+        legacy.execute("CREATE TABLE days(date TEXT PRIMARY KEY,active INTEGER,apps TEXT,source_active INTEGER,source_apps TEXT,offset_active INTEGER,offset_apps TEXT,observed INTEGER)")
+        legacy.execute("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT)")
+        legacy.execute("INSERT INTO days VALUES ('2024-02-01',5,'{\"old\":5}',5,'{\"old\":5}',0,'{}',1)")
+        legacy.execute("PRAGMA user_version=1");legacy.commit();legacy.close()
+        migrated=connect(old)
+        self.assertEqual(query(migrated,self.selection)["current"]["total"],5)
+        migrated.close();self.assertTrue(list(self.root.glob("before-schema-2-*")))
+
+    def test_failed_migration_is_atomic(self):
+        old=self.root/"broken.sqlite3";legacy=sqlite3.connect(old)
+        legacy.execute("CREATE TABLE days(date TEXT PRIMARY KEY,active INTEGER,apps TEXT,source_active INTEGER,source_apps TEXT,offset_active INTEGER,offset_apps TEXT,observed INTEGER)")
+        legacy.execute("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT)")
+        legacy.execute("INSERT INTO days VALUES ('2024-02-01',5,'invalid',5,'{}',0,'{}',1)")
+        legacy.execute("PRAGMA user_version=1");legacy.commit();legacy.close()
+        with self.assertRaises(ValueError):connect(old)
+        legacy=sqlite3.connect(old)
+        self.assertEqual(legacy.execute("PRAGMA user_version").fetchone()[0],1)
+        self.assertIsNone(legacy.execute("SELECT name FROM sqlite_master WHERE name='identities'").fetchone());legacy.close()

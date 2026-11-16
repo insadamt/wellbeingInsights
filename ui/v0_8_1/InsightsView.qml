@@ -1,0 +1,298 @@
+// Window shell with persistent destinations and guarded insights; depends on DMS navigation and lazy Apps/Archive pages.
+pragma ComponentBehavior: Bound
+import QtQuick
+import qs.Common
+import qs.Services
+import qs.DCommon.Common as DCommon
+import qs.DCommon.Widgets
+import qs.Modules.Plugins
+import qs.Modules.DDash
+import "Presentation.js" as Dates
+import "ViewState.js" as ViewState
+
+DashTabComponent {
+    id: root
+    readonly property var controller: pluginService?.getGlobalVar(pluginId, "controller", null) ?? null
+    property bool standalone: false
+    readonly property string queryKey: standalone ? "window" : "selection"
+    property var selection: ({kind: "day", anchor: Dates.dateKey(new Date())})
+    property var report: null
+    property var detailReport: null
+    property bool overviewLoading: false
+    property bool detailLoading: false
+    property string overviewToken: ""
+    property string detailToken: ""
+    property int requestCounter: 0
+    property string activeAppId: ""
+    property bool detailsOpen: false
+    property bool completed: false
+    property bool sessionStarted: false
+    property bool openingPrepared: false
+    property bool resetting: false
+    property string currentSection: "insights"
+    property bool appsVisited: false
+    property bool archiveVisited: false
+    readonly property bool sidebar: width >= 900
+    property string managementAppId: ""
+    readonly property bool dashboardEntry: !standalone && live && (!dashHost || (dashHost.dashVisible && dashHost.activeTabId === entryId))
+    readonly property alias calendarCreated: navigation.calendarCreated
+    readonly property bool detailsCreated: details.item !== null
+    readonly property bool wide: body.width >= 820
+    readonly property bool dayView: selection.kind === "day"
+    readonly property bool allTimeView: selection.kind === "all"
+    readonly property int archiveFirstDay: controller?.firstDayOfWeek ?? 1
+    readonly property string archiveDate: controller?.currentDate ?? ""
+    readonly property string archiveError: controller?.errorMessage ?? ""
+    readonly property int motionDuration: live && !resetting && !DCommon.Style.reduceMotion ? Theme.shortDuration * 2 : 0
+    focusTarget: navigation.focusTarget
+    implicitHeight: DashMetrics.tabMinHeight
+    LayoutMirroring.enabled: I18n.isRtl
+    LayoutMirroring.childrenInherit: true
+    menuActions: [{label: I18n.trFor(pluginId, "Digital Wellbeing settings"), iconName: "settings", action: () => root.openSettings()}]
+    onControllerChanged: if (sessionStarted) refresh(true)
+    onDashboardEntryChanged: if (completed && dashboardEntry) beginOpening()
+    onLiveChanged: {
+        if (!completed) return;
+        if (live && standalone) {
+            if (openingPrepared) openingPrepared = false;
+            else refresh();
+        }
+        else { navigation.cancelEditor(); if (!detailsOpen) clearApp(); }
+    }
+    onArchiveFirstDayChanged: refresh()
+    // Date updates may originate inside requestQuery; defer to avoid replacing its subscriber token reentrantly.
+    onArchiveDateChanged: Qt.callLater(() => root.refresh())
+    onArchiveErrorChanged: if (archiveError) { overviewLoading = false; detailLoading = false; }
+    Component.onCompleted: { completed = true; if (dashboardEntry) beginOpening(); }
+    Connections {
+        target: root.controller
+        function onArchiveChanged() { root.refresh(); }
+        function onResultsChanged() { root.acceptResults(); }
+    }
+
+    function token() { return queryKey + ":" + Date.now() + ":" + (++requestCounter); }
+    function beginOpening() {
+        resetting = true;
+        sessionStarted = true;
+        openingPrepared = standalone && !live;
+        overviewToken = ""; detailToken = "";
+        overviewLoading = false; detailLoading = false;
+        navigation.resetEditor();
+        currentSection = "insights";
+        appsPage.page?.resetForOpening();
+        detailsOpen = false;
+        clearApp();
+        report = null;
+        selection = {kind: "day", anchor: Dates.dateKey(new Date())};
+        archivePage.page?.resetForOpening();
+        overview.resetForOpening();
+        refresh(true);
+        resetting = false;
+    }
+    function select(next) {
+        if (!Dates.validSelection(next, Dates.dateKey(new Date()))) return;
+        selection = next;
+        refresh();
+    }
+    function refresh(force) {
+        if ((!live && force !== true) || currentSection !== "insights" || !controller || !sessionStarted) return;
+        overviewToken = token();
+        overviewLoading = true;
+        controller.requestQuery(Object.assign({}, selection, {request_token: overviewToken}), queryKey);
+        if (detailsOpen) refreshDetail();
+    }
+    function refreshDetail() {
+        if (!live || currentSection !== "insights" || !controller || !activeAppId || !detailsOpen) return;
+        detailToken = token();
+        detailLoading = true;
+        controller.requestAppQuery(activeAppId, Object.assign({}, selection, {request_token: detailToken}), queryKey + "App");
+    }
+    function acceptResults() {
+        const overview = controller?.results[queryKey];
+        if (ViewState.matches(overview, overviewToken)) { report = overview; overviewLoading = false; }
+        const details = controller?.results[queryKey + "App"];
+        if (detailsOpen && ViewState.matches(details, detailToken, activeAppId)) { detailReport = details; detailLoading = false; }
+    }
+    function openApp(appId) {
+        if (!appId) return;
+        if (appId !== activeAppId) detailReport = null;
+        activeAppId = appId;
+        detailsOpen = true;
+        refreshDetail();
+        Qt.callLater(() => { if (root.detailsOpen && root.live) details.panel?.focusBack(); });
+    }
+    function clearApp() { activeAppId = ""; detailReport = null; }
+    function closeApp() {
+        detailsOpen = false;
+        detailToken = "";
+        detailLoading = false;
+        if (motionDuration === 0) clearApp();
+        if (overview.currentItem) overview.currentItem.forceActiveFocus();
+        else overview.forceActiveFocus();
+    }
+    function openSettings() {
+        if (!standalone) PopoutService.closeDankDash();
+        PopoutService.openSettingsWithTab("wellbeing");
+    }
+    function navigate(section) {
+        navigation.cancelEditor();
+        currentSection = section;
+        if (section === "apps") appsVisited = true;
+        if (section === "archive") archiveVisited = true;
+        if (section === "insights") refresh();
+    }
+    function openManager(appId) {
+        managementAppId = appId || "";
+        navigate("apps");
+        if (appId) appsPage.page?.selectForMerge(appId);
+    }
+    function openArchive() { navigate("archive"); }
+    function handleKeyEvent(event) {
+        if (event.key !== Qt.Key_Escape) return false;
+        if (navigation.editorOpen) { navigation.cancelEditor(); return true; }
+        if (currentSection === "apps") return appsPage.page?.handleEscape() ?? false;
+        if (currentSection === "archive") return archivePage.page?.handleEscape() ?? false;
+        if (detailsOpen) { closeApp(); return true; }
+        return false;
+    }
+    Keys.onEscapePressed: event => event.accepted = root.handleKeyEvent(event)
+
+    SectionNavigation {
+        id: destinations
+        section: root.currentSection
+        rail: root.sidebar
+        width: root.sidebar ? 144 : root.width
+        onSectionRequested: section => root.navigate(section)
+    }
+    Item {
+        id: body
+        anchors.left: root.sidebar ? destinations.right : parent.left
+        anchors.leftMargin: root.sidebar ? Theme.spacingL : 0
+        anchors.right: parent.right
+        anchors.top: root.sidebar ? parent.top : destinations.bottom
+        anchors.topMargin: root.sidebar ? 0 : Theme.spacingM
+        anchors.bottom: parent.bottom
+        Item {
+            anchors.fill: parent
+            visible: root.currentSection === "insights"
+            Column {
+                id: toolbar
+                width: parent.width
+                spacing: Theme.spacingS
+                Row {
+                    width: parent.width
+                    spacing: Theme.spacingM
+                    Column {
+                        width: parent.width - settingsButton.width - parent.spacing
+                        spacing: Theme.spacingXS
+                        StyledText { text: I18n.trFor(root.pluginId, "Insights"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
+                        StyledText {
+                            width: parent.width
+                            text: root.allTimeView ? I18n.trFor(root.pluginId, "All time") : Dates.periodLabel(root.report?.current ?? (root.dayView ? {start: root.selection.anchor, end: root.selection.anchor} : null), root.report?.period ?? root.selection.kind, Qt.locale())
+                            color: Theme.surfaceVariantText
+                            elide: Text.ElideRight
+                        }
+                    }
+                    DActionButton { id: settingsButton; iconName: "settings"; tooltipText: I18n.trFor(root.pluginId, "Tracking and app limits"); onClicked: root.openSettings() }
+                }
+                PeriodNavigation {
+                    id: navigation
+                    width: parent.width
+                    pluginId: root.pluginId
+                    selection: root.selection
+                    report: root.report
+                    today: root.archiveDate || Dates.dateKey(new Date())
+                    firstDay: root.archiveFirstDay
+                    immediate: root.resetting
+                    maximumCalendarHeight: Math.max(120, Math.min(420, root.height - 210))
+                    live: root.live && root.currentSection === "insights"
+                    onSelectionRequested: next => root.select(next)
+                }
+                StyledText { width: parent.width; visible: root.archiveError !== ""; text: root.archiveError; color: Theme.error; wrapMode: Text.WordWrap }
+            }
+            Item {
+                id: workspace
+                anchors.top: toolbar.bottom
+                anchors.topMargin: Theme.spacingM
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                OverviewPane {
+                    id: overview
+                    width: root.wide && root.detailsOpen ? workspace.width - 380 - Theme.spacingM : workspace.width
+                    height: parent.height
+                    report: root.report
+                    selectionKind: root.selection.kind
+                    selection: root.selection
+                    controller: root.controller
+                    immediate: root.resetting
+                    loading: root.overviewLoading
+                    live: root.live && root.currentSection === "insights" && (root.wide || !root.detailsOpen)
+                    enabled: root.wide || !root.detailsOpen
+                    visible: root.wide || !root.detailsOpen
+                    onAppRequested: appId => root.openApp(appId)
+                    onPeriodRequested: next => root.select(next)
+                }
+                Loader {
+                    id: details
+                    readonly property AppDetails panel: item as AppDetails
+                    active: root.detailsOpen || opacity > 0
+                    opacity: root.detailsOpen ? 1 : 0
+                    enabled: root.detailsOpen
+                    transform: Translate {
+                        x: root.detailsOpen ? 0 : Theme.spacingL
+                        Behavior on x { NumberAnimation { duration: root.motionDuration; easing.type: Easing.OutCubic } }
+                    }
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: root.motionDuration; easing.type: Easing.OutCubic
+                            onStopped: if (!root.detailsOpen && details.opacity === 0) root.clearApp()
+                        }
+                    }
+                    x: root.wide ? workspace.width - width : 0
+                    width: root.wide ? 380 : workspace.width
+                    height: parent.height
+                    visible: root.detailsOpen || opacity > 0
+                    sourceComponent: AppDetails {
+                        appId: root.activeAppId
+                        report: root.detailReport
+                        loading: root.detailLoading
+                        live: root.live && root.detailsOpen && root.currentSection === "insights"
+                        onCloseRequested: root.closeApp()
+                        onPeriodRequested: next => root.select(next)
+                        onMergeRequested: appId => root.openManager(appId)
+                    }
+                }
+            }
+        }
+        Loader {
+            id: appsPage
+            readonly property AppsPage page: item as AppsPage
+            anchors.fill: parent
+            active: root.appsVisited
+            visible: root.currentSection === "apps"
+            onLoaded: if (root.managementAppId) page.selectForMerge(root.managementAppId)
+            sourceComponent: AppsPage {
+                controller: root.controller
+                selection: root.selection
+                live: root.live && root.currentSection === "apps"
+                onSelectionRequested: next => root.select(next)
+                PageMotion { target: parent; shown: root.live && root.currentSection === "apps" }
+            }
+        }
+        Loader {
+            id: archivePage
+            readonly property DataPage page: item as DataPage
+            anchors.fill: parent
+            active: root.archiveVisited
+            visible: root.currentSection === "archive"
+            sourceComponent: DataPage {
+                controller: root.controller
+                report: root.report
+                selection: root.selection
+                live: root.live && root.currentSection === "archive"
+                PageMotion { target: parent; shown: root.live && root.currentSection === "archive" }
+            }
+        }
+    }
+}

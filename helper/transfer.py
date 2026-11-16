@@ -8,9 +8,19 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
-from store import SCHEMA_VERSION, metadata, parse_date, read_days, seconds, set_metadata, validate_day
+from store import metadata, parse_date, set_metadata, validate_day, connect
+from schema import ensure_source
+from catalog import app_info
+from icons import asset_directory, decode_asset, encoded_assets, save_icon
 
 FORMAT = "wellbeingInsights"
+BACKUP_VERSION = 2
+CATALOG_TABLES = {
+    "identities": ("id", "name", "icon"),
+    "sources": ("raw_id", "identity_id", "original_id", "name", "icon", "desktop_id", "component_id", "source", "edition"),
+    "merges": ("seq", "before_state", "created", "undone"),
+    "dismissed": ("a", "b"),
+}
 
 
 def destination(value):
@@ -44,17 +54,25 @@ def ensure_external_path(db, path):
 def backup(db, payload):
     path = destination(payload["path"])
     ensure_external_path(db, path)
-    rows = [dict(row) for row in db.execute("SELECT * FROM days ORDER BY date")]
-    for row in rows:
-        for key in ("apps", "source_apps", "offset_apps"):
-            row[key] = json.loads(row[key])
-    data = {"format": FORMAT, "version": SCHEMA_VERSION, "days": rows, "metadata": metadata(db)}
-    atomic_output(path, lambda stream: json.dump(data, stream, ensure_ascii=False))
-    return {"path": str(path), "days": len(rows)}
+    def write(stream):
+        header = {"format": FORMAT, "version": BACKUP_VERSION, "metadata": metadata(db),
+                  "catalog": {table: [dict(row) for row in db.execute(f"SELECT * FROM {table}")] for table in CATALOG_TABLES}}
+        stream.write(json.dumps(header, ensure_ascii=False)[:-1] + ',"icons":{')
+        for index, (name, value) in enumerate(encoded_assets(db)):
+            stream.write(("," if index else "") + json.dumps(name) + ":" + json.dumps(value))
+        stream.write('},"days":[')
+        for index, item in enumerate(db.execute("SELECT * FROM days ORDER BY date")):
+            row = dict(item)
+            for key in ("apps", "source_apps", "offset_apps"):
+                row[key] = json.loads(row[key])
+            stream.write(("," if index else "") + json.dumps(row, ensure_ascii=False))
+        stream.write("]}")
+    atomic_output(path, write)
+    return {"path": str(path), "days": db.execute("SELECT COUNT(*) FROM days").fetchone()[0]}
 
 
 def validated_backup(data):
-    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] != SCHEMA_VERSION:
+    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, BACKUP_VERSION):
         raise ValueError("Unsupported backup format or version")
     rows = data.get("days")
     meta = data.get("metadata")
@@ -86,24 +104,81 @@ def validated_backup(data):
     return result, meta
 
 
+def restore_catalog(candidate, data):
+    catalog, assets = data.get("catalog"), data.get("icons")
+    if not isinstance(catalog, dict) or set(catalog) != set(CATALOG_TABLES) or not isinstance(assets, dict):
+        raise ValueError("Invalid app catalog backup")
+    decoded = {name: decode_asset(name, value) for name, value in assets.items()}
+    for table, columns in CATALOG_TABLES.items():
+        if not isinstance(catalog[table], list):
+            raise ValueError("Invalid catalog table")
+        for row in catalog[table]:
+            if not isinstance(row, dict) or set(row) != set(columns):
+                raise ValueError("Invalid catalog record")
+            for field, value in row.items():
+                if field in ("seq", "undone"):
+                    if type(value) is not int or value < 0 or field == "undone" and value not in (0, 1):
+                        raise ValueError("Invalid merge history")
+                elif not isinstance(value, str) or not value and field in ("id", "raw_id", "identity_id", "original_id", "a", "b"):
+                    raise ValueError("Invalid app identity")
+            if row.get("icon") and row["icon"] not in decoded:
+                raise ValueError("Missing archived icon")
+            candidate.execute(f"INSERT INTO {table}({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})", [row[key] for key in columns])
+    identities = {row[0] for row in candidate.execute("SELECT id FROM identities")}
+    sources = {row[0] for row in candidate.execute("SELECT raw_id FROM sources")}
+    for row in candidate.execute("SELECT before_state,created FROM merges"):
+        state = json.loads(row["before_state"])
+        dt.datetime.fromisoformat(row["created"])
+        if set(state) != {"identities", "sources"} or not isinstance(state["identities"], list) or not isinstance(state["sources"], list):
+            raise ValueError("Invalid merge rollback state")
+        for identity in state["identities"]:
+            if set(identity) != {"id", "name", "icon"} or identity["id"] not in identities or not isinstance(identity["name"], str) or identity["icon"] and identity["icon"] not in decoded:
+                raise ValueError("Invalid saved app presentation")
+        for source in state["sources"]:
+            if set(source) != {"raw_id", "identity_id"} or source["raw_id"] not in sources or source["identity_id"] not in identities:
+                raise ValueError("Invalid saved identity mapping")
+    for row in candidate.execute("SELECT a,b FROM dismissed"):
+        if row[0] not in identities or row[1] not in identities:
+            raise ValueError("Invalid dismissed suggestion")
+    return decoded
+
+
 def restore(db, payload):
     path = destination(payload["path"])
     ensure_external_path(db, path)
     with path.open(encoding="utf-8") as stream:
-        rows, meta = validated_backup(json.load(stream))
+        data = json.load(stream)
+    rows, meta = validated_backup(data)
+    # Validate all relationships in an isolated candidate before making any change to the live archive.
+    with tempfile.TemporaryDirectory(prefix="wellbeing-restore-") as folder:
+        candidate = connect(Path(folder) / "candidate.sqlite3")
+        try:
+            with candidate:
+                decoded = restore_catalog(candidate, data) if data["version"] == 2 else {}
+                candidate.executemany("INSERT INTO days VALUES (?,?,?,?,?,?,?,?)", rows)
+                for row in rows:
+                    for raw_id, value in json.loads(row[2]).items():
+                        if data["version"] == 1:
+                            ensure_source(candidate, raw_id)
+                        candidate.execute("INSERT INTO daily_apps VALUES (?,?,?)", (row[0], raw_id, value))
+                for key, value in meta.items():
+                    set_metadata(candidate, key, value)
+            return install_candidate(db, candidate, decoded, len(rows))
+        except (sqlite3.IntegrityError, KeyError, TypeError) as error:
+            raise ValueError("Invalid backup relationships") from error
+        finally:
+            candidate.close()
+
+
+def install_candidate(db, candidate, decoded, count):
     database = Path(db.execute("PRAGMA database_list").fetchone()[2])
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
-    recovery = database.with_name(f"before-restore-{stamp}.sqlite3")
-    with sqlite3.connect(recovery) as recovery_db:
-        os.chmod(recovery, 0o600)
-        db.backup(recovery_db)
-    with db:
-        db.execute("DELETE FROM days")
-        db.execute("DELETE FROM metadata")
-        db.executemany("INSERT INTO days VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
-        for key, value in meta.items():
-            set_metadata(db, key, value)
-    return {"restored": len(rows), "recovery_backup": str(recovery)}
+    recovery = database.with_name(f"before-restore-{stamp}.json")
+    backup(db, {"path": str(recovery)})
+    for name, value in decoded.items():
+        save_icon(db, value, name.split(".")[-1])
+    candidate.backup(db)
+    return {"restored": count, "recovery_backup": str(recovery)}
 
 
 def export_csv(db, payload):
@@ -112,16 +187,30 @@ def export_csv(db, payload):
         raise ValueError("Invalid export range")
     path = destination(payload["path"])
     ensure_external_path(db, path)
-    rows = read_days(db, start.isoformat(), end.isoformat())
 
     def write(stream):
         writer = csv.writer(stream)
-        writer.writerow(["date", "kind", "app_id", "seconds", "observed"])
-        for day in rows:
-            writer.writerow([day["date"], "total", "", day["active"], day["observed"]])
-            for app, value in sorted(day["apps"].items()):
+        writer.writerow(["date", "kind", "app_id", "seconds", "observed", "canonical_id", "app_name"])
+        for day in db.execute("SELECT date,active,observed FROM days WHERE date BETWEEN ? AND ? ORDER BY date", (str(start), str(end))):
+            writer.writerow([day["date"], "total", "", day["active"], day["observed"], "", ""])
+            for app, value in db.execute("SELECT raw_id,seconds FROM daily_apps WHERE date=? ORDER BY raw_id", (day["date"],)):
                 # Spreadsheet programs must not treat an app ID as a formula.
                 safe_app = "'" + app if app.startswith(("=", "+", "-", "@", "\t", "\r")) else app
-                writer.writerow([day["date"], "app", safe_app, value, day["observed"]])
+                info = app_info(db, app)
+                name = info["name"]
+                if name.startswith(("=", "+", "-", "@", "\t", "\r")):
+                    name = "'" + name
+                writer.writerow([day["date"], "app", safe_app, value, day["observed"], info["canonical_id"], name])
     atomic_output(path, write)
-    return {"path": str(path), "days": len(rows)}
+    return {"path": str(path), "days": db.execute("SELECT COUNT(*) FROM days WHERE date BETWEEN ? AND ?", (str(start), str(end))).fetchone()[0]}
+
+
+def clear_archive(db, today):
+    with db:
+        for table in ("app_snapshots", "snapshots", "snapshot_cursor", "daily_apps", "merges", "dismissed", "sources", "identities", "days", "metadata"):
+            db.execute(f"DELETE FROM {table}")
+        set_metadata(db, "ingest_floor", parse_date(today))
+    for path in asset_directory(db).glob("*"):
+        if path.is_file():
+            path.unlink()
+    return {"cleared": True}

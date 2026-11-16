@@ -1,0 +1,188 @@
+// Isolated real-daemon checks for compact dashboard, window lifecycle, paging, grouping and bounded chart surfaces.
+import QtQuick
+import Quickshell
+import qs.Common
+import qs.DCommon.Common
+import "Plugin" as Plugin
+import "Plugin/ui/v0_8_1" as UI
+
+ShellRoot {
+    id: root
+    property int stage: 0
+    property var view: null
+    property var manager: null
+    property var apps: null
+    property var archiveControls: null
+    property string syncBeforeCatalog: ""
+    property var savedWindow: null
+    readonly property string today: Qt.formatDateTime(new Date(), "yyyy-MM-dd")
+    QtObject {
+        id: service
+        property var controller: null
+        signal pluginDataChanged(string pluginId)
+        function setGlobalVar(id, name, value) { controller = value; }
+        function getGlobalVar(id, name, fallback) { return controller ?? fallback; }
+        function loadPluginState(id, key, fallback) { throw new Error("Period preferences must not be restored"); }
+        function savePluginState(id, key, value) { throw new Error("Period preferences must not be saved"); }
+    }
+    Plugin.InsightsDaemon { id: daemon; pluginId: "wellbeingInsights"; pluginService: service }
+    FloatingWindow {
+        visible: true; implicitWidth: 680; implicitHeight: 700
+        Plugin.InsightsTab { id: dashboard; anchors.fill: parent; pluginId: "wellbeingInsights"; pluginService: service; live: true }
+    }
+    Loader {
+        id: settingsWindow
+        active: false
+        sourceComponent: FloatingWindow {
+            visible: true; implicitWidth: 500; implicitHeight: 600
+            UI.DataControls { anchors.top: parent.top; width: parent.width; controller: daemon }
+        }
+    }
+    Component.onCompleted: { Style.theme = Theme; Style.settings = SettingsData; }
+    function locate(item, predicate) {
+        if (!item) return null;
+        if (predicate(item)) return item;
+        for (const child of item.children || []) { const found = locate(child, predicate); if (found) return found; }
+        return null;
+    }
+    function findView() { return locate(daemon.independentWindow?.contentItem, item => typeof item.queryKey === "string"); }
+    function cache() { return locate(view, item => item.objectName === "wellbeingAppPages"); }
+    function chart() { return locate(view, item => item.objectName === "wellbeingUsageChart"); }
+    function navigation() { return locate(view, item => typeof item.openEditor === "function" && item.visible); }
+    function assertToday() {
+        if (view.selection.kind !== "day" || view.selection.anchor !== today || view.report?.current.start !== today || view.calendarCreated || chart())
+            throw new Error("Window did not open on lightweight Today");
+    }
+    Timer {
+        interval: 250; repeat: true; running: true
+        onTriggered: {
+            try {
+                if (root.stage === 0) {
+                    if (!daemon.todaySnapshot || daemon.busy || daemon.pending.length) return;
+                    if (daemon.independentWindow || daemon.windowCreated) throw new Error("Full window was preloaded");
+                    if (dashboard.topApps.length !== 3 || root.locate(dashboard, item => item.objectName === "wellbeingUsageChart")) throw new Error("Dashboard is not compact");
+                    daemon.openWindow("app0"); root.stage = 1;
+                } else if (root.stage === 1) {
+                    root.view = root.findView();
+                    if (!root.view || root.view.detailLoading || !root.view.detailReport) return;
+                    root.assertToday();
+                    if (!root.view.detailsOpen || root.view.detailReport.app_id !== "app0") throw new Error("App-specific opening failed");
+                    root.view.closeApp();
+                    root.navigation().openEditor("custom");
+                    if (!root.view.calendarCreated) throw new Error("Calendar did not load on demand");
+                    root.view.handleKeyEvent({key: Qt.Key_Escape});
+                    root.view.select({kind: "month", anchor: root.today}); root.stage = 2;
+                } else if (root.stage === 2) {
+                    if (root.view.overviewLoading || !root.chart()) return;
+                    daemon.independentWindow.minimized = true; root.stage = 3;
+                } else if (root.stage === 3) {
+                    if (root.view.live || root.chart()) throw new Error("Minimized window retained active chart");
+                    daemon.independentWindow.minimized = false; root.stage = 4;
+                } else if (root.stage === 4) {
+                    if (root.view.overviewLoading) return;
+                    if (root.view.selection.kind !== "month") throw new Error("Restore changed the period");
+                    daemon.openWindow(); root.assertToday();
+                    root.cache().requestPage(1); root.cache().requestPage(2); root.cache().requestPage(3); root.stage = 5;
+                } else if (root.stage === 5) {
+                    if (daemon.busy || daemon.pending.length) return;
+                    if (Object.keys(root.cache().pages).length > 3 || Object.values(root.cache().pages).reduce((sum, page) => sum + page.length, 0) > 150) throw new Error("Application page cache exceeded budget");
+                    root.syncBeforeCatalog = daemon.lastSync; root.view.openManager(""); root.stage = 6;
+                } else if (root.stage === 6) {
+                    root.manager = root.locate(root.view, item => item.objectName === "wellbeingAppManager");
+                    if (!root.manager?.catalog) return;
+                    if (root.manager.catalog.total !== 160) throw new Error("Catalog paging lost apps");
+                    if (daemon.lastSync !== root.syncBeforeCatalog) throw new Error("Catalog reply cleared sync timestamp");
+                    root.apps = root.locate(root.view, item => item.objectName === "wellbeingAppsPage");
+                    root.locate(root.manager,item=>item.objectName === "wellbeingCatalogSearch").text = "app";
+                    root.manager.selectedIds = ["app0"];
+                    root.manager.appRequested("app1"); root.stage = 16;
+                } else if (root.stage === 7) {
+                    if (!root.manager.preview) return;
+                    if (root.manager.preview.selected.current.total !== 20 || root.manager.preview.all_time.current.total !== 40) throw new Error("Combined preview is incorrect");
+                    root.view.navigate("archive"); root.view.navigate("apps"); root.stage=20;
+                } else if (root.stage === 8) {
+                    if (root.manager.pendingAction || root.manager.loading || !root.manager.catalog?.undo_available) return;
+                    if (root.manager.catalog.total !== 159) throw new Error("Merge did not unify app rows");
+                    root.manager.pendingAction = true; daemon.runAction("undo_merge", "", true); root.stage = 9;
+                } else if (root.stage === 9) {
+                    if (root.manager.pendingAction || root.manager.loading) return;
+                    if (root.manager.catalog.total !== 160) throw new Error("Undo did not restore app rows");
+                    root.view.navigate("insights");
+                    root.view.select({kind: "custom", start: "1990-01-01", end: root.today}); root.stage = 10;
+                } else if (root.stage === 10) {
+                    if (root.view.overviewLoading || !root.chart()) return;
+                    const surface = root.locate(root.view, item => item.objectName === "wellbeingChartSurface");
+                    if (!surface || surface.width > root.view.width * 2 || root.chart().chartWidth <= root.view.width * 2) throw new Error("Long chart buffer was not bounded to viewport");
+                    root.chart().focusPoint(0);
+                    daemon.independentWindow.minimized = true; root.stage = 11;
+                } else if (root.stage === 11) {
+                    daemon.independentWindow.minimized = false;
+                    daemon.independentWindow.contentItem.Window.window.width = 420;
+                    SettingsData.reduceMotion = true;
+                    daemon.openWindow(); root.stage = 12;
+                } else if (root.stage === 12) {
+                    if (root.view.overviewLoading) return;
+                    if (root.view.wide || root.view.motionDuration !== 0) throw new Error("Narrow/reduced-motion state is incorrect width=" + root.view.width + " motion=" + root.view.motionDuration);
+                    root.assertToday();
+                    root.view.openManager("");
+                    root.apps = root.locate(root.view,item=>item.objectName === "wellbeingAppsPage");
+                    root.locate(root.manager,item=>item.objectName === "wellbeingCatalogList").contentY = 120;
+                    root.apps.inspect("app0"); root.stage = 17;
+                } else if (root.stage === 13) {
+                    root.archiveControls = root.locate(root.view, item => item.objectName === "wellbeingArchiveControls");
+                    const period = root.locate(root.archiveControls, item => typeof item.initialSelection !== "undefined" && typeof item.refresh === "function");
+                    if (!root.archiveControls || !period?.ready) return;
+                    if (root.view.currentSection !== "archive") throw new Error("Archive did not stay in its destination");
+                    settingsWindow.active=true;
+                    period.selection = {kind:"month",anchor:root.today}; period.refresh(); root.stage = 18;
+                } else if (root.stage === 14) {
+                    if (daemon.independentWindow || daemon.windowCreated) throw new Error("Closed full-window UI was retained");
+                    daemon.openWindow(); root.stage = 15;
+                } else if (root.stage === 16) {
+                    if (!root.apps?.report || root.apps.loading) return;
+                    if (!root.apps.wide || root.view.currentSection !== "apps" || root.apps.appId !== "app1" || root.manager.selectedIds[0] !== "app0" || root.manager.search !== "app") throw new Error("Inspection left Apps or lost selection");
+                    root.apps.closeDetail();
+                    root.view.navigate("archive"); root.view.navigate("apps");
+                    if (root.locate(root.view,item=>item.objectName==="wellbeingAppManager") !== root.manager) throw new Error("Section switch recreated catalog");
+                    root.manager.selectedIds = ["app0","app1"]; root.manager.requestPreview(); root.stage=7;
+                } else if (root.stage === 20) {
+                    if (root.manager.loading || !root.manager.preview) return;
+                    root.manager.confirmMerge(); root.stage=8;
+                } else if (root.stage === 17) {
+                    if (root.apps.loading || !root.apps.report) return;
+                    if (root.locate(root.manager,item=>item.objectName === "wellbeingCatalogList").count === 0 || Math.abs(root.locate(root.manager,item=>item.objectName === "wellbeingCatalogList").contentY - 120) > 1) throw new Error("Hidden catalog lost its model or scroll position");
+                    if (root.apps.wide || root.view.currentSection !== "apps") throw new Error("Narrow app inspection left Apps");
+                    if (!root.apps.handleEscape() || root.apps.inspecting) throw new Error("Back did not return to catalog");
+                    root.view.openArchive(); root.stage=13;
+                } else if (root.stage === 18) {
+                    const period = root.locate(root.archiveControls, item => typeof item.initialSelection !== "undefined" && typeof item.refresh === "function");
+                    const settingsPeriod=root.locate(settingsWindow.item?.contentItem,item=>typeof item.initialSelection !== "undefined" && typeof item.refresh === "function");
+                    if (!period.ready || !settingsPeriod?.ready) return;
+                    if (period.report.period !== "month" || settingsPeriod.report.period !== "day") throw new Error("Archive/settings export requests interfered");
+                    settingsWindow.active=false;
+                    if (root.view.selection.kind !== "day") throw new Error("Export period changed Insights");
+                    const picker = root.locate(root.archiveControls,item=>typeof item.suggestedName === "string");
+                    picker.show("backup","Backup","test.json");
+                    const modal = root.locate(picker,item=>typeof item.defaultName === "string");
+                    if (!modal?.opened || modal.mode !== "save") throw new Error("Save picker did not open");
+                    modal.accepted([Quickshell.env("XDG_STATE_HOME")+"/test-backup.json"]); root.stage=19;
+                } else if (root.stage === 19) {
+                    if (root.archiveControls.actionPending) return;
+                    if (root.archiveControls.feedbackError || !root.archiveControls.feedback.includes("Saved:")) throw new Error("Backup action did not report success locally");
+                    root.archiveControls.execute("backup","relative.json");
+                    if (!root.archiveControls.feedbackError) throw new Error("Invalid typed path accepted");
+                    const picker = root.locate(root.archiveControls,item=>typeof item.suggestedName === "string");
+                    picker.show("restore","Restore","");
+                    if (!root.archiveControls.handleEscape()) throw new Error("Picker Escape was not handled");
+                    daemon.closeWindow(); root.stage=14;
+                } else if (root.stage === 15) {
+                    root.view = root.findView(); if (!root.view?.report) return;
+                    root.assertToday();
+                    console.warn("STARTUP_UI_PASS", "compact dashboard; Today/app routing; calendar; minimize/restore; 150-row cache; merge preview/confirm/undo; bounded long chart; narrow/reduced motion; data controls; window release");
+                    Qt.quit();
+                }
+            } catch (error) { console.error("STARTUP_UI_FAIL", root.stage, String(error)); Qt.exit(1); }
+        }
+    }
+    Timer { interval: 25000; running: true; onTriggered: { console.error("STARTUP_UI_TIMEOUT", root.stage, daemon.errorMessage); Qt.exit(1); } }
+}

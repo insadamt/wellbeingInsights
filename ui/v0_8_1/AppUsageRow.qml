@@ -3,26 +3,30 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Modules.ControlCenter.Widgets
 import "Presentation.js" as Format
 
 DListItem {
     id: root
     property var app: ({id: "", seconds: 0, share: 0, delta: null})
+    signal inspectRequested(string appId)
+    onClicked: inspectRequested(app.canonical_id ?? app.id)
+    Accessible.description: I18n.trFor("wellbeingInsights", "View statistics")
+    tooltipText: I18n.trFor("wellbeingInsights", "View statistics")
     property var comparison: null
     property bool omitComparison: false
     readonly property bool compact: width < Theme.fontSizeMedium * 35
-    readonly property string appName: WellbeingService.appName(app.id)
+    readonly property string appName: app.name ?? WellbeingService.appName(app.id)
     height: Math.max(Theme.iconSizeLarge, compact ? nameBlock.implicitHeight : numbers.implicitHeight) + Theme.spacingM * 2
     surfaceColor: Theme.surfaceContainerHigh
     Accessible.name: appName + ", " + Format.compactDuration(app.seconds) + ", " + Format.delta(app.delta)
 
-    CcAppIcon {
+    DIcon { anchors.right: parent.right; anchors.rightMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter; name: "chevron_right"; size: Theme.iconSizeSmall; color: Theme.surfaceVariantText }
+    ArchivedAppIcon {
         id: appIcon
         anchors.left: parent.left
         anchors.leftMargin: Theme.spacingM
         anchors.verticalCenter: parent.verticalCenter
-        appId: root.app.id
+        app: root.app
         iconSize: Theme.iconSizeLarge
     }
     Column {
@@ -30,7 +34,7 @@ DListItem {
         anchors.left: appIcon.right
         anchors.leftMargin: Theme.spacingM
         anchors.verticalCenter: parent.verticalCenter
-        width: root.compact ? parent.width - x - Theme.spacingM : parent.width * 0.40 - x
+        width: root.compact ? parent.width - x - Theme.spacingM - Theme.iconSizeSmall - Theme.spacingS : parent.width * 0.40 - x
         spacing: Theme.spacingS
         StyledText {
             width: parent.width
@@ -89,16 +93,16 @@ DListItem {
         id: numbers
         visible: !root.compact
         anchors.right: parent.right
-        anchors.rightMargin: Theme.spacingM
+        anchors.rightMargin: Theme.spacingM + Theme.iconSizeSmall + Theme.spacingS
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.spacingS
-        width: Math.max(root.omitComparison ? 0 : badge.implicitWidth, Theme.fontSizeMedium * 8)
+        width: Math.min(root.width * 0.42, Math.max(root.omitComparison ? 0 : badge.implicitWidth, Theme.fontSizeMedium * 8))
         StyledText {
             anchors.right: parent.right
             text: Format.compactDuration(root.app.seconds)
             font.weight: Theme.fontWeightMedium
             color: root.contentColor
         }
-        DeltaBadge { id: badge; anchors.right: parent.right; visible: !root.omitComparison; delta: root.app.delta; comparison: root.comparison }
+        DeltaBadge { id: badge; anchors.right: parent.right; width: Math.min(implicitWidth, parent.width); visible: !root.omitComparison; delta: root.app.delta; comparison: root.comparison }
     }
 }

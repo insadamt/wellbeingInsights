@@ -16,6 +16,10 @@ def main():
         (temp / "plugin").mkdir()
         for name in ("InsightsDaemon.qml", "Format.js"):
             shutil.copy2(root / name, temp / "plugin" / name)
+        (temp / "plugin/ui/v0_8_1").mkdir(parents=True)
+        shutil.copy2(root / "ui/v0_8_1/TodayCache.js", temp / "plugin/ui/v0_8_1/TodayCache.js")
+        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v0_8_1/InsightsWindow.qml")
+        (temp / "plugin/ui/v0_8_1/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
         shutil.copytree(root / "helper", temp / "plugin/helper", ignore=shutil.ignore_patterns("__pycache__"))
         template = (root / "tests/fixtures/daemon_shell.qml").read_text()
         (temp / "shell.qml").write_text(template.replace("PLUGIN_DIRECTORY", "./plugin"))
@@ -29,7 +33,7 @@ def main():
         log = result.stdout + result.stderr
         if result.returncode or "BRIDGE_PASS" not in log:
             raise RuntimeError(f"Quickshell exited {result.returncode}:\n{log}")
-        print("PASS: QML daemon → Python → SQLite; duplicate import stays 900s; source reset retains 900s and adds 120s")
+        print("PASS: daemon/Python/SQLite imports, resets and app query; synchronous Today cache, token fan-out, query coalescing, refresh failure, midnight, offline archive, distinct action queue keys and scoped success/failure")
 
 
 if __name__ == "__main__":

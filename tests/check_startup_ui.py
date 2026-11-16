@@ -1,0 +1,83 @@
+"""Check real startup/navigation offscreen; depends on qs and DMS/shared-widget source trees, never the live shell."""
+import argparse
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+def write_file(root, name, text):
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def prepare_imports(root, plugin, dms, common):
+    for name in ("Common", "DCommon"):
+        shutil.copytree(common / name, root / name)
+    shutil.copytree(plugin, root / "Plugin", ignore=shutil.ignore_patterns(".git", "__pycache__", "tests", "docs"))
+    for name in ("Modules/Plugins/DashTabComponent.qml", "Modules/ControlCenter/Widgets/CcAppIcon.qml"):
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(dms / name, target)
+    additions = {
+        "Theme.qml": 'readonly property int fontWeightMedium: Font.Medium',
+        "I18n.qml": 'function trFor(pluginId, term) { return term; }',
+        "SettingsData.qml": 'property int firstDayOfWeek: 1\nfunction getPluginSettingsForPlugin(id) { return {}; }',
+        "Paths.qml": 'function getAppIcon(id, entry) { return ""; }',
+    }
+    for name, addition in additions.items():
+        path = root / "Common" / name
+        text = path.read_text()
+        # These contracts extend the shared library's fallback singletons, not the user's settings.
+        text = text.replace("Singleton {", "Singleton {\n" + addition, 1)
+        path.write_text(text)
+    prefix = 'pragma Singleton\nimport QtQuick\nimport Quickshell\nSingleton {'
+    singletons = {
+        "Modules/DDash/DashMetrics.qml": 'property int tabMinHeight:600;function contentWidthFor(value){return 1000;}',
+        "Modules/DDash/DashRegistry.qml": 'function resolvedOptions(id){return {};}',
+        "Services/WellbeingService.qml": 'property bool available:false;property bool tracking:false;function appName(id){return id;}',
+        "Services/PopoutService.qml": 'function closeDankDash(){} function openSettingsWithTab(tab){}',
+        "Services/IconThemeService.qml": 'property bool ready:true;property string managedTheme:"hicolor";',
+    }
+    for name, body in singletons.items():
+        write_file(root, name, prefix + body + "}")
+    shutil.copy2(plugin / "tests/fixtures/qs/Services/DMSService.qml", root / "Services/DMSService.qml")
+    shutil.copy2(plugin / "tests/fixtures/startup_ui.qml", root / "shell.qml")
+    write_file(root, "Modals/FileBrowser/FileBrowserSurfaceModal.qml", 'import QtQuick\nItem {property string browserTitle;property string browserType;property string mode;property string defaultName;property var filters;property bool opened:false;signal accepted(var paths);signal rejected();function open(){opened=true;} function close(){opened=false;rejected();}}')
+    write_file(root, "Modals/Common/ConfirmModal.qml", 'import QtQuick\nItem {property var options:null;function showWithOptions(value){options=value;}}')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dms-source", type=Path, required=True, help="DMS quickshell source directory")
+    parser.add_argument("--common-source", type=Path, required=True, help="Shared-widget source containing Common and DCommon")
+    args = parser.parse_args()
+    plugin = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix="wellbeing-startup-") as folder:
+        root = Path(folder)
+        prepare_imports(root, plugin, args.dms_source, args.common_source)
+        for name in ("state", "cache", "config", "runtime"):
+            (root / name).mkdir(mode=0o700)
+        env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QSG_RHI_BACKEND": "software",
+               "XDG_STATE_HOME": str(root / "state"), "XDG_CACHE_HOME": str(root / "cache"),
+               "XDG_CONFIG_HOME": str(root / "config"), "XDG_RUNTIME_DIR": str(root / "runtime")}
+        today = dt.date.today()
+        days = [{"date": str(today - dt.timedelta(days=i)), "active": 1600,
+                 "apps": {f"app{j}": 10 for j in range(160)}} for i in range(2)]
+        subprocess.run(["python3", str(plugin / "helper/main.py")], env=env,
+                       input=json.dumps({"operation": "ingest", "today": str(today), "days": days}),
+                       text=True, capture_output=True, check=True)
+        result = subprocess.run(["qs", "--no-color", "-p", str(root)], env=env,
+                                text=True, capture_output=True, timeout=25)
+        log = result.stdout + result.stderr
+        if result.returncode or "STARTUP_UI_PASS" not in log or any(term in log for term in ("TypeError", "ReferenceError", "Binding loop", "Cannot anchor", "Unable to assign", "Cannot assign")):
+            raise RuntimeError(f"Startup UI check exited {result.returncode}:\n{log}")
+        print("PASS: persistent destinations, contextual wide/narrow app inspection, catalog state, merge/undo, independent export period, picker routing and backup feedback, Today/calendar, bounded caches/charts, reduced motion and window release")
+
+
+if __name__ == "__main__":
+    main()

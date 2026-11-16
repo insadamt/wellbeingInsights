@@ -9,6 +9,7 @@ import "Curve.js" as Curve
 
 DCard {
     id: root
+    objectName: "wellbeingUsageChart"
     property string pluginId: "wellbeingInsights"
     property var buckets: []
     property string period: "week"
@@ -18,18 +19,19 @@ DCard {
     property var targetPoint: null
     property bool animateMovement: false
     property real animatedX: targetPoint?.x ?? 0
-    readonly property real scaleMaximum: Math.max(3600, Math.ceil(Math.max(0, ...buckets.map(bucket => bucket.seconds)) / 3600) * 3600)
+    readonly property real scaleMaximum: Math.max(3600, Math.ceil(buckets.reduce((maximum, bucket) => Math.max(maximum, bucket.seconds), 0) / 3600) * 3600)
     readonly property bool scrollable: (period === "custom" || period === "all") && buckets.length > 24
     readonly property real plotHeight: Theme.fontSizeMedium * 9
     readonly property real pointPadding: Theme.spacingS
     readonly property real chartWidth: Math.max(plot?.width ?? 0, scrollable ? buckets.length * Theme.spacingXL * 2 : 0)
     readonly property var lines: live ? Curve.segments(buckets, chartWidth, plotHeight, scaleMaximum, pointPadding, Format.dateKey(new Date())) : []
-    readonly property var points: lines.reduce((all, group) => all.concat(group), [])
+    readonly property var points: lines.reduce((all, group) => { for (const point of group) all.push(point); return all; }, [])
     readonly property var curves: lines.map(group => Curve.cubics(group))
     readonly property var highlighted: targetPoint ? Curve.inspect(lines, animatedX, curves) : null
     readonly property int inspectedIndex: highlighted?.index ?? -1
     readonly property var inspectedBucket: buckets[inspectedIndex] ?? null
-    readonly property real renderScale: chartWidth <= 4096 ? 2 : 1
+    readonly property real renderScale: 2
+    readonly property var visibleTicks: axisTicks()
     readonly property color strokeColor: Theme.primary
     readonly property color fillColor: Theme.withAlpha(Theme.primary, Theme.stateLayerFocus)
     signal bucketActivated(var selection)
@@ -45,6 +47,17 @@ DCard {
     Behavior on animatedX {
         enabled: root.animateMovement && root.live && !DCommon.Style.reduceMotion
         NumberAnimation { duration: Theme.shortDuration + Theme.shorterDuration; easing.type: Easing.OutCubic }
+    }
+
+    function axisTicks() {
+        if (!live || !buckets.length) return [];
+        const slot = (chartWidth - pointPadding * 2) / Math.max(1, buckets.length - 1);
+        const first = Math.max(0, Math.floor((plot.contentX - pointPadding) / slot));
+        const last = Math.min(buckets.length - 1, Math.ceil((plot.contentX + plot.width - pointPadding) / slot));
+        const stride = Math.max(1, Math.ceil((last - first + 1) / 7));
+        const ticks = [];
+        for (let index = first; index <= last; index += stride) ticks.push({bucket: buckets[index], index: index});
+        return ticks;
     }
 
     function repaint() { if (live && canvas) canvas.requestPaint(); }
@@ -98,6 +111,7 @@ DCard {
             }
             DFlickable {
                 id: plot
+                onContentXChanged: root.repaint()
                 anchors.left: parent.left
                 anchors.leftMargin: Theme.fontSizeSmall * 4
                 anchors.right: parent.right
@@ -126,7 +140,9 @@ DCard {
                     }
                     Canvas {
                         id: canvas
-                        width: root.chartWidth * root.renderScale
+                        objectName: "wellbeingChartSurface"
+                        x: plot.contentX
+                        width: Math.max(1, plot.width) * root.renderScale
                         height: root.plotHeight * root.renderScale
                         scale: 1 / root.renderScale
                         transformOrigin: Item.TopLeft
@@ -141,6 +157,7 @@ DCard {
                             ctx.clearRect(0, 0, width, height);
                             if (!root.live) return;
                             ctx.scale(root.renderScale, root.renderScale);
+                            ctx.translate(-plot.contentX, 0);
                             ctx.lineCap = "round";
                             ctx.lineJoin = "round";
                             ctx.lineWidth = Theme.outlineWidth + Theme.outlineWidthFocused;
@@ -198,14 +215,14 @@ DCard {
                         }
                     }
                     Repeater {
-                        model: root.live ? root.buckets : []
+                        model: root.visibleTicks
                         StyledText {
                             required property var modelData
-                            required property int index
+                            readonly property int bucketIndex: modelData.index
+                            readonly property var bucket: modelData.bucket
                             y: root.plotHeight + Theme.spacingS
-                            x: Math.max(0, Math.min(root.chartWidth - implicitWidth, root.pointPadding + (root.buckets.length === 1 ? 0.5 : index / (root.buckets.length - 1)) * (root.chartWidth - root.pointPadding * 2) - implicitWidth / 2))
-                            visible: index % Math.max(1, Math.ceil(root.buckets.length / 7)) === 0 || index === root.buckets.length - 1
-                            text: modelData.date.length === 7 ? Format.parseDate(modelData.date + "-01").toLocaleDateString(Qt.locale(), "MMM") : String(Number(modelData.date.slice(-2)))
+                            x: Math.max(0, Math.min(root.chartWidth - implicitWidth, root.pointPadding + (root.buckets.length === 1 ? 0.5 : bucketIndex / (root.buckets.length - 1)) * (root.chartWidth - root.pointPadding * 2) - implicitWidth / 2))
+                            text: bucket.date.length === 7 ? Format.parseDate(bucket.date + "-01").toLocaleDateString(Qt.locale(), "MMM") : String(Number(bucket.date.slice(-2)))
                             font.pixelSize: Theme.fontSizeSmall
                             color: root.mutedColor
                         }

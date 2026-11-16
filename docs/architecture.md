@@ -1,53 +1,111 @@
 # Digital Wellbeing Insights architecture
 
-This document explains permanent archival and comparison decisions for the DMS extension. Runtime dependencies are DMS 2.1.2's QML services/widgets and Python 3's standard-library SQLite support. It records the architectural choices for this feature; no separate development journal is maintained.
+This document explains the permanent archive, approved app identities, bounded analytics, and DMS presentation lifecycle. Dependencies are DMS 2.1.2 services/widgets, Quickshell/Qt, and Python 3.10+ standard-library SQLite. It records the existing architecture and performance findings; no separate journal is maintained.
 
-## Ownership and data flow
+## Ownership and scheduling
 
-DMS owns focus/idle tracking and limit notifications. A composite plugin supplies `daemon`, `dash`, and `dashCard` surfaces. `InsightsDaemon` registers itself as the plugin's shared `controller` via `PluginService.setGlobalVar`; the surfaces bind to its results and request queries through it.
+DMS owns focus/idle tracking and limit notifications. The composite plugin supplies `daemon`, `dash`, and `dashCard` surfaces without changing DMS or reading its BoltDB. `InsightsDaemon` publishes the shared controller through `PluginService.setGlobalVar`. It requests `wellbeing.summary` with `days: 92` at activation/reconnect, local date rollover, and 60-second intervals while tracking is available.
 
-The daemon lazily creates one normal desktop window, exposed through the `wellbeing-insights` IPC target (`open`, `close`, `toggle`, `status`). The dashboard adapter and window reuse the versioned `InsightsView` component, with separate `selection` and `window` query keys and `selection`/`windowSelection` persisted choices. Both use the same serialized archive queue. Closing the window hides it without stopping the daemon; disabling the plugin destroys it. The installer creates an app-launcher entry unless `--no-launcher` is set.
+One queue serializes short-lived Python helper operations, including archive writes and derived-cache builds. JSON travels through stdin/stdout; stderr carries diagnostics. Commands use argument arrays, without a shell. Visible analytics and Today take priority over metadata/backfill jobs. A helper has a 30-second timeout; DMS requests have a 15-second timeout and connection-generation checks. No additional permanent process or network service is introduced.
 
-The daemon requests `wellbeing.summary` with `days: 92` from the existing DMS connection. A single queue serializes ingestion, analytics, and data-control operations through a short-lived Python process. Requests go through stdin as JSON, followed by EOF; stdout contains one JSON response. stderr is reserved for diagnostics. Commands use argument arrays, without a shell.
+Equivalent Today queries share one operation and fan out to subscribers using their current tokens. Same-day cached statistics publish synchronously, remaining readable during refresh and failures. Midnight removes old Today snapshots/subscribers before requesting the new day. Changed imports, merge/undo, restore, and deletion invalidate affected in-memory results; repeated identical daily values do not force analytics rebuilding. Tokens reject stale app/period/page responses. Archive actions have unique queue keys and return matching completion/failure tokens, so a background read cannot masquerade as a form result and separate actions are not coalesced. Sync timestamps update only when a response supplies a valid nonempty timestamp; catalog/paging responses cannot clear it. Explicit deletion still clears sync state. Each view retains one detail result, not a dictionary of every visited app.
 
-UI period changes are coalesced by request key. The overview's today result and the selected-period result are independent. The queue has a 30-second helper timeout; DMS requests have a 15-second timeout and connection generation checks to reject stale callbacks. A 60-second background timer handles imports and detects midnight; there is no chart animation timer. Hidden tabs do not request analytics or instantiate app/chart delegates.
+## Separate dashboard and window
 
-Chart inspection evaluates the same bounded cubic path used for drawing. A short QML property animation moves the cursor's x coordinate, and its y position is evaluated on the curve each frame. Gaps and initial entry snap without interpolation, and reduced-motion mode bypasses easing. The chart image repaints only for data/layout/theme changes; scene-graph markers animate separately. Vertical wheel events are explicitly forwarded to the containing DMS list, while horizontal gestures route to scrollable timelines.
+The dashboard is `DashboardSummary`: Today total, yesterday delta, three app rows, and a full-insights action. It instantiates neither the calendar nor the full workspace. The overview card adapts its row count to space. Both read the same Today snapshot.
 
-## Persistence and reset handling
+The full `InsightsWindow` is created on demand. An open during asynchronous creation is fulfilled when ready; close/toggle can cancel the pending open. Closing destroys its loader contents on the next event turn. Minimizing retains the view and selection but deactivates charts/animations. General launcher/IPC opens select Today and clear details, search, calendar drafts, scroll, and stale request tokens before showing. `openApp` additionally selects the requested app's Today details. Saved period keys are ignored and no longer written. Dashboard entry does not instantiate full insights.
 
-The archive is independent of plugin installation files, under the XDG state directory. SQLite transactions make batch imports and restore atomic. Directory/file permissions are private. Schema version 1 is created from version 0; unknown schema versions are rejected rather than overwritten. There is no existing plugin schema to migrate yet.
+All runtime presentation ships together under `ui/v0_8_1` to avoid stale Qt component/JavaScript definitions. Calendar and app details are lazy loaders; charts exist only for visible non-Day content. The window shell has persistent Insights, Apps, and Archive destinations using DMS navigation. A 144-pixel rail appears at window-content widths of 900 and above; narrow layouts use horizontal destinations. Each lazy destination retains its state during the visit. Insights preserves its own app selection and list state; Apps owns a separate `managerApp` detail slot/token. Detail panels use 380 logical pixels when the remaining content workspace is at least 820 pixels wide; narrower workspaces use nested detail pages. Catalog row activation inspects; explicit checkbox controls manage merge selection. The virtualized catalog keeps its bounded model while hidden behind narrow details, allowing DMS saved-scroll behavior to preserve position. Returning to a merge preview refreshes that preview rather than leaving a catalog loader active behind it. Escape cancels the current calendar/file picker, then closes the current app detail or merge preview/selection, before normal window handling. No app inspection clears the current destination. Archive export has an independent period selection and guarded `archiveExport` result (plugin settings use a separate `settingsExport` slot); its calendar never changes Insights. DMS open/save dialogs are created on demand, released after acceptance/cancel, and return focus to their invoking control. Grouped archive forms constrain their width to 800 logical pixels. Motion follows DMS reduced-motion settings; hidden work is stopped.
 
-Each day stores archived active/app totals, the latest source counters, accumulated offsets from detected resets, and an observation marker. When the source active counter drops, its last value is added to the offset. The new source value is then added to that offset. Per-app offsets follow the same reset boundary. Repeating a snapshot updates the same row without counting it twice. Missing dates are never removed, and historical DMS clears retain archived contributions.
+Application rows use indexed helper pages, never an unbounded archive-sized QML list. `AppPageCache` retains three 50-row pages with generation/token protection. Virtualized delegates do not fetch while pooled or hidden. SQL retains descending current usage and previous-period-only apps, with name/source-ID search.
 
-Imported zero-only historical days are stored as unknown, because DMS's API does not distinguish absent records from zero records. Positive days and a current date observed while tracking are known. Comparisons use recorded totals when each period has at least one observed day. The query returns additive comparison availability/reason and observed/calendar-day counts for tooltips; absent baselines still produce null deltas. An observed day does not prove continuous tracking within that day, a distinction that the upstream aggregates cannot establish.
+The chart's antialiased, monotone cubic curve preserves missing/future gaps and isolated points. Week/month/year fit the viewport; long custom/all-time histories scroll. The Canvas image stays viewport-sized (at most its configured 2× render scale), translated as the timeline scrolls, rather than allocating an image as wide as the full history. Axis delegates are limited to the visible sparse ticks. Cursor easing changes scene-graph markers independently of image repainting. Vertical wheel input goes to the surrounding list; horizontal gestures navigate long timelines.
 
-Explicit archive deletion removes rows and records an import floor at the deletion date. Older DMS days will not automatically return. Today's source counters can return on a subsequent sync; the confirmation explains this. Deletion leaves DMS and previously exported/recovery backups unchanged.
+## Schema 2 and authoritative records
 
-## Analytics and helper contract
+State is independent of installation files under `$XDG_STATE_HOME/dms/plugins/wellbeingInsights/`. Directory/database permissions are private. Migration from schema 1 first makes a private `before-schema-2-*.sqlite3` recovery copy, then creates and populates schema 2 in one transaction. Failure rolls back to usable schema 1. Unknown future versions are rejected. Tests inject migration failure and verify original counters/schema survive.
 
-`helper/main.py` reads one JSON object and writes `{ "ok": true, "result": ... }`, or `{ "ok": false, "error": ... }` with exit status 1. Supported operations are:
+| Tables | Responsibility |
+|---|---|
+| `days`, `metadata` | Original daily JSON counters, observed coverage, reset/source offsets, import floor, sync metadata |
+| `daily_apps` | Indexed `(date, raw_id)` projection of authoritative app totals |
+| `identities`, `sources` | Stable identities, approved mappings, original identities, preserved names/icons and installation evidence |
+| `merges`, `dismissed` | Reversible mapping/presentation history and dismissed suggestion pairs |
+| `snapshots`, `app_snapshots`, `snapshot_cursor` | Rebuildable completed-period overall/per-app aggregates and bounded registration progress |
 
-| Operation | Request fields | Result |
-|---|---|---|
-| `ingest` | `today`, `days` (`date`, `active`, `apps`) | Import count and last-sync timestamp |
-| `query` | `kind`, optional `anchor`, `start`, `end`, `today`, `first_day` | Current/prior aggregates, deltas, app rows, chart buckets, sync timestamp |
-| `status` | None | Archive location and metadata |
-| `backup` | Absolute `path` | Versioned JSON file location and day count |
-| `restore` | Absolute `path`, `confirm: true` | Restored day count and recovery copy location |
-| `export` | Absolute `path`, `start`, `end` | CSV file location and day count |
-| `clear` | `confirm: true`, optional `today` | Confirmation of deletion |
+A source active-counter decrease adds the last saved counter to its offset and starts a new segment. App offsets follow the same reset boundary. Reimports replace the source contribution rather than adding it. Identical daily values avoid rewriting indexed rows and invalidating snapshots; bookkeeping changes are still saved when necessary. Missing dates never erase old usage. Unobserved activity lost between snapshots/reset boundaries cannot be reconstructed.
 
-Dates are ISO local calendar dates; usage values are nonnegative integer seconds. Week starts use Sunday=0 through Saturday=6, matching DMS after locale normalization. Unknown operations, malformed source/backup records, future selections, and reversed ranges fail without partially applying a batch.
+Positive historical days and the current date observed while tracking count as known. Synthetic historical zeros remain unknown. An absent app on an observed date is a known zero; unknown dates and future dates remain gaps. An observed date does not imply uninterrupted tracking within that day.
 
-Current calendar periods include usage accumulated so far. Their baselines cover the entire previous calendar period. Custom baselines immediately precede the selection with identical day counts. All time has no baseline. Percent change is `(current - previous) / previous * 100`; division by zero and unavailable coverage yield null percentages. Daily averages use elapsed days through today or the full completed range. No partial-period UI messaging is generated.
+## App catalog and explicit combination
 
-Python reads only the requested ranges and sends aggregate results to QML, rather than retaining the lifetime archive in the shell. Charts use daily buckets except yearly views and custom/all-time ranges above 92 days, which use monthly buckets. Both current and prior app IDs are returned so disappearing apps still show negative deltas.
+Each raw app ID initially receives a deterministic UUID-based identity. Reusing that ID continues its history. Different IDs are never mapped together automatically. DMS may already collapse applications sharing a raw ID; this plugin cannot separate that history afterward.
 
-## Backup, installation, and compatibility
+`CatalogCapture` pages source IDs at activation, when new sources arrive, and on relevant desktop/icon index changes. It resolves local desktop entries/icons and passes metadata to the helper. Desktop/AppStream evidence may identify installation source, component/desktop IDs, and edition. Missing/generic values preserve prior valid data. No complete metadata scan occurs on each usage import.
 
-JSON backups include source/reset bookkeeping so later imports remain idempotent after restoration. Validation checks totals against source plus offsets before touching the database. A SQLite recovery backup is made before replacing all rows in one transaction. File exports use temporary sibling files and atomic replacement; app IDs that could become spreadsheet formulas are escaped in CSV.
+Local icon bytes are copied into `icons/` under content-hash filenames, deduplicated, and loaded on demand at bounded image size. Supported formats are PNG/SVG/WebP/JPEG/ICO/XPM up to 1 MiB. Active/external SVG resources, unsupported assets, and unresolved provider URLs are rejected/fall back. Archived files are independent of the app installation; backup assets are validated against filenames/hashes.
 
-The installer stages runtime files, renames an existing installation into a hidden backup, and replaces it atomically with rollback on rename failure. It does not enable the plugin or change DMS settings. Visual replacement is performed through DMS's existing tab/card controls. Built-in `wellbeing` shortcut targets remain unchanged.
+Suggestion matching uses available component/desktop IDs or non-generic display names, constrained by edition. Stable/Beta/development matches remain separate. SQL pages suggestions without retaining the whole cross-product. Dismissal persists. Manual catalog selection remains available when metadata cannot establish a match.
 
-The plugin relies on DMS service APIs rather than modifying its backend or opening its BoltDB. Runtime compatibility is initially verified against DMS 2.1.2; future upstream API changes may require adaptation. Permanent storage does not restore source data already deleted or data missed outside the 92-day catch-up window.
+Merge preview uses a savepoint and transient mappings to compute selected-period and All Time statistics, then rolls back. Confirmation includes the selected membership signature so a changed group cannot silently approve a stale preview. The user chooses the display name and an existing selected icon. A confirmed transaction changes mappings/presentation and records their prior state; raw daily/reset records remain intact. New IDs still require approval.
+
+Undo targets the newest active merge, restoring the prior mappings and names/icons. Usage recorded after a merge follows its original source IDs when undone. Chained merges must be undone newest-first. Peaks/active days are recomputed from combined per-day counters rather than sums of individual peaks/day counts. Screen-time totals never change when app identities are combined.
+
+## Snapshots and comparisons
+
+Completed calendar weeks/months/years have overall and per-app snapshots containing totals, observed coverage, peaks, active days, and trend buckets. Weekly keys include DMS's first weekday; monthly/yearly keys are independent of it. App snapshots stream one identity at a time from grouped indexed records. A clean completed-period read does not rescan daily records.
+
+Backfill registers at most 32 source dates and builds one dirty period per operation. The persistent registration cursor avoids repeatedly scanning the whole history. Date rollover registers newly completed periods. Requested dirty snapshots rebuild before returning, including comparison snapshots. Changed historical imports/reset values mark only containing periods dirty. Merge/undo marks periods containing affected source IDs. Restore/deletion rebuild/discard all derived state as appropriate.
+
+Current weeks/months read bounded daily ranges. Current years and All Time compose disjoint completed year/month aggregates plus unfinished portions. Custom selections use indexed range queries. Source records remain authoritative; snapshots can always be discarded/rebuilt and are excluded from backups.
+
+Day/week/month/year comparisons use the whole previous calendar period. Custom uses the immediately preceding equal-length range; All Time has no comparison. Both periods need at least one observed date, not complete coverage. Totals use recorded values; averages divide by elapsed calendar days for ongoing periods and all calendar days for completed periods. App shares divide by recorded screen time. Zero baselines return a signed time delta and null percentage; absent records return unavailable comparisons with reason/coverage metadata. Previous-only apps remain visible with negative deltas. No partial-period banners are generated.
+
+## Helper interface and recovery
+
+`helper/main.py` accepts one object, returning `{ "ok": true, "result": ... }`, or `{ "ok": false, "error": ... }` with status 1. Dates are ISO local dates and usage is nonnegative integer seconds. Weekday numbering is Sunday=0 through Saturday=6.
+
+| Operation | Purpose |
+|---|---|
+| `ingest` | Validate/import daily counters; return changed dates/new sources and sync metadata |
+| `query`, `app_query` | Existing period statistics/deltas/chart/comparison fields, with canonical identity/name/icon/source information |
+| `app_list`, `catalog_list`, `catalog_sources` | Bounded pages (maximum 50), searches, tokens; no unbounded QML app cache |
+| `catalog_update`, `suggestions`, `dismiss_suggestion` | Preserve metadata and review suggestion-only matches |
+| `merge_preview`, `merge`, `undo_merge` | Preview, explicit approval, newest-first reversal |
+| `snapshot_work` | Bounded historical registration/build and continuation indication |
+| `status`, `backup`, `restore`, `export`, `clear` | State inspection and explicit data controls |
+
+Version-2 JSON backups contain raw/reset history, catalog/mappings, merge history, dismissed suggestions, and referenced icon assets. Version-1 backups remain accepted. Restoration validates a separate SQLite candidate and every asset before touching live state, saves a complete recovery JSON backup, writes content-addressed assets, then replaces SQLite content transactionally. Malformed data never partially replaces the live archive. Derived snapshots are rebuilt. Export writes atomically; CSV keeps original columns and appends canonical ID/name, retaining raw source IDs and escaping spreadsheet formulas.
+
+Explicit full deletion clears all owned usage, catalog, mappings/history, snapshots and managed icons, preserving external/recovery backups and DMS data. The import floor prevents older DMS dates from returning; today's counters may return on subsequent sync.
+
+The installer stages all runtime files, renames the existing installation into a hidden rollback directory, and atomically replaces it. Its launcher uses a dedicated `launch-wellbeing` wrapper. This avoids our desktop entry directly registering `Exec=dms`, which can confuse DMS 2.1.2 process-label matching. The upstream draft references [PR #4263](https://github.com/duxlabs-dev/dux-shell/pull/4263); this change does not patch/upgrade DMS or establish that all upstream process attribution is fixed.
+
+## Measured performance and limits
+
+Before the change, six-second live samples of PID 3627 showed about 69.8% of one CPU core with the plugin enabled/views closed and 75.3% disabled. RSS remained roughly 1 GiB in both. Sustained whole-shell activity therefore persisted without this plugin; snapshots cannot be credited with fixing that upstream/shared-process issue. No Python child was captured in those brief samples (helpers are short-lived).
+
+Isolated benchmarks use a two-day, 30-app archive, the real daemon/helper, source-only DMS contracts, offscreen software rendering, and a settled Today snapshot. They exclude launcher/IPC/compositor overhead and are sensitive to host load. The compact dashboard first frame changed from 55 to 50 ms; ten-open warm median from 44 to 13 ms. Full-window creation is intentionally no longer preloaded: it trades a small opening cost for releasing UI memory. The repeated-cycle results below record this tradeoff rather than promising zero latency.
+
+The resource fixture runs 100 window opens/closes and ten imports. It records RSS/PSS every 20 cycles and helper-operation counts. Final sample numbers are updated alongside the release verification; these are isolated-process measurements, not total DMS memory guarantees.
+
+| Isolated measurement | v0.6.0 | v0.7.0 |
+|---|---:|---:|
+| Full-window first ready / frame | 34 / 41 ms | 131 / 138 ms |
+| Full-window warm median ready / frame | 15.5 / 17 ms | 55 / 58 ms |
+| RSS at cycles 20 → 100 | 122,300 → 124,824 KiB | 121,516 → 120,524 KiB |
+| PSS at cycles 20 → 100 | 85,794 → 88,319 KiB | 85,142 → 84,151 KiB |
+
+The final v0.7.0 sample plateaued after warm-up rather than growing monotonically. Ten imports triggered eleven Today reads (initial + one per import); opening 100 windows did not itself trigger 100 helper reads. Backfill ran ten bounded operations. This small fixture does not establish long-term live-shell behavior; large archives, themes, real desktop metadata, and compositor work need ongoing manual checks. Completed-snapshot reuse is independently verified with SQL tracing to avoid attributing unrelated rendering/whole-shell activity to SQLite.
+
+Post-install six-second shared-process samples were 63.4% CPU with views closed, 82.7% with dashboard open, 80.2% with the full window, and 79.7% with this plugin disabled (percent of one core). RSS endpoints were respectively 991,416→991,332, 1,017,440→1,020,924, 1,018,604→1,011,552, and 1,014,204→1,003,560 KiB. PSS endpoints were 886,906→888,051, 903,326→906,816, 909,776→902,661, and 901,765→891,122 KiB. One short-lived Python child was sampled with the window open. These short/noisy samples support continued whole-shell investigation, not a claim of a fixed host leak or a reliable plugin CPU reduction.
+
+Live verification upgraded 93 archived dates, preserved every completed daily/reset record, passed SQLite integrity/foreign-key checks, captured 19 names/18 icon files, and completed 13 weekly/three monthly snapshots (no completed year was present). Only this plugin was reloaded and tracking remained enabled. The existing process-label community issue remains an unpublished reviewable draft.
+
+
+## Version 0.8 presentation validation
+
+The window refactor adds no storage or backup schema changes. Regression checks cover 50 Python tests and 36 QML results, scoped archive-action success/failure, distinct action queue keys, Apps-local wide/narrow inspection, preserved catalog state across destination switches, merge/undo, independent CSV selection, lazy picker routing, relative-path rejection, local backup completion feedback, and existing Today/cache/chart lifecycle behavior. The isolated UI harness uses a DMS picker/confirmation contract stub; host dialog styling/focus and manual theme inspection remain acceptance checks.
+
+The final v0.8.1 100-open/close, ten-import offscreen run recorded a 189/195 ms first ready/frame and 62/67 ms warm medians. RSS samples at cycles 20/40/60/80/100 were 115,468 / 115,028 / 115,488 / 115,844 / 116,160 KiB; PSS was 80,520 / 80,082 / 80,542 / 80,897 / 81,228 KiB. Eleven Today reads served the initial query and ten imports; opening did not add 100 queries. These short samples alone do not establish a long-term plateau or fix the shared DMS process issue. The full window still releases its UI on close; hidden destinations retain only visited page state until that release.

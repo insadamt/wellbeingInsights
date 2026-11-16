@@ -1,0 +1,3 @@
+#!/bin/sh
+# Open the DMS-hosted wellbeing window through a distinct desktop-entry executable. Depends on dms IPC.
+exec dms ipc call wellbeing-insights open

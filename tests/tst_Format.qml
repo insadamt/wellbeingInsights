@@ -1,11 +1,18 @@
 // Pure UI logic regression cases; depends on QtTest, no shell or compositor is started.
 import QtQuick
 import QtTest
-import "../ui/v0_4_0/Presentation.js" as Format
+import "../ui/v0_8_1/Presentation.js" as Format
 
 TestCase {
     name: "WellbeingFormat"
 
+    function test_syncTimestampHasLocalDateAndTime() {
+        compare(Format.syncLabel("", Qt.locale("en_US")), "—");
+        compare(Format.syncLabel("invalid", Qt.locale("en_US")), "—");
+        const label = Format.syncLabel("2026-11-16T12:34:56+00:00", Qt.locale("en_US"));
+        verify(label.includes("2026"));
+        verify(label.includes(":"));
+    }
     function test_fullPeriodDelta() {
         compare(Format.delta({seconds: -2700, percent: -75}), "−45m · -75.0%");
         compare(Format.delta({seconds: 600, percent: null}), "+10m · —");

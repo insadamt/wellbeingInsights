@@ -6,9 +6,11 @@ import os
 from pathlib import Path
 import sys
 
-from analytics import query
+from analytics import app_query, query, app_page, merge_preview
+from catalog import catalog_page, source_page, update_metadata, merge_apps, undo_merge, suggestions, dismiss_suggestion
+from snapshots import background_work
 from store import archive_path, connect, ingest, metadata, parse_date, set_metadata
-from transfer import backup, export_csv, restore
+from transfer import backup, export_csv, restore, clear_archive
 
 
 def execute(db, request):
@@ -17,6 +19,14 @@ def execute(db, request):
         return ingest(db, request)
     if operation == "query":
         return query(db, request)
+    if operation == "app_query":
+        return app_query(db, request)
+    operations = {"app_list": app_page, "catalog_list": catalog_page, "catalog_sources": source_page,
+                  "catalog_update": update_metadata, "suggestions": suggestions, "dismiss_suggestion": dismiss_suggestion,
+                  "merge_preview": merge_preview, "merge": merge_apps, "undo_merge": undo_merge,
+                  "snapshot_work": background_work}
+    if operation in operations:
+        return operations[operation](db, request)
     if operation == "backup":
         return backup(db, request)
     if operation == "restore":
@@ -28,12 +38,7 @@ def execute(db, request):
     if operation == "clear":
         if request.get("confirm") is not True:
             raise ValueError("Deletion requires explicit confirmation")
-        today = parse_date(request.get("today", dt.date.today().isoformat()))
-        with db:
-            db.execute("DELETE FROM days")
-            db.execute("DELETE FROM metadata")
-            set_metadata(db, "ingest_floor", today)
-        return {"cleared": True}
+        return clear_archive(db, request.get("today", dt.date.today().isoformat()))
     if operation == "status":
         return {"path": str(archive_path()), **metadata(db)}
     raise ValueError("Unknown operation")

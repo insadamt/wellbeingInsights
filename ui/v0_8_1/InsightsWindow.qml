@@ -1,4 +1,4 @@
-// Dedicated resizable wellbeing window; shares the daemon and archive while retaining independent period selection.
+// On-demand wellbeing window; depends on the section shell and resets to Today only on explicit open commands.
 import QtQuick
 import Quickshell
 import qs.Common
@@ -15,11 +15,17 @@ FloatingWindow {
     implicitHeight: 800
     color: Theme.surface
     visible: false
+    property bool openedOnce: false
+    signal releaseRequested()
+    onVisibleChanged: if (!visible && openedOnce) releaseRequested()
     onClosed: visible = false
 
-    function showWindow() {
+    function showWindow(appId) {
+        view.beginOpening();
+        openedOnce = true;
         minimized = false;
         visible = true;
+        if (appId) view.openApp(appId);
         const backing = content.Window.window;
         if (backing && typeof backing.requestActivate === "function") backing.requestActivate();
     }
@@ -39,6 +45,7 @@ FloatingWindow {
             onCloseRequested: root.visible = false
         }
         InsightsView {
+            id: view
             anchors.top: titleBar.bottom
             anchors.left: parent.left
             anchors.right: parent.right

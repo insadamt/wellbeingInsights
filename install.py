@@ -9,8 +9,42 @@ import shutil
 import tempfile
 
 RUNTIME_FILES = ("plugin.json", "Format.js", "InsightsDaemon.qml", "InsightsTab.qml",
-                 "InsightsCard.qml", "InsightsSettings.qml", "ui/v0_4_0/MetricTile.qml", "ui/v0_4_0/UsageChart.qml",
-                 "ui/v0_4_0/DeltaBadge.qml", "ui/v0_4_0/AppUsageRow.qml", "ui/v0_4_0/PeriodNavigation.qml", "ui/v0_4_0/Presentation.js", "ui/v0_4_0/Curve.js", "ui/v0_4_0/InsightsWindow.qml", "ui/v0_4_0/InsightsView.qml")
+                 "InsightsCard.qml", "InsightsSettings.qml", "launch-wellbeing") + tuple(
+    "ui/v0_8_1/" + name for name in (
+        'AppsPage.qml',
+        'ArchiveSection.qml',
+        'ArchiveFilePicker.qml',
+        'DashboardAppRow.qml',
+        'ExportPeriod.qml',
+        'PageMotion.qml',
+        'SectionNavigation.qml',
+        'AppDetails.qml',
+        'AppManager.qml',
+        'AppPageCache.qml',
+        'AppUsageRow.qml',
+        'ArchivedAppIcon.qml',
+        'Calendar.js',
+        'CalendarGrid.qml',
+        'CalendarPicker.qml',
+        'CatalogCapture.qml',
+        'Curve.js',
+        'DashboardSummary.qml',
+        'DataControls.qml',
+        'DataPage.qml',
+        'DeltaBadge.qml',
+        'InsightsView.qml',
+        'InsightsWindow.qml',
+        'MetricTile.qml',
+        'OverviewPane.qml',
+        'PeriodNavigation.qml',
+        'Presentation.js',
+        'ReportTransition.qml',
+        'StatisticsCards.qml',
+        'TodayCache.js',
+        'UsageChart.qml',
+        'ViewState.js',
+    )
+)
 
 
 def install(destination):
@@ -55,7 +89,10 @@ def main():
         launcher = data / "applications/dms-wellbeing-insights.desktop"
         launcher.parent.mkdir(parents=True, exist_ok=True)
         temporary_launcher = launcher.with_suffix(".desktop.tmp")
-        shutil.copy2(Path(__file__).resolve().parent / "digital-wellbeing.desktop", temporary_launcher)
+        launcher_path = str(args.destination.resolve() / "launch-wellbeing")
+        quoted = '"' + launcher_path.replace('\\', '\\\\').replace('"', '\\"').replace('$', '\\$').replace('`', '\\`') + '"'
+        template = (Path(__file__).resolve().parent / "digital-wellbeing.desktop").read_text()
+        temporary_launcher.write_text(template.replace("@WELLBEING_LAUNCHER@", quoted))
         temporary_launcher.replace(launcher)
         print(f"Launcher: {launcher}")
     print(f"Installed: {args.destination}")

@@ -1,0 +1,91 @@
+// DMS-styled day grid with range highlights and disabled future dates; depends on Calendar helpers.
+pragma ComponentBehavior: Bound
+import QtQuick
+import qs.Common
+import qs.DCommon.Widgets
+import "Calendar.js" as Calendar
+import "Presentation.js" as Dates
+
+Column {
+    id: root
+    property string displayMonth: Dates.dateKey(new Date())
+    property string today: Dates.dateKey(new Date())
+    property int firstDay: 1
+    property var draft: ({kind: "day", anchor: today})
+    property string focusKey: draft.anchor || draft.start || today
+    readonly property var days: Calendar.cells(displayMonth, firstDay)
+    signal chosen(string key)
+    signal browse(string key)
+    spacing: Theme.spacingXS
+
+    function moveFocus(key, offset) {
+        let next = Calendar.shiftDay(key, offset);
+        if (next > today) next = today;
+        focusKey = next;
+        if (!days.some(day => day.key === next)) browse(next);
+        Qt.callLater(() => {
+            const index = root.days.findIndex(day => day.key === root.focusKey);
+            const item = index >= 0 ? dayItems.itemAt(index) : null;
+            if (!item) return;
+            item.forceActiveFocus();
+            let scroll = root.parent;
+            while (scroll && typeof scroll.revealRange !== "function") scroll = scroll.parent;
+            if (scroll) {
+                const top = item.mapToItem(scroll.contentItem, 0, 0).y;
+                scroll.revealRange(top, top + item.height);
+            }
+        });
+    }
+
+    Row {
+        id: weekday
+        width: parent.width
+        Repeater {
+            model: 7
+            StyledText {
+                required property int index
+                width: weekday.width / 7
+                horizontalAlignment: Text.AlignHCenter
+                text: Qt.locale().dayName((root.firstDay + index + 6) % 7 + 1, Locale.ShortFormat)
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+            }
+        }
+    }
+    Grid {
+        id: grid
+        width: parent.width
+        columns: 7
+        spacing: Theme.spacingXS
+        Repeater {
+            id: dayItems
+            model: root.days
+            DButton {
+                required property var modelData
+                required property int index
+                width: (grid.width - grid.spacing * 6) / 7
+                buttonHeight: Theme.buttonHeightXS
+                text: String(modelData.day)
+                variant: Calendar.highlighted(modelData.key, root.draft, root.firstDay) ? "tonal" : "text"
+                opacity: modelData.inMonth ? 1 : 0.5
+                enabled: modelData.key <= root.today && !!Dates.parseDate(modelData.key)
+                focusPolicy: activeFocus || modelData.key === root.focusKey ? Qt.StrongFocus : Qt.ClickFocus
+                tooltipText: Dates.parseDate(modelData.key)?.toLocaleDateString(Qt.locale(), Locale.LongFormat) ?? ""
+                Accessible.name: tooltipText
+                Accessible.selected: Calendar.highlighted(modelData.key, root.draft, root.firstDay)
+                onClicked: { root.focusKey = modelData.key; root.chosen(modelData.key); }
+                Keys.onLeftPressed: root.moveFocus(modelData.key, I18n.isRtl ? 1 : -1)
+                Keys.onRightPressed: root.moveFocus(modelData.key, I18n.isRtl ? -1 : 1)
+                Keys.onUpPressed: root.moveFocus(modelData.key, -7)
+                Keys.onDownPressed: root.moveFocus(modelData.key, 7)
+                Rectangle {
+                    anchors.fill: parent
+                    color: "transparent"
+                    radius: height / 2
+                    border.width: parent.modelData.key === root.today ? Theme.outlineWidth : 0
+                    border.color: Theme.primary
+                }
+            }
+        }
+    }
+}

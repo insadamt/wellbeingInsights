@@ -2,22 +2,23 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import "ui/v0_4_0" as UI
+import "ui/v0_8_1" as UI
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
-import qs.Modules.ControlCenter.Widgets
-import "ui/v0_4_0/Presentation.js" as Format
+import "ui/v0_8_1/Presentation.js" as Format
 
 DashCardComponent {
     id: root
     readonly property var controller: pluginService?.getGlobalVar(pluginId, "controller", null) ?? null
-    readonly property var report: controller?.results.today ?? null
+    readonly property var report: controller?.todaySnapshot ?? null
     readonly property real summaryHeight: Theme.fontSizeXXLarge + delta.implicitHeight + Theme.spacingS * 2
     readonly property int visibleAppCount: Math.max(0, Math.min(3, Math.floor((height - pad * 2 - Theme.fontSizeMedium - summaryHeight) / (Theme.iconSize + Theme.spacingS))))
     title: I18n.trFor(pluginId, "Screen time")
     tone: "primary"
     clickable: true
+    opensTab: false
+    onClicked: controller?.openWindow()
     clipContent: true
     onLiveChanged: { if (live) controller?.refreshToday(); }
 
@@ -46,11 +47,11 @@ DashCardComponent {
                 width: parent.width
                 height: Theme.iconSize
                 spacing: Theme.spacingS
-                CcAppIcon { appId: appRow.modelData.id; iconSize: Theme.iconSize }
+                UI.ArchivedAppIcon { app: appRow.modelData; iconSize: Theme.iconSize }
                 StyledText {
                     width: parent.width - Theme.iconSize - appDuration.implicitWidth - Theme.spacingS * 2
                     anchors.verticalCenter: parent.verticalCenter
-                    text: WellbeingService.appName(appRow.modelData.id)
+                    text: appRow.modelData.name ?? WellbeingService.appName(appRow.modelData.id)
                     font.pixelSize: Theme.fontSizeSmall
                     color: root.contentColor
                     elide: Text.ElideRight
