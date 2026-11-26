@@ -4,13 +4,17 @@ A DMS plugin for permanent screen-time history, app identities, period statistic
 
 ## Install and enable
 
+Once the plugin is listed in the [DMS plugin directory](https://plugins.duxlabs.dev/), open **DMS Settings → Plugins → Browse**, search for **Digital Wellbeing Insights**, and install it. You can also run `dms plugins install wellbeingInsights`. Python 3.10 or newer with `sqlite3` must be available to DMS as `python3`.
+
+For a manual install, run this from the source checkout:
+
 ```bash
 python3 install.py
 ```
 
 The installer stages runtime files under `$XDG_CONFIG_HOME/dms/plugins/wellbeingInsights` and moves the previous installation into a hidden rollback directory. It installs **Digital Wellbeing** in your app launcher. `--destination /absolute/plugin/path` changes the plugin destination; `--no-launcher` skips the launcher entry.
 
-The launcher uses a dedicated executable wrapper, avoiding another desktop entry directly grouped under `Exec=dms`. This removes this plugin's contribution to older DMS process-name collisions. It does not patch DMS's process monitor or create a separate tracking process.
+The app launcher entry is only created by the manual installer. A registry install can open the full window from the dashboard tab, the overview card, or `dms ipc call wellbeing-insights open`. Use DMS to update a registry install.
 
 1. Enable **Track screen time** in DMS Settings → Digital Wellbeing.
 2. Enable **Digital Wellbeing Insights** in Settings → Plugins.
@@ -25,7 +29,7 @@ dms ipc call dash open plugin_wellbeingInsights
 
 ## Compact dashboard and full window
 
-The **dashboard tab** shows today's total, the automatic delta against yesterday, up to three most-used apps, and an **Open full insights** icon in the top-right corner. It has no calendar, history chart, search, or management panels. Clicking an app opens its Today statistics in the full window.
+The **dashboard tab** shows today's total, the automatic delta against yesterday, a scrollable list of apps used today, and an **Open full insights** icon in the top-right corner. Clicking an app opens its Today statistics in the full window.
 
 The **overview card** is smaller, adapts its number of app rows to available height, and opens the full window.
 

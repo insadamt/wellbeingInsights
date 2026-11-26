@@ -2,7 +2,7 @@
   "id": "wellbeingInsights",
   "name": "Digital Wellbeing Insights",
   "description": "Permanent screen-time history, statistics, and automatic period comparisons using DMS tracking.",
-  "version": "0.8.7",
+  "version": "1.0.0",
   "author": "Wellbeing Insights contributors",
   "type": "composite",
   "icon": "digital_wellbeing",
@@ -22,6 +22,7 @@
     "settings_write"
   ],
   "requires_dms": ">=2.1.2",
+  "dependencies": ["python3"],
   "dash": {
     "title": "Digital Wellbeing",
     "icon": "digital_wellbeing",

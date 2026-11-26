@@ -2,6 +2,15 @@
 .agents/
 .codex/
 .ai/
+.claude/
+.cursor/
+.aws/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.instruction.md
+.instructions.md
+.instrcutions.md
 __pycache__/
 *.pyc
 *.sqlite3*
