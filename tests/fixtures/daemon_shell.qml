@@ -15,7 +15,7 @@ ShellRoot {
         property var globalVars: ({})
         function setGlobalVar(pluginId, name, value) { globalVars = {controller: value}; }
     }
-    Plugin.InsightsDaemon { id: daemon; pluginId: "wellbeingInsights"; pluginService: service }
+    Plugin.InsightsDaemon { id: daemon; minimumUpdateInterval: 100; pluginId: "wellbeingInsights"; pluginService: service }
     Connections {
         target: daemon
         function onActionCompleted(operation, result, requestToken) { root.completedActions.push(requestToken); }
@@ -35,7 +35,7 @@ ShellRoot {
                 Qt.exit(1);
                 return;
             }
-            if (daemon.busy || daemon.pending.length || daemon.importing)
+            if (daemon.busy || daemon.pending.length || daemon.importing || daemon.bufferedToday || daemon.historyDays)
                 return;
             const total = daemon.results.today?.current.total;
             if (root.stage === 0 && total === 600) {
@@ -43,18 +43,17 @@ ShellRoot {
                     throw new Error("Opening during preload could not be cancelled");
                 DMSService.active = 900;
                 root.stage = 1;
-                daemon.synchronize();
+                WellbeingService.publish({date: daemon.currentDate, active: DMSService.active, apps: {editor: DMSService.active}});
             } else if (root.stage === 1 && total === 900) {
                 root.stage = 2;
-                daemon.synchronize();
             } else if (root.stage === 2 && total === 900) {
                 DMSService.active = 0;
                 root.stage = 3;
-                daemon.synchronize();
+                WellbeingService.publish({date: daemon.currentDate, active: DMSService.active, apps: {editor: DMSService.active}});
             } else if (root.stage === 3 && total === 900) {
                 DMSService.active = 120;
                 root.stage = 4;
-                daemon.synchronize();
+                WellbeingService.publish({date: daemon.currentDate, active: DMSService.active, apps: {editor: DMSService.active}});
             } else if (root.stage === 4 && total === 1020) {
                 root.stage = 5;
                 daemon.requestAppQuery("editor", {kind: "day", anchor: daemon.currentDate, request_token: "bridge-latest"}, "selectionApp");
@@ -117,5 +116,5 @@ ShellRoot {
             }
         }
     }
-    Timer { interval: 15000; running: true; onTriggered: { console.error("BRIDGE_TIMEOUT"); Qt.exit(1); } }
+    Timer { interval: 25000; running: true; onTriggered: { console.error("BRIDGE_TIMEOUT"); Qt.exit(1); } }
 }

@@ -4,7 +4,7 @@ This document explains the permanent archive, approved app identities, bounded a
 
 ## Ownership and scheduling
 
-DMS owns focus/idle tracking and limit notifications. The composite plugin supplies `daemon`, `dash`, and `dashCard` surfaces without changing DMS or reading its BoltDB. `InsightsDaemon` publishes the shared controller through `PluginService.setGlobalVar`. It requests `wellbeing.summary` with `days: 92` at activation/reconnect, local date rollover, and 60-second intervals while tracking is available.
+DMS owns focus/idle tracking and limit notifications. The composite plugin supplies `daemon`, `dash`, and `dashCard` surfaces without changing DMS or reading its BoltDB. `InsightsDaemon` publishes the shared controller through `PluginService.setGlobalVar`. It requests `wellbeing.summary` with `days: 92` at activation/reconnect and after the first minute following local date rollover, so DMS has time to credit yesterday. Between reconciliations, it coalesces changed `WellbeingService.today` payloads by revision and hands one current-day row at a time to the serialized helper. Duplicate payloads do not spawn a helper; routine ingest launches are limited to one per minute even during rapid focus changes. Failed reconciliations retry with a delay.
 
 One queue serializes short-lived Python helper operations, including archive writes and derived-cache builds. JSON travels through stdin/stdout; stderr carries diagnostics. Commands use argument arrays, without a shell. Visible analytics and Today take priority over metadata/backfill jobs. A helper has a 30-second timeout; DMS requests have a 15-second timeout and connection-generation checks. No additional permanent process or network service is introduced.
 

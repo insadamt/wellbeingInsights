@@ -22,8 +22,16 @@ Item {
     property bool importing: false
     property bool initialized: false
     property int sourceGeneration: 0
+    property bool needsHistory: true
+    property var historyDays: null
+    property var bufferedToday: null
+    property bool todayReady: false
+    property int minimumUpdateInterval: 60000
+    property int rolloverDelay: 65000
+    property string importedSignature: ""
     property var pending: []
     property var activeTask: null
+    property var localClock: () => new Date()
     property string currentDate: Format.dateKey(new Date())
     property bool windowCreated: false
     property bool windowRequested: false
@@ -47,16 +55,20 @@ Item {
     onFirstDayOfWeekChanged: if (initialized) snapshotPump.restart()
     Component.onCompleted: initialize()
     onSourceConnectedChanged: {
-        sourceGeneration++;
-        sourceTimeout.stop();
-        importing = false;
+        resetSourceSync();
         if (sourceConnected && initialized)
             synchronize();
+    }
+
+    Connections {
+        target: WellbeingService
+        function onRevisionChanged() { root.observeToday(); }
     }
 
     function initialize() {
         if (initialized || !pluginService || !pluginId)
             return;
+        currentDate = localDate();
         initialized = true;
         pluginService.setGlobalVar(pluginId, "controller", root);
         refreshToday();
@@ -77,10 +89,16 @@ Item {
     }
 
     function runNext() {
-        if (busy || pending.length === 0)
+        if (busy)
             return;
-        activeTask = pending[0];
-        pending = pending.slice(1);
+        if (pending.length) {
+            activeTask = pending[0];
+            pending = pending.slice(1);
+        } else {
+            activeTask = nextSyncTask();
+            if (!activeTask)
+                return;
+        }
         busy = true;
         taskReplied = false;
         worker.stdinEnabled = true;
@@ -88,29 +106,122 @@ Item {
         helperTimeout.restart();
     }
 
+    // DMS notifications and history use the same DayUsage shape.
+    // Sort app IDs in the signature so reordered duplicates are free.
+    function daySample(day, date) {
+        if (!day || day.date !== date || !Number.isSafeInteger(day.active) || day.active < 0
+                || !day.apps || typeof day.apps !== "object" || Array.isArray(day.apps))
+            return null;
+        const entries = Object.keys(day.apps).sort().map(id => [id, day.apps[id]]);
+        let used = 0;
+        for (const [id, seconds] of entries) {
+            if (!id || id.length > 4096 || !Number.isSafeInteger(seconds) || seconds < 0)
+                return null;
+            used += seconds;
+            if (used > day.active)
+                return null;
+        }
+        return {
+            day: {date: date, active: day.active, apps: day.apps},
+            signature: JSON.stringify([date, day.active, entries])
+        };
+    }
+
+    function localDate() { return Format.dateKey(localClock()); }
+
+    function resetSourceSync() {
+        sourceGeneration++;
+        sourceTimeout.stop();
+        historyRetry.stop();
+        todayDebounce.stop();
+        todayCooldown.stop();
+        importing = false;
+        needsHistory = true;
+        historyDays = null;
+        bufferedToday = null;
+        todayReady = false;
+        importedSignature = "";
+    }
+
     function synchronize() {
-        const date = Format.dateKey(new Date());
-        if (updateLocalDate(date)) refreshToday();
-        if (!initialized || !sourceConnected || importing || busy)
+        if (updateLocalDate(localDate())) refreshToday();
+        if (!initialized || !sourceConnected || !needsHistory || importing || historyDays || rolloverSync.running)
             return;
         importing = true;
         const generation = sourceGeneration;
+        const date = currentDate;
         sourceTimeout.restart();
         DMSService.sendRequest("wellbeing.summary", {days: 92}, response => {
             if (generation !== root.sourceGeneration)
                 return;
-            sourceTimeout.stop();
-            importing = false;
-            if (!response?.result || !Array.isArray(response.result.days)) {
-                errorMessage = I18n.trFor(pluginId, "Could not read DMS usage history");
+            if (root.updateLocalDate(root.localDate())) {
+                root.refreshToday();
                 return;
             }
-            enqueue({operation: "ingest", today: Format.dateKey(new Date()), first_day: firstDayOfWeek, days: response.result.days}, "ingest");
+            sourceTimeout.stop();
+            importing = false;
+            if (!Array.isArray(response?.result?.days)) {
+                errorMessage = I18n.trFor(pluginId, "Could not read DMS usage history");
+                historyRetry.restart();
+                return;
+            }
+            const days = response.result.days;
+            const today = daySample(days.find(day => day?.date === date), date);
+            if (!today) {
+                errorMessage = I18n.trFor(pluginId, "Could not read DMS usage history");
+                historyRetry.restart();
+                return;
+            }
+            // Events already buffered can precede this snapshot, which includes
+            // the running segment. Do not feed older counters into reset detection.
+            if (bufferedToday && bufferedToday.day.active <= today.day.active) {
+                bufferedToday = null;
+                todayReady = false;
+                todayDebounce.stop();
+            }
+            historyDays = {days: days, signature: today.signature};
+            launchNext.restart();
         });
     }
 
+    function observeToday() {
+        if (!initialized || !sourceConnected)
+            return;
+        if (updateLocalDate(localDate())) refreshToday();
+        const sample = daySample(WellbeingService.today, currentDate);
+        if (!sample || sample.signature === bufferedToday?.signature)
+            return;
+        bufferedToday = sample;
+        // Start, don't restart, so frequent focus changes cannot starve ingestion.
+        if (!todayReady && !todayDebounce.running) todayDebounce.start();
+    }
+
+    function nextSyncTask() {
+        if (!sourceConnected || rolloverSync.running)
+            return null;
+        let days, signature;
+        if (historyDays) {
+            days = historyDays.days;
+            signature = historyDays.signature;
+            historyDays = null;
+        } else if (!needsHistory && todayReady && bufferedToday && !todayCooldown.running) {
+            const sample = bufferedToday;
+            bufferedToday = null;
+            todayReady = false;
+            if (sample.signature === importedSignature)
+                return null;
+            days = [sample.day];
+            signature = sample.signature;
+            todayCooldown.start();
+        } else {
+            return null;
+        }
+        return {key: "ingest", generation: sourceGeneration, full: needsHistory, signature: signature,
+            request: {operation: "ingest", today: currentDate, first_day: firstDayOfWeek, days: days}};
+    }
+
     function requestQuery(selection, key) {
-        const date = Format.dateKey(new Date());
+        const date = localDate();
         updateLocalDate(date);
         key = key || "selection";
         queryTokens = Object.assign({}, queryTokens, {[key]: selection.request_token});
@@ -136,6 +247,10 @@ Item {
         todayRevision = -1;
         pending = pending.filter(task => task.key !== "today");
         currentDate = date;
+        resetSourceSync();
+        // DMS can credit the final piece of yesterday on its next minute
+        // flush. Reconcile both days after that, even when no view is open.
+        rolloverSync.restart();
         if (initialized) snapshotPump.restart();
         return true;
     }
@@ -166,7 +281,7 @@ Item {
     }
 
     function refreshToday() {
-        updateLocalDate(Format.dateKey(new Date()));
+        updateLocalDate(localDate());
         requestToday("today");
     }
 
@@ -174,13 +289,13 @@ Item {
         queryTokens = Object.assign({}, queryTokens, {[key]: selection.request_token});
         enqueue(Object.assign({}, selection, {
             operation: "app_query", app_id: appId,
-            today: Format.dateKey(new Date()), first_day: firstDayOfWeek
+            today: localDate(), first_day: firstDayOfWeek
         }), key);
     }
 
     function requestOperation(request, key) {
         queryTokens = Object.assign({}, queryTokens, {[key]: request.request_token});
-        enqueue(Object.assign({today: Format.dateKey(new Date()), first_day: firstDayOfWeek}, request), key);
+        enqueue(Object.assign({today: localDate(), first_day: firstDayOfWeek}, request), key);
     }
 
     function openWindow(appId) {
@@ -240,12 +355,20 @@ Item {
         actionMessage = "";
         const actionToken = "action:" + (++actionSerial);
         enqueue(Object.assign({operation: operation, path: path, confirm: confirmed,
-                               today: Format.dateKey(new Date())}, range || {}), actionToken);
+                               today: localDate()}, range || {}), actionToken);
         return actionToken;
     }
 
     function receive(reply) {
         taskReplied = true;
+        if (activeTask.key === "ingest") {
+            if (reply.ok && activeTask.generation === sourceGeneration) {
+                importedSignature = activeTask.signature;
+                needsHistory = false;
+            } else if (!reply.ok) {
+                retryIngest();
+            }
+        }
         helperTimeout.stop();
         if (!reply.ok) {
             if (activeTask.key === "today") startupSettled = true;
@@ -298,6 +421,10 @@ Item {
             actionMessage = result.path || result.recovery_backup || I18n.trFor(pluginId, "Done");
             if (activeTask.request.operation === "clear")
                 lastSync = "";
+            if (["clear", "restore"].includes(activeTask.request.operation)) {
+                resetSourceSync();
+                synchronize();
+            }
             actionCompleted(activeTask.request.operation, result, activeTask.key);
         }
     }
@@ -310,11 +437,33 @@ Item {
     UI.CatalogCapture { id: capture; controller: root }
     Timer { id: snapshotPump; interval: 200; onTriggered: root.enqueue({operation: "snapshot_work", today: root.currentDate, first_day: root.firstDayOfWeek}, "snapshotWork") }
     Timer { id: launchNext; interval: 0; onTriggered: root.runNext() }
+    function retryIngest() {
+        if (activeTask?.key !== "ingest" || activeTask.generation !== sourceGeneration)
+            return;
+        // A lost reply may come after a committed transaction. Re-read the
+        // authoritative source rather than retrying an outdated row.
+        resetSourceSync();
+        if (sourceConnected) historyRetry.restart();
+    }
+
     Timer {
-        interval: 60000
+        interval: 15000
         running: root.initialized
         repeat: true
-        onTriggered: root.synchronize()
+        onTriggered: if (root.updateLocalDate(root.localDate())) root.refreshToday()
+    }
+    Timer { id: rolloverSync; interval: root.rolloverDelay; onTriggered: root.synchronize() }
+    Timer { id: historyRetry; interval: 60000; onTriggered: root.synchronize() }
+    // DMS can emit on every focus change. Batch those events without
+    // starting the helper more than once a minute during normal tracking.
+    Timer { id: todayCooldown; interval: root.minimumUpdateInterval; onTriggered: launchNext.restart() }
+    Timer {
+        id: todayDebounce
+        interval: 5000
+        onTriggered: {
+            root.todayReady = !!root.bufferedToday;
+            launchNext.restart();
+        }
     }
     Timer {
         id: sourceTimeout
@@ -323,6 +472,7 @@ Item {
             root.sourceGeneration++;
             root.importing = false;
             root.errorMessage = I18n.trFor(root.pluginId, "DMS history request timed out");
+            historyRetry.restart();
         }
     }
     Timer {
@@ -351,6 +501,7 @@ Item {
             helperTimeout.stop();
             if (exitCode !== 0 && !root.errorMessage && !root.taskReplied)
                 root.errorMessage = I18n.trFor(root.pluginId, "Python helper could not complete the operation");
+            if (!root.taskReplied) root.retryIngest();
             if (!root.taskReplied && root.activeTask?.key.startsWith("action:"))
                 root.actionFailed(root.activeTask.request.operation, root.errorMessage || I18n.trFor(root.pluginId, "Archive operation failed"), root.activeTask.key);
             if (root.activeTask?.key === "today") root.startupSettled = true;

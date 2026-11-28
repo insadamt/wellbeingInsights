@@ -39,7 +39,7 @@ def prepare_imports(root, plugin, dms, common):
     singletons = {
         "Modules/DDash/DashMetrics.qml": 'property int tabMinHeight:600;function contentWidthFor(value){return 1000;}',
         "Modules/DDash/DashRegistry.qml": 'function resolvedOptions(id){return {};}',
-        "Services/WellbeingService.qml": 'property bool available:false;property bool tracking:false;function appName(id){return id;}',
+        "Services/WellbeingService.qml": 'property bool available:false;property bool tracking:false;property int revision:0;property var today:null;function appName(id){return id;}',
         "Services/PopoutService.qml": 'function closeDankDash(){} function openSettingsWithTab(tab){}',
         "Services/IconThemeService.qml": 'property bool ready:true;property string managedTheme:"hicolor";',
     }
