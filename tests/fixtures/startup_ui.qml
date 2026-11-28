@@ -4,7 +4,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
-import "Plugin/ui/v1_0_5" as UI
+import "Plugin/ui/v1_0_6" as UI
 
 ShellRoot {
     id: root

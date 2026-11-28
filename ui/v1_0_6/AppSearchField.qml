@@ -8,6 +8,8 @@ DTextField {
     expressive: true
     controlHeight: Math.max(44, Theme.buttonHeightM)
     backgroundColor: Theme.surfaceContainerHigh
+    normalBorderColor: Theme.outline
+    borderWidth: Math.max(1, Theme.outlineWidth)
     leftIconName: "search"
     showClearButton: true
 
