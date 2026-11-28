@@ -5,6 +5,9 @@ import qs.DCommon.Widgets
 
 DTextField {
     labelText: I18n.trFor("wellbeingInsights", "Search apps")
+    expressive: true
+    controlHeight: Math.max(44, Theme.buttonHeightM)
+    backgroundColor: Theme.surfaceContainerHigh
     leftIconName: "search"
     showClearButton: true
 
