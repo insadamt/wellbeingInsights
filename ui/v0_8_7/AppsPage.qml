@@ -71,7 +71,7 @@ Item {
             live: root.live && root.inspecting
             onSelectionRequested: next => root.selectionRequested(next)
         }
-        StyledText { width: parent.width; visible: !!root.controller?.errorMessage; text: root.controller?.errorMessage ?? ""; color: Theme.error; wrapMode: Text.WordWrap }
+        StyledText { width: parent.width; visible: root.inspecting && !!root.controller?.errorMessage; text: root.controller?.errorMessage ?? ""; color: Theme.error; wrapMode: Text.WordWrap }
     }
     Item {
         anchors.top: heading.bottom; anchors.topMargin: Theme.spacingM

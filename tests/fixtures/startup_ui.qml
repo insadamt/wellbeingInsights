@@ -15,6 +15,7 @@ ShellRoot {
     property var archiveControls: null
     property bool checkedSuggestionBack: false
     property string syncBeforeCatalog: ""
+    property string selectedMergeIcon: ""
     property var continuityPanel: null
     property real retainedDetailY: 0
     property var savedWindow: null
@@ -32,6 +33,7 @@ ShellRoot {
     FloatingWindow {
         visible: true; implicitWidth: 680; implicitHeight: 700
         Plugin.InsightsTab { id: dashboard; anchors.fill: parent; pluginId: "wellbeingInsights"; pluginService: service; live: true }
+        Plugin.InsightsCard { id: dashboardCard; anchors.bottom: parent.bottom; width: 210; height: 140; pluginId: "wellbeingInsights"; pluginService: service }
     }
     Loader {
         id: settingsWindow
@@ -67,7 +69,7 @@ ShellRoot {
                     if (!todayApps || todayApps.count !== 160) return;
                     if (root.locate(dashboard, item => item.objectName === "wellbeingUsageChart")) throw new Error("Dashboard created a chart");
                     const openButton = root.locate(dashboard, item => item.objectName === "wellbeingOpenInsights");
-                    if (!openButton || openButton.iconName !== "open_in_new" || openButton.y !== 0 || openButton.parent.y !== 0) throw new Error("Dashboard shortcut is not a header icon");
+                    if (!openButton?.text || openButton.iconName !== "open_in_new" || openButton.y !== 0 || openButton.parent.y !== 0) throw new Error("Dashboard shortcut is not a labeled header action");
                     daemon.openWindow("app0"); root.stage = 1;
                 } else if (root.stage === 1) {
                     root.view = root.findView();
@@ -111,6 +113,18 @@ ShellRoot {
                     if (root.manager.catalog.total !== 160) throw new Error("Catalog paging lost apps");
                     if (daemon.lastSync !== root.syncBeforeCatalog) throw new Error("Catalog reply cleared sync timestamp");
                     root.apps = root.locate(root.view, item => item.objectName === "wellbeingAppsPage");
+                    const catalogList = root.locate(root.manager, item => item.objectName === "wellbeingCatalogList");
+                    const firstRow = catalogList.itemAtIndex(0);
+                    const secondRow = catalogList.itemAtIndex(1);
+                    if (!firstRow || !secondRow) return;
+                    const startSelection = root.locate(root.manager, item => item.objectName === "wellbeingStartSelection");
+                    const reviewSelection = root.locate(root.manager, item => item.objectName === "wellbeingReviewSelection");
+                    startSelection.clicked();
+                    firstRow.clicked();
+                    if (root.apps.inspecting || reviewSelection.enabled || !firstRow.isSelected) throw new Error("Selection mode did not select a single app");
+                    secondRow.clicked();
+                    if (!reviewSelection.enabled || !secondRow.isSelected) throw new Error("Two selected apps did not enable review");
+                    if (!root.manager.handleEscape() || root.manager.selectingApps || root.manager.selectedIds.length) throw new Error("Escape did not cancel app selection");
                     root.locate(root.manager,item=>item.objectName === "wellbeingCatalogSearch").text = "app";
                     root.manager.selectedIds = ["app0"];
                     root.manager.appRequested("app1"); root.stage = 16;
@@ -124,11 +138,17 @@ ShellRoot {
                     }
                     if (root.manager.preview.selected.current.total !== 20 || root.manager.preview.all_time.current.total !== 40) throw new Error("Combined preview is incorrect");
                     root.locate(root.manager, item => item.objectName === "wellbeingMergeName").text = "My tools";
-                    root.manager.iconIndex = 1;
+                    const firstIcon = root.locate(root.manager, item => item.objectName === "wellbeingMergeIcon0");
+                    const secondIcon = root.locate(root.manager, item => item.objectName === "wellbeingMergeIcon1");
+                    if (!firstIcon?.isSelected || !secondIcon?.modelData.icon || firstIcon.modelData.icon === secondIcon.modelData.icon) throw new Error("Review did not show both archived icons");
+                    secondIcon.clicked();
+                    if (!secondIcon.isSelected || firstIcon.isSelected) throw new Error("Icon choice was not exclusive");
+                    root.selectedMergeIcon = secondIcon.modelData.icon_hash;
                     root.view.navigate("archive"); root.view.navigate("apps"); root.stage=20;
                 } else if (root.stage === 8) {
                     if (root.manager.pendingAction || root.manager.loading || !root.manager.catalog?.undo_available) return;
                     if (root.manager.catalog.total !== 159) throw new Error("Merge did not unify app rows");
+                    if (root.manager.catalog.undo_preview?.group.icon_hash !== root.selectedMergeIcon) throw new Error("Merge did not save the selected icon");
                     root.manager.mode = "undo"; root.manager.refreshCatalog(); root.stage = 21;
                 } else if (root.stage === 21) {
                     if (root.manager.loading || !root.manager.undoPreview) return;
@@ -171,7 +191,7 @@ ShellRoot {
                     period.selection = {kind:"month",anchor:root.today}; period.refresh(); root.stage = 18;
                 } else if (root.stage === 14) {
                     if (daemon.independentWindow || daemon.windowCreated) throw new Error("Closed full-window UI was retained");
-                    daemon.openWindow(); root.stage = 15;
+                    dashboardCard.clicked(); root.stage = 15;
                 } else if (root.stage === 16) {
                     if (!root.apps?.report || root.apps.loading) return;
                     if (root.apps.width < 820 || root.view.currentSection !== "apps" || root.apps.appId !== "app1" || root.manager.selectedIds[0] !== "app0" || root.manager.search !== "app") throw new Error("Inspection left Apps or lost selection");

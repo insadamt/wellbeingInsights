@@ -12,6 +12,7 @@ DCard {
     property var report: null
     property bool loading: false
     property bool live: false
+    property string backLabel: I18n.trFor("wellbeingInsights", "Back to apps")
     onAppIdChanged: scroll.contentY = 0
     signal closeRequested()
     signal periodRequested(var selection)
@@ -29,13 +30,17 @@ DCard {
             id: content
             width: parent.width
             spacing: Theme.spacingM
+            Flow {
+                width: parent.width
+                spacing: Theme.spacingS
+                DButton { id: backButton; maximumWidth: parent.width; wrapText: true; iconName: I18n.isRtl ? "arrow_forward" : "arrow_back"; text: root.backLabel; variant: "text"; onClicked: root.closeRequested() }
+                DButton { maximumWidth: parent.width; wrapText: true; text: I18n.trFor("wellbeingInsights", "Combine with another app"); iconName: "merge"; variant: "tonal"; enabled: !!root.report?.app; onClicked: root.mergeRequested(root.report.app.canonical_id) }
+            }
             Row {
                 width: parent.width
                 spacing: Theme.spacingS
-                DActionButton { id: backButton; iconName: "arrow_back"; tooltipText: I18n.trFor("wellbeingInsights", "Back to apps"); onClicked: root.closeRequested() }
-                ArchivedAppIcon { app: root.report?.app ?? ({id: root.appId}); iconSize: Theme.iconSizeLarge }
-                StyledText { width: Math.max(0, parent.width - backButton.width - mergeButton.width - Theme.iconSizeLarge - Theme.spacingS * 3); anchors.verticalCenter: parent.verticalCenter; text: root.report?.app?.name ?? root.appId; font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
-                DActionButton { id: mergeButton; iconName: "merge"; tooltipText: I18n.trFor("wellbeingInsights", "Combine with another app"); enabled: !!root.report?.app; onClicked: root.mergeRequested(root.report.app.canonical_id) }
+                ArchivedAppIcon { anchors.verticalCenter: parent.verticalCenter; app: root.report?.app ?? ({id: root.appId}); iconSize: Theme.iconSizeLarge }
+                StyledText { width: Math.max(0, parent.width - Theme.iconSizeLarge - parent.spacing); text: root.report?.app?.name ?? root.appId; font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium; wrapMode: Text.Wrap }
             }
             Row {
                 height: Theme.iconSizeSmall

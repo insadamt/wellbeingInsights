@@ -22,6 +22,7 @@ Column {
     property string feedback: ""
     property bool feedbackError: false
     property var returnFocus: null
+    property var pickedExportRange: null
     readonly property bool actionPending: pendingOperation !== ""
     spacing: Theme.spacingM
     onLiveChanged: if (!live) picker.cancel()
@@ -29,24 +30,26 @@ Column {
     function handleEscape() { if (picker.opened) { picker.cancel(); return true; } return exportPeriod.handleEscape(); }
     function pick(operation, button) {
         returnFocus = button;
+        pickedExportRange = operation === "export" ? exportPeriod.range : null;
         const date = controller?.currentDate || Dates.dateKey(new Date());
         const title = operation === "backup" ? "Save archive backup" : operation === "restore" ? "Choose backup to restore" : "Export usage as CSV";
         picker.show(operation, I18n.trFor(pluginId, title), operation === "backup" ? "wellbeing-" + date + ".json" : operation === "export" ? "wellbeing-" + date + ".csv" : "");
     }
-    function execute(operation, path) {
+    function execute(operation, path, exportRange = exportPeriod.range) {
         if (actionPending || !controller) return;
+        if (operation === "export" && !exportRange) return;
         if (operation !== "clear" && !path.startsWith("/")) {
             feedbackOperation = operation; feedbackError = true;
             feedback = I18n.trFor(pluginId, "Choose an absolute file path."); return;
         }
         if (operation === "restore") {
             confirmAction.showWithOptions({title: I18n.trFor(pluginId, "Replace archived history?"), message: I18n.trFor(pluginId, "Replaces plugin history, app identities and icons. A complete recovery backup is saved first. DMS history stays unchanged.\n\nBackup: %1").arg(path), confirmText: I18n.trFor(pluginId, "Restore"), danger: true, onConfirm: () => root.run(operation, path)});
-        } else run(operation, path);
+        } else run(operation, path, exportRange);
     }
-    function run(operation, path) {
+    function run(operation, path, exportRange = null) {
         if (!controller || actionPending) return;
         pendingOperation = operation; feedbackOperation = operation; feedback = ""; feedbackError = false;
-        actionToken = controller.runAction(operation, path, operation === "restore" || operation === "clear", operation === "export" ? {start: exportPeriod.report.current.start, end: exportPeriod.report.current.end} : {});
+        actionToken = controller.runAction(operation, path, operation === "restore" || operation === "clear", operation === "export" ? exportRange : {});
     }
     function messageFor(operation) {
         return pendingOperation === operation ? I18n.trFor(pluginId, "Working…") : feedbackOperation === operation ? feedback : "";
@@ -66,8 +69,8 @@ Column {
     ConfirmModal { id: confirmAction }
     ArchiveFilePicker {
         id: picker
-        onChosen: (operation, path) => root.execute(operation, path)
-        onDismissed: if (root.live) root.returnFocus?.forceActiveFocus()
+        onChosen: (operation, path) => root.execute(operation, path, root.pickedExportRange)
+        onDismissed: { root.pickedExportRange = null; if (root.live) root.returnFocus?.forceActiveFocus(); }
     }
     Row {
         width: parent.width
@@ -77,7 +80,7 @@ Column {
             width: parent.width - Theme.iconSizeMedium - Theme.spacingS
             spacing: Theme.spacingXS
             StyledText { width: parent.width; text: root.controller?.sourceConnected ? I18n.trFor(root.pluginId, "Tracking connected") : I18n.trFor(root.pluginId, "Saved history"); elide: Text.ElideRight }
-            StyledText { width: parent.width; text: I18n.trFor(root.pluginId, "Synced %1").arg(Dates.syncLabel(root.controller?.lastSync, Qt.locale())); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap }
+            StyledText { width: parent.width; visible: !!root.controller?.lastSync; text: I18n.trFor(root.pluginId, "Last synced %1").arg(Dates.syncLabel(root.controller?.lastSync, Qt.locale())); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap }
         }
     }
     ArchiveSection {
@@ -93,10 +96,10 @@ Column {
     }
     ArchiveSection {
         width: parent.width
-        title: I18n.trFor(root.pluginId, "Export CSV")
+        title: I18n.trFor(root.pluginId, "Export usage")
         ExportPeriod { id: exportPeriod; width: parent.width; controller: root.controller; queryKey: root.exportQueryKey; initialSelection: root.initialSelection; live: root.live }
         DButton { id: exportButton; text: I18n.trFor(root.pluginId, "Export CSV"); iconName: "download"; enabled: !!root.controller && !root.actionPending && exportPeriod.ready; onClicked: root.pick("export", exportButton) }
-        StyledText { width: parent.width; visible: text !== ""; text: root.messageFor("export"); color: root.feedbackError ? Theme.error : Theme.surfaceVariantText; wrapMode: Text.WrapAnywhere }
+        StyledText { width: parent.width; visible: text !== ""; text: root.messageFor("export") || exportPeriod.feedback; color: root.feedbackError || exportPeriod.queryFailed ? Theme.error : Theme.surfaceVariantText; wrapMode: Text.WrapAnywhere }
     }
     DButton { text: I18n.trFor(root.pluginId, "Advanced"); iconName: root.advanced ? "expand_less" : "expand_more"; variant: "text"; onClicked: root.advanced = !root.advanced }
     ArchiveSection {

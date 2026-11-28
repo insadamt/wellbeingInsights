@@ -65,7 +65,7 @@ DListView {
             width: parent.width
             text: root.searchText
             leftIconName: "search"
-            placeholderText: I18n.trFor("wellbeingInsights", "Search apps")
+            labelText: I18n.trFor("wellbeingInsights", "Search apps")
             showClearButton: true
             onTextChanged: root.searchText = text
         }

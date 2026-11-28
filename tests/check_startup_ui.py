@@ -18,8 +18,9 @@ def write_file(root, name, text):
 def prepare_imports(root, plugin, dms, common):
     for name in ("Common", "DCommon"):
         shutil.copytree(common / name, root / name)
-    shutil.copytree(plugin, root / "Plugin", ignore=shutil.ignore_patterns(".git", "__pycache__", "tests", "docs"))
-    for name in ("Modules/Plugins/DashTabComponent.qml", "Modules/ControlCenter/Widgets/CcAppIcon.qml"):
+    shutil.copytree(plugin, root / "Plugin", ignore=shutil.ignore_patterns(".*", "__pycache__", "tests", "docs"))
+    for name in ("Modules/Plugins/DashTabComponent.qml", "Modules/Plugins/DashCardComponent.qml",
+                 "Modules/DDash/Overview/Card.qml", "Modules/ControlCenter/Widgets/CcAppIcon.qml"):
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(dms / name, target)
@@ -41,11 +42,12 @@ def prepare_imports(root, plugin, dms, common):
         path.write_text(text)
     prefix = 'pragma Singleton\nimport QtQuick\nimport Quickshell\nSingleton {'
     singletons = {
-        "Modules/DDash/DashMetrics.qml": 'property int tabMinHeight:600;function contentWidthFor(value){return 1000;}',
-        "Modules/DDash/DashRegistry.qml": 'function resolvedOptions(id){return {};}',
+        "Modules/DDash/DashMetrics.qml": 'property int tabMinHeight:600;property int cardRadius:12;function contentWidthFor(value){return 1000;}',
+        "Modules/DDash/DashRegistry.qml": 'function resolvedOptions(id){return {};} function storedOptions(id, instance){return {};}',
         "Services/WellbeingService.qml": 'property bool available:false;property bool tracking:false;property int revision:0;property var today:null;function appName(id){return id;}',
         "Services/PopoutService.qml": 'function closeDankDash(){} function openSettingsWithTab(tab){}',
         "Services/IconThemeService.qml": 'property bool ready:true;property string managedTheme:"hicolor";',
+        "Services/AppSearchService.qml": 'function windowIcon(appId, window) { return ""; }',
     }
     for name, body in singletons.items():
         write_file(root, name, prefix + body + "}")
@@ -77,10 +79,14 @@ def main():
         subprocess.run(["python3", str(plugin / "helper/main.py")], env=env,
                        input=json.dumps({"operation": "ingest", "today": str(today), "days": days}),
                        text=True, capture_output=True, check=True)
+        entries = []
+        for app, color in (("app0", "red"), ("app1", "blue")):
+            icon = root / f"{app}.svg"
+            icon.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="{color}"/></svg>')
+            entries.append({"raw_id": app, "name": "Test Editor", "component_id": "org.test.Editor", "icon_path": str(icon)})
         subprocess.run(["python3", str(plugin / "helper/main.py")], env=env,
-                       input=json.dumps({"operation": "catalog_update", "enrich": False, "entries": [
-                           {"raw_id": app, "name": "Test Editor", "component_id": "org.test.Editor"}
-                           for app in ("app0", "app1")]}), text=True, capture_output=True, check=True)
+                       input=json.dumps({"operation": "catalog_update", "enrich": False, "entries": entries}),
+                       text=True, capture_output=True, check=True)
         try:
             result = subprocess.run(["qs", "--no-color", "-p", str(root)], env=env,
                                     text=True, capture_output=True, timeout=30)

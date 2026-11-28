@@ -140,8 +140,9 @@ DashTabComponent {
     }
     function openManager(appId) {
         managementAppId = appId || "";
+        const visited = appsVisited;
         navigate("apps");
-        if (appId) appsPage.page?.selectForMerge(appId);
+        if (appId && visited) appsPage.page?.selectForMerge(appId);
     }
     function openArchive() { navigate("archive"); }
     function handleKeyEvent(event) {
@@ -181,12 +182,8 @@ DashTabComponent {
                 Row {
                     width: parent.width
                     spacing: Theme.spacingM
-                    Column {
-                        width: parent.width - settingsButton.width - parent.spacing
-                        spacing: Theme.spacingXS
-                        StyledText { text: I18n.trFor(root.pluginId, "Insights"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
-                    }
-                    DActionButton { id: settingsButton; iconName: "settings"; tooltipText: I18n.trFor(root.pluginId, "Tracking and app limits"); onClicked: root.openSettings() }
+                    StyledText { width: Math.max(0, parent.width - settingsButton.width - parent.spacing); anchors.verticalCenter: parent.verticalCenter; text: I18n.trFor(root.pluginId, "Insights"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
+                    DButton { id: settingsButton; maximumWidth: parent.width * 0.65; wrapText: true; text: I18n.trFor(root.pluginId, "Tracking & limits"); iconName: "settings"; variant: "text"; onClicked: root.openSettings() }
                 }
                 PeriodNavigation {
                     id: navigation
@@ -241,6 +238,7 @@ DashTabComponent {
                     visible: root.detailsOpen
                     sourceComponent: AppDetails {
                         appId: root.activeAppId
+                        backLabel: I18n.trFor(root.pluginId, "Back to insights")
                         report: root.detailReport
                         loading: root.detailLoading
                         live: root.live && root.detailsOpen && root.currentSection === "insights"

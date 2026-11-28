@@ -90,7 +90,7 @@ DCard {
             width: parent.width
             height: Theme.buttonHeightXS
             verticalAlignment: Text.AlignVCenter
-            text: root.inspectedBucket ? Format.periodLabel({start: Format.bucketSelection(root.inspectedBucket).anchor, end: Format.bucketSelection(root.inspectedBucket).anchor}, root.inspectedBucket.date.length === 7 ? "month" : "day", Qt.locale()) + " · " + Format.compactDuration(root.inspectedBucket.seconds) : I18n.trFor(root.pluginId, "Explore the trend")
+            text: root.inspectedBucket ? Format.periodLabel({start: Format.bucketSelection(root.inspectedBucket).anchor, end: Format.bucketSelection(root.inspectedBucket).anchor}, root.inspectedBucket.date.length === 7 ? "month" : "day", Qt.locale()) + " · " + Format.compactDuration(root.inspectedBucket.seconds) : root.points.length ? I18n.trFor(root.pluginId, "Select a point to open its period") : I18n.trFor(root.pluginId, "No usage recorded for this period")
             color: root.mutedColor
             font.pixelSize: Theme.fontSizeSmall
             elide: Text.ElideRight
@@ -209,9 +209,11 @@ DCard {
                         hoverEnabled: true
                         onPositionChanged: mouse => root.inspectAt(mouse.x)
                         onWheel: wheel => root.routeWheel(wheel)
-                        onClicked: {
+                        onClicked: mouse => {
+                            root.inspectAt(mouse.x);
+                            if (root.highlightedIndex < 0) return;
                             focusTarget.forceActiveFocus();
-                            if (root.highlighted) root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]));
+                            root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]));
                         }
                     }
                     Repeater {

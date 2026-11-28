@@ -15,6 +15,7 @@ DashCardComponent {
     readonly property real summaryHeight: Theme.fontSizeXXLarge + delta.implicitHeight + Theme.spacingS * 2
     readonly property int visibleAppCount: Math.max(0, Math.min(3, Math.floor((height - pad * 2 - Theme.fontSizeMedium - summaryHeight) / (Theme.iconSize + Theme.spacingS))))
     title: I18n.trFor(pluginId, "Screen time")
+    Accessible.description: I18n.trFor(pluginId, "Open insights")
     color: Theme.surfaceContainerHigh
     clickable: true
     opensTab: false
@@ -30,13 +31,14 @@ DashCardComponent {
             spacing: Theme.spacingS
             DIcon { anchors.verticalCenter: parent.verticalCenter; name: "schedule"; size: Theme.iconSizeMedium; color: root.contentColor }
             StyledText {
-                width: parent.width - Theme.iconSizeMedium - Theme.spacingS
+                width: Math.max(0, parent.width - Theme.iconSizeMedium * 2 - Theme.spacingS * 2)
                 text: Format.compactDuration(root.report?.current.total)
                 font.pixelSize: Theme.fontSizeXXLarge
                 font.weight: Theme.fontWeightMedium
                 color: root.contentColor
                 elide: Text.ElideRight
             }
+            DIcon { anchors.verticalCenter: parent.verticalCenter; name: "open_in_new"; size: Theme.iconSizeMedium; color: root.mutedColor }
         }
         UI.DeltaBadge { id: delta; width: Math.min(implicitWidth, parent.width); delta: root.report?.total_delta; comparison: root.report?.comparison }
         Repeater {

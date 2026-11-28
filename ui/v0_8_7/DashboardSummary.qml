@@ -23,8 +23,18 @@ DashTabComponent {
             width: parent.width
             spacing: Theme.spacingS
             DIcon { anchors.verticalCenter: parent.verticalCenter; name: "digital_wellbeing"; size: Theme.iconSizeLarge; color: Theme.surfaceText }
-            StyledText { width: parent.width - Theme.iconSizeLarge - openButton.width - parent.spacing * 2; anchors.verticalCenter: parent.verticalCenter; text: I18n.trFor(root.pluginId, "Today"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
-            DActionButton { id: openButton; objectName: "wellbeingOpenInsights"; iconName: "open_in_new"; tooltipText: I18n.trFor(root.pluginId, "Open full insights"); onClicked: root.controller?.openWindow() }
+            StyledText { width: Math.max(0, parent.width - Theme.iconSizeLarge - openButton.width - parent.spacing * 2); anchors.verticalCenter: parent.verticalCenter; text: I18n.trFor(root.pluginId, "Today"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
+            DButton {
+                id: openButton
+                objectName: "wellbeingOpenInsights"
+                text: I18n.trFor(root.pluginId, "Open insights")
+                iconName: "open_in_new"
+                variant: "tonal"
+                maximumWidth: parent.width * 0.65
+                wrapText: true
+                enabled: !!root.controller
+                onClicked: root.controller.openWindow()
+            }
         }
         DCard {
             width: parent.width

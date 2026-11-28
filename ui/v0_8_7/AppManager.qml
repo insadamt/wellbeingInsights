@@ -17,6 +17,10 @@ DCard {
     property string search: ""
     property int offset: 0
     property var selectedIds: initialAppId ? [initialAppId] : []
+    property bool selecting: false
+    readonly property bool selectingApps: mode === "catalog" && (selecting || selectedIds.length > 0)
+    readonly property int pageSize: 50
+    readonly property int totalRows: (mode === "suggestions" ? matches?.total : catalog?.total) ?? 0
     property var catalog: null
     property var matches: null
     property var preview: null
@@ -27,10 +31,14 @@ DCard {
     property string previewToken: ""
     property string previewMembersKey: ""
     property string previewOrigin: "catalog"
+    property var previewIds: []
     property int serial: 0
     property bool loading: false
-    property bool pendingAction: false
+    property string actionToken: ""
+    readonly property bool pendingAction: actionToken !== ""
     property int iconIndex: 0
+    readonly property var iconApps: (preview?.apps ?? []).filter(app => !!app.icon && !!app.icon_hash)
+    readonly property bool canConfirmMerge: !!preview && preview.request_token === previewToken && !loading && !pendingAction
     signal closeRequested()
     signal appRequested(string appId)
     Component.onCompleted: refreshCatalog()
@@ -39,12 +47,34 @@ DCard {
         else { list.stopMomentum(); list.savedY = list.contentY; }
     }
     function focusCatalog() { if (list.currentItem) list.currentItem.forceActiveFocus(); else searchField.forceActiveFocus(); }
-    function selectForMerge(id) { initialAppId = id; selectedIds = [id]; mode = "catalog"; refreshCatalog(); }
-    function resetForOpening() { initialAppId = ""; selectedIds = []; mode = "catalog"; searchField.text = ""; offset = 0; list.resetScroll(); }
+    function selectForMerge(id) {
+        initialAppId = id;
+        selectedIds = [id];
+        selecting = true;
+        searchField.text = "";
+        showBrowser("catalog");
+        searchField.forceActiveFocus();
+    }
+    function resetForOpening() { clearSelection(); mode = "catalog"; searchField.text = ""; offset = 0; list.resetScroll(); }
+    function clearSelection() { initialAppId = ""; selectedIds = []; selecting = false; }
+    function refreshBrowser() {
+        if (mode === "suggestions") refreshSuggestions(); else refreshCatalog();
+    }
+    function showBrowser(next) {
+        mode = next;
+        offset = 0;
+        list.resetScroll();
+        refreshBrowser();
+    }
+    function movePage(direction) {
+        offset += direction * pageSize;
+        list.resetScroll();
+        refreshBrowser();
+    }
     function handleEscape() {
         if (mode === "preview") { backFromPreview(); return true; }
-        if (mode === "undo") { mode = "catalog"; return true; }
-        if (selectedIds.length) { selectedIds = []; return true; }
+        if (mode === "undo") { closeUndo(); return true; }
+        if (selectingApps) { clearSelection(); startSelection.forceActiveFocus(); return true; }
         return false;
     }
     onSelectionChanged: if (mode === "preview") requestPreview()
@@ -52,7 +82,7 @@ DCard {
     function refreshCatalog() {
         if (!controller || !live) return;
         loading = true; catalogToken = token();
-        controller.requestOperation({operation: "catalog_list", search: search, offset: offset, limit: 50, request_token: catalogToken}, "managerCatalog");
+        controller.requestOperation({operation: "catalog_list", search: search, offset: offset, limit: pageSize, request_token: catalogToken}, "managerCatalog");
     }
     function refreshSuggestions() {
         if (!controller || !live) return;
@@ -62,34 +92,43 @@ DCard {
     function toggleApp(id) {
         selectedIds = selectedIds.includes(id) ? selectedIds.filter(value => value !== id) : selectedIds.length < 20 ? selectedIds.concat(id) : selectedIds;
     }
-    function requestPreview() {
-        if (!live || selectedIds.length < 2) return;
-        const members = selectedIds.slice().sort().join("|");
+    function requestPreview(ids = mode === "preview" ? previewIds : selectedIds) {
+        if (!live || ids.length < 2) return;
+        const members = ids.slice().sort().join("|");
         if (members !== previewMembersKey) preview = null;
         previewMembersKey = members;
-        if (mode !== "preview") previewOrigin = mode;
-        mode = "preview"; loading = true; previewToken = token();
-        controller.requestOperation(Object.assign({}, selection, {operation: "merge_preview", app_ids: selectedIds, request_token: previewToken}), "managerPreview");
+        previewIds = ids;
+        if (mode !== "preview") {
+            previewOrigin = mode;
+            mode = "preview";
+            previewScroll.contentY = 0;
+            previewBack.forceActiveFocus();
+        }
+        loading = true; previewToken = token();
+        controller.requestOperation(Object.assign({}, selection, {operation: "merge_preview", app_ids: previewIds, request_token: previewToken}), "managerPreview");
     }
     function chooseSuggestion(pair) {
         if (!pair?.apps || pair.apps.length !== 2 || pendingAction) return;
-        selectedIds = pair.apps.map(app => app.canonical_id);
-        requestPreview();
+        requestPreview(pair.apps.map(app => app.canonical_id));
     }
     function backFromPreview() {
         mode = previewOrigin;
         previewToken = ""; preview = null; loading = false;
-        if (mode === "suggestions") refreshSuggestions(); else refreshCatalog();
+        refreshBrowser();
+        if (mode === "suggestions") suggestionsButton.forceActiveFocus(); else combineSelection.forceActiveFocus();
+    }
+    function closeUndo() {
+        mode = "catalog";
+        refreshCatalog();
+        undoButton.forceActiveFocus();
     }
     function confirmMerge() {
-        if (!preview || loading || pendingAction) return;
-        pendingAction = true;
-        controller.runAction("merge", "", true, {app_ids: selectedIds, membership_signature: preview.membership_signature, name: nameField.text, icon_hash: preview.apps[iconIndex]?.icon_hash ?? ""});
+        if (!canConfirmMerge) return;
+        actionToken = controller.runAction("merge", "", true, {app_ids: previewIds, membership_signature: preview.membership_signature, name: nameField.text, icon_hash: iconApps[iconIndex]?.icon_hash ?? ""});
     }
     function confirmUnmerge(mergeSequence) {
         if (pendingAction) return;
-        pendingAction = true;
-        controller.runAction("undo_merge", "", true, {merge_seq: mergeSequence});
+        actionToken = controller.runAction("undo_merge", "", true, {merge_seq: mergeSequence});
     }
     function accept() {
         const list = controller?.results.managerCatalog;
@@ -100,18 +139,31 @@ DCard {
         if (result?.request_token === previewToken && result !== preview) {
             // A refreshed preview must not overwrite the name/icon the user is editing.
             const preserveDraft = preview && preview.membership_signature === result.membership_signature;
+            const previousIcon = preserveDraft ? iconApps[iconIndex]?.icon_hash : "";
             preview = result; loading = false;
-            if (!preserveDraft) { nameField.text = result.apps[0].name; iconIndex = 0; }
+            if (!preserveDraft) nameField.text = result.apps[0].name;
+            iconIndex = Math.max(0, iconApps.findIndex(app => app.icon_hash === previousIcon));
         }
     }
     Connections {
         target: root.controller
         function onResultsChanged() { root.accept(); }
-        function onCatalogChanged() { if (root.mode === "preview") root.requestPreview(); else if (root.mode === "suggestions") root.refreshSuggestions(); else root.refreshCatalog(); }
-        function onArchiveChanged() {
-            if (root.pendingAction) { root.pendingAction = false; root.selectedIds = []; root.preview = null; root.mode = "catalog"; root.offset = 0; root.refreshCatalog(); }
+        function onCatalogChanged() {
+            if (root.pendingAction) return;
+            if (root.mode === "preview") root.requestPreview(); else root.refreshBrowser();
         }
-        function onErrorMessageChanged() { if (root.controller.errorMessage) { root.loading = false; root.pendingAction = false; } }
+        function onActionCompleted(operation, result, requestToken) {
+            if (requestToken !== root.actionToken) return;
+            root.actionToken = "";
+            root.clearSelection();
+            root.preview = null;
+            root.showBrowser("catalog");
+            if (root.live) searchField.forceActiveFocus();
+        }
+        function onActionFailed(operation, error, requestToken) {
+            if (requestToken === root.actionToken) root.actionToken = "";
+        }
+        function onErrorMessageChanged() { if (root.controller.errorMessage) root.loading = false; }
     }
     ConfirmModal { id: confirm; objectName: "wellbeingMergeConfirmation" }
     Column {
@@ -120,18 +172,21 @@ DCard {
         spacing: Theme.spacingS
         Flow {
             width: parent.width
+            visible: !root.reviewing
             spacing: Theme.spacingS
-            DButton { text: I18n.trFor("wellbeingInsights", "All apps"); variant: root.mode === "catalog" ? "tonal" : "text"; onClicked: { root.mode = "catalog"; root.offset = 0; root.refreshCatalog(); } }
-            DButton { text: I18n.trFor("wellbeingInsights", "Suggestions"); variant: root.mode === "suggestions" ? "tonal" : "text"; onClicked: { root.mode = "suggestions"; root.offset = 0; root.refreshSuggestions(); } }
+            DButton { text: I18n.trFor("wellbeingInsights", "All apps"); variant: root.mode === "catalog" ? "tonal" : "text"; Accessible.selected: root.mode === "catalog"; onClicked: if (root.mode !== "catalog") root.showBrowser("catalog") }
+            DButton { id: suggestionsButton; text: I18n.trFor("wellbeingInsights", "Suggestions"); variant: root.mode === "suggestions" ? "tonal" : "text"; Accessible.selected: root.mode === "suggestions"; onClicked: if (root.mode !== "suggestions") root.showBrowser("suggestions") }
             DButton {
-                text: I18n.trFor("wellbeingInsights", "Unmerge")
+                id: undoButton
+                text: I18n.trFor("wellbeingInsights", "Unmerge last group")
                 iconName: "call_split"
-                variant: root.mode === "undo" ? "tonal" : "text"
+                variant: "text"
+                visible: root.catalog?.undo_available === true
                 enabled: root.catalog?.undo_available === true && !root.pendingAction
-                onClicked: { root.mode = "undo"; root.refreshCatalog(); }
+                onClicked: { root.mode = "undo"; root.refreshCatalog(); undoBack.forceActiveFocus(); }
             }
         }
-        DTextField { id: searchField; objectName: "wellbeingCatalogSearch"; width: parent.width; visible: root.mode === "catalog"; leftIconName: "search"; placeholderText: I18n.trFor("wellbeingInsights", "Search apps"); onTextChanged: { root.search = text; root.offset = 0; list.resetScroll(); searchDelay.restart(); } }
+        DTextField { id: searchField; objectName: "wellbeingCatalogSearch"; width: parent.width; visible: root.mode === "catalog"; leftIconName: "search"; labelText: I18n.trFor("wellbeingInsights", "Search apps"); showClearButton: true; onTextChanged: { root.search = text; root.offset = 0; list.resetScroll(); searchDelay.restart(); } }
         StyledText { width: parent.width; visible: !!root.controller?.errorMessage; text: root.controller?.errorMessage ?? ""; color: Theme.error; wrapMode: Text.WordWrap }
         Row { height: Theme.iconSizeSmall; opacity: root.loading || root.pendingAction ? 1 : 0; spacing: Theme.spacingS; DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && (root.loading || root.pendingAction) } StyledText { text: I18n.trFor("wellbeingInsights", "Loading…"); color: Theme.surfaceVariantText } }
     }
@@ -156,22 +211,29 @@ DCard {
             readonly property bool suggestion: (modelData?.apps?.length ?? 0) === 2
             readonly property var app: (suggestion ? modelData.apps[0] : modelData) ?? ({})
             width: list.width
-            height: Math.max(Theme.iconSizeLarge, words.implicitHeight) + Theme.spacingM * 2
+            height: Math.max(Theme.iconSizeLarge, words.implicitHeight, rowActions.implicitHeight) + Theme.spacingM * 2
             isSelected: !suggestion && root.selectedIds.includes(app.canonical_id)
             Accessible.name: suggestion ? app.name + " + " + modelData.apps[1].name : app.name ?? ""
-            onClicked: { list.currentIndex = index; suggestion ? root.chooseSuggestion(modelData) : root.appRequested(app.canonical_id); }
+            Accessible.description: suggestion ? I18n.trFor("wellbeingInsights", "Review suggested combination") : root.selectingApps ? I18n.trFor("wellbeingInsights", "Select for combination") : I18n.trFor("wellbeingInsights", "View statistics")
+            onClicked: {
+                list.currentIndex = index;
+                if (suggestion) root.chooseSuggestion(modelData);
+                else if (root.selectingApps) root.toggleApp(app.canonical_id);
+                else root.appRequested(app.canonical_id);
+            }
             DActionButton {
                 id: selectBox
-                visible: !row.suggestion
+                visible: !row.suggestion && root.selectingApps
                 anchors.left: parent.left; anchors.leftMargin: Theme.spacingS; anchors.verticalCenter: parent.verticalCenter
                 iconName: row.isSelected ? "check_box" : "check_box_outline_blank"
                 iconColor: row.contentColor
                 Accessible.role: Accessible.CheckBox
+                Accessible.checkable: true
                 Accessible.checked: row.isSelected
-                tooltipText: I18n.trFor("wellbeingInsights", "Select %1 for combination").arg(row.app.name)
-                onClicked: root.toggleApp(row.app.canonical_id)
+                tooltipText: row.isSelected ? I18n.trFor("wellbeingInsights", "Deselect %1").arg(row.app.name) : I18n.trFor("wellbeingInsights", "Select %1").arg(row.app.name)
+                onClicked: { list.currentIndex = row.index; root.toggleApp(row.app.canonical_id); }
             }
-            ArchivedAppIcon { id: image; anchors.left: row.suggestion ? parent.left : selectBox.right; anchors.leftMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter; app: row.app; iconSize: Theme.iconSizeLarge }
+            ArchivedAppIcon { id: image; anchors.left: selectBox.visible ? selectBox.right : parent.left; anchors.leftMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter; app: row.app; iconSize: Theme.iconSizeLarge }
             Column {
                 id: words
                 anchors.left: image.right; anchors.leftMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter
@@ -185,23 +247,37 @@ DCard {
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.spacingS
                 anchors.verticalCenter: parent.verticalCenter
-                DActionButton {
+                spacing: Theme.spacingXS
+                DButton {
                     visible: row.suggestion
                     objectName: "wellbeingReviewSuggestion"
-                    iconName: "merge"
-                    tooltipText: I18n.trFor("wellbeingInsights", "Review suggested merge")
-                    onClicked: root.chooseSuggestion(row.modelData)
+                    maximumWidth: row.width * 0.23
+                    wrapText: true
+                    text: I18n.trFor("wellbeingInsights", "Review")
+                    variant: "tonal"
+                    onClicked: { list.currentIndex = row.index; root.chooseSuggestion(row.modelData); }
                 }
-                DActionButton {
-                    iconName: row.suggestion ? "close" : "query_stats"
-                    tooltipText: row.suggestion ? I18n.trFor("wellbeingInsights", "Dismiss suggestion") : I18n.trFor("wellbeingInsights", "View statistics")
-                    onClicked: row.suggestion ? root.controller.runAction("dismiss_suggestion", "", false, {app_ids: row.modelData.apps.map(app => app.canonical_id)}) : root.appRequested(row.app.canonical_id)
+                DButton {
+                    visible: row.suggestion
+                    maximumWidth: row.width * 0.23
+                    wrapText: true
+                    text: I18n.trFor("wellbeingInsights", "Dismiss")
+                    variant: "text"
+                    onClicked: root.controller.runAction("dismiss_suggestion", "", false, {app_ids: row.modelData.apps.map(app => app.canonical_id)})
+                }
+                DIcon {
+                    visible: !row.suggestion && !root.selectingApps
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: I18n.isRtl ? "chevron_left" : "chevron_right"
+                    size: Theme.iconSizeSmall
+                    color: row.supportingContentColor
                 }
             }
         }
         footer: StyledText { width: list.width; visible: !root.loading && list.count === 0; text: root.mode === "suggestions" ? I18n.trFor("wellbeingInsights", "No suggestions. You can select apps manually.") : I18n.trFor("wellbeingInsights", "No matching apps"); color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
     }
     DFlickable {
+        id: previewScroll
         anchors.top: managerHeader.bottom; anchors.topMargin: Theme.spacingM; anchors.bottom: managerFooter.top; anchors.bottomMargin: Theme.spacingM
         width: parent.width; visible: root.mode === "preview"; contentWidth: width; contentHeight: previewBody.implicitHeight; clip: true
         Column {
@@ -211,8 +287,65 @@ DCard {
             MetricTile { width: parent.width; label: I18n.trFor("wellbeingInsights", "Combined selected period"); value: root.preview ? Format.compactDuration(root.preview.selected.current.total) : "—"; delta: root.preview?.selected.total_delta; comparison: root.preview?.selected.comparison; omitComparison: root.selection.kind === "all" }
             MetricTile { width: parent.width; label: I18n.trFor("wellbeingInsights", "Combined all time"); value: root.preview ? Format.compactDuration(root.preview.all_time.current.total) : "—"; omitComparison: true }
             DTextField { id: nameField; objectName: "wellbeingMergeName"; width: parent.width; labelText: I18n.trFor("wellbeingInsights", "Combined display name") }
-            StyledText { text: I18n.trFor("wellbeingInsights", "Choose an existing icon"); color: Theme.surfaceVariantText }
-            DFilterChips { width: parent.width; model: root.preview?.apps.map(app => app.name) ?? []; currentIndex: root.iconIndex; showCounts: false; onSelectionChanged: index => root.iconIndex = index }
+            StyledText {
+                visible: root.iconApps.length > 0
+                text: I18n.trFor("wellbeingInsights", "Combined app icon")
+                font.weight: Theme.fontWeightMedium
+            }
+            Column {
+                width: parent.width
+                visible: root.iconApps.length > 0
+                spacing: Theme.spacingXS
+                Repeater {
+                    model: root.iconApps
+                    DListItem {
+                        id: iconChoice
+                        required property var modelData
+                        required property int index
+                        readonly property string sourceIds: modelData.source_ids.join(", ")
+                        objectName: "wellbeingMergeIcon" + index
+                        width: parent.width
+                        height: Math.max(Theme.iconSizeLarge, iconLabel.implicitHeight) + Theme.spacingM * 2
+                        firstInGroup: index === 0
+                        lastInGroup: index === root.iconApps.length - 1
+                        isSelected: index === root.iconIndex
+                        border.width: visualFocus ? Theme.outlineWidth : 0
+                        border.color: Theme.primary
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.checkable: true
+                        Accessible.checked: isSelected
+                        Accessible.name: modelData.name + " (" + sourceIds + ")"
+                        onClicked: root.iconIndex = index
+                        onActiveFocusChanged: {
+                            if (!activeFocus) return;
+                            const top = mapToItem(previewScroll.contentItem, 0, 0).y;
+                            previewScroll.revealRange(top, top + height);
+                        }
+                        Row {
+                            anchors.fill: parent
+                            anchors.margins: Theme.spacingM
+                            spacing: Theme.spacingM
+                            ArchivedAppIcon {
+                                app: iconChoice.modelData
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Column {
+                                id: iconLabel
+                                width: Math.max(0, parent.width - Theme.iconSizeLarge - Theme.iconSizeMedium - parent.spacing * 2)
+                                anchors.verticalCenter: parent.verticalCenter
+                                StyledText { width: parent.width; text: iconChoice.modelData.name; color: iconChoice.contentColor; wrapMode: Text.Wrap }
+                                StyledText { width: parent.width; text: iconChoice.sourceIds; color: iconChoice.supportingContentColor; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.Wrap }
+                            }
+                            DIcon {
+                                name: iconChoice.isSelected ? "radio_button_checked" : "radio_button_unchecked"
+                                size: Theme.iconSizeMedium
+                                color: iconChoice.contentColor
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                    }
+                }
+            }
             Repeater {
                 model: root.preview?.apps ?? []
                 Column {
@@ -238,16 +371,34 @@ DCard {
         anchors.bottom: parent.bottom
         width: parent.width
         spacing: Theme.spacingS
-        DButton { visible: root.mode === "catalog"; enabled: root.selectedIds.length >= 2; text: I18n.trFor("wellbeingInsights", "Combine (%1)").arg(root.selectedIds.length); onClicked: root.requestPreview() }
-        DButton { visible: root.mode === "catalog" && root.selectedIds.length > 0; variant: "text"; text: I18n.trFor("wellbeingInsights", "Clear selection"); onClicked: root.selectedIds = [] }
-        DButton { visible: !root.reviewing; enabled: root.offset >= 50; variant: "text"; text: I18n.trFor("wellbeingInsights", "Previous"); onClicked: { list.resetScroll(); root.offset -= 50; root.mode === "catalog" ? root.refreshCatalog() : root.refreshSuggestions(); } }
-        DButton { visible: !root.reviewing; enabled: root.offset + 50 < (root.mode === "catalog" ? root.catalog?.total ?? 0 : root.matches?.total ?? 0); variant: "text"; text: I18n.trFor("wellbeingInsights", "Next"); onClicked: { list.resetScroll(); root.offset += 50; root.mode === "catalog" ? root.refreshCatalog() : root.refreshSuggestions(); } }
+        DButton {
+            id: startSelection
+            objectName: "wellbeingStartSelection"
+            visible: root.mode === "catalog" && !root.selectingApps
+            enabled: root.totalRows > 0
+            variant: "tonal"
+            text: I18n.trFor("wellbeingInsights", "Select apps to combine")
+            onClicked: { root.selecting = true; root.focusCatalog(); }
+        }
+        DButton {
+            id: combineSelection
+            objectName: "wellbeingReviewSelection"
+            visible: root.selectingApps
+            enabled: root.selectedIds.length >= 2
+            text: I18n.trFor("wellbeingInsights", "Review selection (%1)").arg(root.selectedIds.length)
+            onClicked: root.requestPreview()
+        }
+        DButton { visible: root.selectingApps; variant: "text"; text: I18n.trFor("wellbeingInsights", "Cancel selection"); onClicked: { root.clearSelection(); startSelection.forceActiveFocus(); } }
+        DButton { visible: !root.reviewing && (root.totalRows > root.pageSize || root.offset > 0); enabled: !root.loading && root.offset >= root.pageSize; variant: "text"; text: I18n.trFor("wellbeingInsights", "Previous"); onClicked: root.movePage(-1) }
+        DButton { visible: !root.reviewing && (root.totalRows > root.pageSize || root.offset > 0); enabled: !root.loading && root.offset + root.pageSize < root.totalRows; variant: "text"; text: I18n.trFor("wellbeingInsights", "Next"); onClicked: root.movePage(1) }
+        DButton { id: undoBack; visible: root.mode === "undo"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Back"); onClicked: root.closeUndo() }
+        DButton { id: previewBack; visible: root.mode === "preview"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Back"); onClicked: root.backFromPreview() }
         DButton {
             visible: root.mode === "preview"
             objectName: "wellbeingConfirmMerge"
             text: I18n.trFor("wellbeingInsights", "Combine apps")
-            enabled: !!root.preview && !root.loading && !root.pendingAction
-            onClicked: confirm.showWithOptions({title: I18n.trFor("wellbeingInsights", "Combine these app histories?"), message: I18n.trFor("wellbeingInsights", "Combines history and future usage from these IDs. Original records are preserved. Use Unmerge to separate them again."), confirmText: I18n.trFor("wellbeingInsights", "Combine"), onConfirm: () => root.confirmMerge()})
+            enabled: root.canConfirmMerge
+            onClicked: confirm.showWithOptions({title: I18n.trFor("wellbeingInsights", "Combine these apps?"), message: I18n.trFor("wellbeingInsights", "Their past and future usage will appear under one name. You can unmerge them later."), confirmText: I18n.trFor("wellbeingInsights", "Combine"), onConfirm: () => root.confirmMerge()})
         }
         DButton {
             visible: root.mode === "undo"
@@ -259,9 +410,7 @@ DCard {
                 confirm.showWithOptions({title: I18n.trFor("wellbeingInsights", "Unmerge %1?").arg(reviewed.group.name), message: I18n.trFor("wellbeingInsights", "Restore these app groups, including their usage:\n%1").arg(reviewed.restored_apps.map(app => app.name + " (" + app.source_ids.join(", ") + ")").join("\n")), confirmText: I18n.trFor("wellbeingInsights", "Unmerge"), onConfirm: () => root.confirmUnmerge(reviewed.seq)});
             }
         }
-        DButton { visible: root.mode === "undo"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Back"); onClicked: root.mode = "catalog" }
-        DButton { visible: root.mode === "preview"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Back"); onClicked: root.backFromPreview() }
-        DButton { visible: root.mode === "preview"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Refresh"); enabled: !root.pendingAction; onClicked: root.requestPreview() }
+        DButton { visible: root.mode === "preview" && !root.loading && !!root.controller?.errorMessage; variant: "text"; text: I18n.trFor("wellbeingInsights", "Retry preview"); enabled: !root.pendingAction; onClicked: root.requestPreview() }
     }
     Timer { id: searchDelay; interval: 150; onTriggered: root.refreshCatalog() }
 }

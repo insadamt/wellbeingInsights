@@ -31,7 +31,7 @@ dms ipc call dash open plugin_wellbeingInsights
 
 ## Compact dashboard and full window
 
-The **dashboard tab** shows today's total, the automatic delta against yesterday, a scrollable list of apps used today, and an **Open full insights** icon in the top-right corner. Clicking an app opens its Today statistics in the full window.
+The **dashboard tab** shows today's total, the automatic delta against yesterday, and a scrollable list of apps used today. Use **Open insights** to open the full window, or select an app to open its Today statistics.
 
 The **overview card** is smaller, adapts its number of app rows to available height, and opens the full window.
 
@@ -51,7 +51,7 @@ The window is independent of the dashboard popup and remains hosted by DMS. The 
 
 ## Periods, calendar, and comparisons
 
-Use **Day, Week, Month, Year, Custom, All time** in the full window. Connected period segments resize with the window. The date button shows the selected range and opens the calendar; arrows navigate periods and the Today icon returns to the current period. The calendar provides localized weekday labels, DMS's first weekday, month/year shortcuts, and disabled future dates. Custom ranges show two months where space permits: pick a start, then an end; an earlier end begins a new range.
+Use **Day, Week, Month, Year, Custom, All time** in the full window. The date button shows the selected range and opens the calendar. The arrows browse periods. **Today** or **Current** jumps to the current period. The calendar follows DMS's first weekday and disables future dates. Custom ranges show two months where space permits. Pick a start and an end. Picking a date before the start begins a new range.
 
 Calendar changes remain drafts until **Apply**. Cancel/Escape restores the current selection and returns focus to the calendar action. Arrow keys navigate days, Page Up/Down changes months, and **Type dates** reveals ISO `YYYY-MM-DD` fields. Invalid input leaves the current selection intact. Reopening starts a fresh Today visit; period choices are not saved.
 
@@ -73,18 +73,18 @@ Each distinct DMS app ID gets a stable internal identity. Reusing the same ID af
 
 The app catalog preserves last valid display names, original source IDs, available installation metadata, and actual copied icon files. Removing an app or its desktop entry does not erase captured metadata. Missing/generic metadata does not overwrite a saved name/icon. Capture runs on activation, new source IDs, and relevant desktop/icon changes, rather than rescanning every import.
 
-Open **Apps** in the window navigation. Clicking a catalog row opens app statistics as a full content page within Apps. Back/Escape returns to the same search, scroll position, and selected checkboxes. Section switching preserves this context. Use explicit checkboxes to select identities for combination; inspecting a row does not toggle selection. **All apps** includes archived/uninstalled entries and supports search, paging, and multiple selection. App details also offer a **Combine with another app** icon with that app already selected.
+Open **Apps** and select a catalog row to view its statistics. **Back to apps** or Escape returns to the same search and scroll position. **All apps** includes archived and uninstalled entries. Use **Select apps to combine** to show checkboxes. From app details, **Combine with another app** starts selection with that app checked.
 
 **Suggested combinations never merge automatically.** Suggestions explain shared AppStream/desktop IDs or matching installed names; Stable/Beta/development editions remain separate. Dismiss unwanted suggestions or select apps manually. Similar names are evidence to review, not proof of identity.
 
-1. Select two or more apps, or choose a suggestion.
+1. Select two or more apps and choose **Review selection**, or choose **Review** on a suggestion.
 2. Review combined selected-period and All Time usage and the original IDs/sources.
-3. Choose a display name and an icon from the selected apps.
+3. Choose a display name and select one of the archived icons, where available. Each icon shows its app name and source IDs.
 4. Confirm **Combine apps**.
 
 All historical and future usage for the approved IDs is combined. Original daily records and reset counters remain intact. A new, different ID still needs approval even if related IDs were previously combined. Preview confirmation checks that the selected groups have not changed in the meantime.
 
-**Unmerge** shows the latest merged group and the exact names and source IDs that will be restored. Confirm **Unmerge group** to restore those identities, including usage recorded since merging. A stale review cannot undo a different merge. Multiple combinations can be undone in reverse order. Combined peak days and active-day counts are calculated from the combined daily records, not by adding individual peaks/counts.
+**Unmerge last group** shows the latest merged group and the names and source IDs it will restore. Confirm **Unmerge group** to restore those identities and their usage, including usage recorded since merging. Multiple combinations can be undone in reverse order. Combined peak days and active-day counts are calculated from the combined daily records.
 
 ## Archive, snapshots, and data controls
 
@@ -142,10 +142,10 @@ Version 0.8.1's navigation/resource regression ran 100 open/close cycles and ten
 - [ ] Save/cancel DMS file dialogs, check local success/failure feedback, and edit CSV periods without changing Insights.
 - [ ] Verify readable archive forms, stable sync timestamps, and explicit delete/restore confirmations.
 
-- [ ] Dashboard header icon opens full insights; app rows open full-page app details.
+- [ ] **Open insights** opens the full window. App rows open full-page app details.
 - [ ] General opening starts on Today; minimize/restore preserves the view; closing releases the full UI.
 - [ ] Names/icons survive uninstalling after capture; new source IDs remain separate until approved.
-- [ ] Review/dismiss suggestions; combine apps, inspect the unmerge group/source preview, cancel, and confirm, including chained merges and new usage after merging.
+- [ ] Review or dismiss a suggestion. Select apps manually, choose between archived icons, and confirm the chosen icon persists. Review, cancel, and confirm unmerge.
 - [ ] Check combined daily peaks, active days, shares, and whole-previous-period deltas.
 - [ ] Verify snapshots update after late imports, resets, first-weekday changes, merge/undo, and restoration.
 - [ ] Check long-history scrolling/inspection, app paging/search, themes, keyboard focus, and reduced motion.

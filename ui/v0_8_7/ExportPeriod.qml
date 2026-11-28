@@ -16,7 +16,10 @@ Column {
     property string requestToken: ""
     property int serial: 0
     property bool loading: false
+    property bool queryFailed: false
     readonly property bool ready: ViewState.matches(report, requestToken) && !loading
+    readonly property var range: ready ? {start: report.current.start, end: report.current.end} : null
+    readonly property string feedback: loading ? I18n.trFor("wellbeingInsights", "Checking dates…") : queryFailed ? I18n.trFor("wellbeingInsights", "Could not load the export period. Choose dates to try again.") : ""
     readonly property string currentDate: controller?.currentDate ?? ""
     readonly property int firstDay: controller?.firstDayOfWeek ?? 1
     onCurrentDateChanged: if (live) refresh()
@@ -26,7 +29,7 @@ Column {
     Component.onCompleted: if (live) refresh()
     function refresh() {
         if (!controller || !live) return;
-        loading = true; requestToken = "export:" + Date.now() + ":" + (++serial);
+        loading = true; queryFailed = false; requestToken = "export:" + Date.now() + ":" + (++serial);
         controller.requestQuery(Object.assign({}, selection, {request_token: requestToken}), queryKey);
     }
     function reset(next) { navigation.resetEditor(); selection = Object.assign({}, next); report = null; refresh(); }
@@ -35,10 +38,12 @@ Column {
         target: root.controller
         function onResultsChanged() {
             const result = root.controller.results[root.queryKey];
-            if (ViewState.matches(result, root.requestToken)) { root.report = result; root.loading = false; }
+            if (ViewState.matches(result, root.requestToken)) { root.report = result; root.loading = false; root.queryFailed = false; }
         }
         function onArchiveChanged() { root.refresh(); }
-        function onErrorMessageChanged() { if (root.controller.errorMessage) root.loading = false; }
+        function onErrorMessageChanged() {
+            if (root.loading && root.controller.errorMessage) { root.loading = false; root.queryFailed = true; }
+        }
     }
     PeriodNavigation {
         id: navigation

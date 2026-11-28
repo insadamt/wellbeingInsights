@@ -14,6 +14,7 @@ Column {
     property var draft: ({kind: "day", anchor: today})
     property string focusKey: draft.anchor || draft.start || today
     readonly property var days: Calendar.cells(displayMonth, firstDay)
+    readonly property string tabKey: days.some(day => day.key === focusKey && day.inMonth) ? focusKey : days.find(day => day.inMonth)?.key ?? ""
     signal chosen(string key)
     signal browse(string key)
     spacing: Theme.spacingXS
@@ -69,7 +70,7 @@ Column {
                 variant: Calendar.highlighted(modelData.key, root.draft, root.firstDay) ? "tonal" : "text"
                 opacity: modelData.inMonth ? 1 : 0.5
                 enabled: modelData.key <= root.today && !!Dates.parseDate(modelData.key)
-                focusPolicy: activeFocus || modelData.key === root.focusKey ? Qt.StrongFocus : Qt.ClickFocus
+                focusPolicy: activeFocus || modelData.key === root.tabKey ? Qt.StrongFocus : Qt.ClickFocus
                 tooltipText: Dates.parseDate(modelData.key)?.toLocaleDateString(Qt.locale(), Locale.LongFormat) ?? ""
                 Accessible.name: tooltipText
                 Accessible.selected: Calendar.highlighted(modelData.key, root.draft, root.firstDay)
