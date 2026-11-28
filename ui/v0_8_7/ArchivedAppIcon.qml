@@ -9,7 +9,7 @@ import qs.Modules.ControlCenter.Widgets
 Item {
     id: root
     property var app: null
-    property real iconSize: 32
+    property real iconSize: Theme.iconSizeLarge
     implicitWidth: iconSize
     implicitHeight: iconSize
     Image {

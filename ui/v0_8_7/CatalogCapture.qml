@@ -8,6 +8,10 @@ Item {
     id: root
     required property var controller
     property int generation: 0
+    // DMS 2.1.2 publishes its icon map directly; newer versions expose an index revision.
+    readonly property var iconIndex: "revision" in IconThemeService ? IconThemeService.revision : IconThemeService._iconPaths
+    onIconIndexChanged: refresh()
+
     function refresh() { restart.restart(); }
     function consume(result, token) {
         if (token !== generation) return;
@@ -30,10 +34,7 @@ Item {
     Connections { target: DesktopEntries; function onApplicationsChanged() { root.refresh(); } }
     Connections {
         target: IconThemeService
-        ignoreUnknownSignals: true
         function onReadyChanged() { if (IconThemeService.ready) root.refresh(); }
         function onManagedThemeChanged() { root.refresh(); }
-        // Index publication can leave ready=true; capture new icons after the paths actually change.
-        function on_IconPathsChanged() { root.refresh(); }
     }
 }

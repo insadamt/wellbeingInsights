@@ -32,7 +32,7 @@ DashTabComponent {
     property string currentSection: "insights"
     property bool appsVisited: false
     property bool archiveVisited: false
-    readonly property bool sidebar: width >= 900
+    readonly property bool sidebar: width >= Theme.fontSizeMedium * 64
     property string managementAppId: ""
     readonly property bool dashboardEntry: !standalone && live && (!dashHost || (dashHost.dashVisible && dashHost.activeTabId === entryId))
     readonly property alias calendarCreated: navigation.calendarCreated
