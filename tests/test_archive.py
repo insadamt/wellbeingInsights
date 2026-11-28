@@ -52,6 +52,35 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(report["current"]["total"], 720)
         self.assertEqual({app["id"]: app["seconds"] for app in report["apps"]}, {"editor": 600, "browser": 120})
 
+    def test_batched_reset_retains_peak_when_new_counters_surpass_it(self):
+        self.import_day(active=600)
+        local = "2026-11-15"
+        batch = {
+            "today": local, "live_counters": True, "checkpoint_batch": "single-operation",
+            "days": [{"date": local, "active": 950, "apps": {"browser": 950}}],
+            "checkpoints": [{"date": local, "active": 750, "apps": {"editor": 750}},
+                                  {"date": local, "active": 5, "apps": {"browser": 5}}],
+        }
+        result = ingest(self.db, batch)
+        self.assertEqual(result["changed_dates"], [local])
+        self.assertEqual(result["counters"]["offset"], 750)
+        retry = ingest(self.db, batch)
+        self.assertEqual(retry["counters"]["offset"], 750)
+        self.assertEqual(self.report()["current"]["total"], 1700)
+        self.assertEqual({app["id"]: app["seconds"] for app in self.report()["apps"]},
+                         {"editor": 750, "browser": 950})
+
+    def test_today_basis_includes_previous_and_source_identity(self):
+        self.import_day(date="2026-11-14", active=250, today="2026-11-15")
+        self.import_day(active=400)
+        report = self.report(live_basis=True)
+        basis = report["live_basis"]
+        identity = basis["aliases"]["editor"]
+        self.assertEqual(basis["counters"]["active"], 400)
+        self.assertEqual(basis["previous_apps"][identity], 250)
+        self.assertEqual(basis["identities"][identity]["source_ids"], ["editor"])
+        self.assertNotIn("live_basis", self.report(kind="day", anchor="2026-11-14", live_basis=True))
+
     def test_historical_clear_preserves_archive(self):
         self.import_day(date="2026-11-14", today="2026-11-15")
         self.import_day(date="2026-11-14", active=0, apps={}, today="2026-11-15")

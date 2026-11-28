@@ -9,7 +9,8 @@ DListItem {
     required property var app
     signal inspectRequested(string appId)
     surfaceColor: Theme.surfaceContainerHigh
-    height: 68
+    implicitHeight: Math.max(appIcon.height, labels.implicitHeight) + Theme.spacingM * 2
+    height: implicitHeight
     Accessible.name: (app.name || app.id) + ", " + Format.compactDuration(app.seconds)
     Accessible.description: I18n.trFor("wellbeingInsights", "View statistics")
     onClicked: root.inspectRequested(app.canonical_id ?? app.id)
@@ -22,6 +23,7 @@ DListItem {
         anchors.verticalCenter: parent.verticalCenter
     }
     Column {
+        id: labels
         anchors.left: appIcon.right
         anchors.leftMargin: Theme.spacingM
         anchors.right: chevron.left
@@ -48,7 +50,7 @@ DListItem {
             spacing: Theme.spacingM
             Rectangle {
                 width: Math.max(0, parent.width - shareLabel.width - parent.spacing)
-                height: 4
+                height: Theme.spacingXXS
                 radius: height / 2
                 anchors.verticalCenter: parent.verticalCenter
                 color: Theme.withAlpha(Theme.surfaceVariantText, 0.12)

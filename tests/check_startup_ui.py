@@ -23,6 +23,10 @@ def prepare_imports(root, plugin, dms, common):
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(dms / name, target)
+    floating = (dms / "Widgets/DFloatingWindow.qml").read_text()
+    start = floating.index("    WindowBlur {")
+    end = floating.index("\n    Item {", start)
+    write_file(root, "Widgets/DFloatingWindow.qml", floating[:start] + floating[end:])
     additions = {
         "Theme.qml": 'readonly property int fontWeightMedium: Font.Medium',
         "I18n.qml": 'function trFor(pluginId, term) { return term; }',
@@ -62,7 +66,9 @@ def main():
         prepare_imports(root, plugin, args.dms_source, args.common_source)
         for name in ("state", "cache", "config", "runtime"):
             (root / name).mkdir(mode=0o700)
-        env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QSG_RHI_BACKEND": "software",
+        screen = root / "screen.json"
+        screen.write_text(json.dumps({"screens": [{"name": "fixture", "width": 1600, "height": 1000}]}))
+        env = {**os.environ, "QT_QPA_PLATFORM": f"offscreen:configfile={screen}", "QSG_RHI_BACKEND": "software",
                "XDG_STATE_HOME": str(root / "state"), "XDG_CACHE_HOME": str(root / "cache"),
                "XDG_CONFIG_HOME": str(root / "config"), "XDG_RUNTIME_DIR": str(root / "runtime")}
         today = dt.date.today()
@@ -75,8 +81,12 @@ def main():
                        input=json.dumps({"operation": "catalog_update", "enrich": False, "entries": [
                            {"raw_id": app, "name": "Test Editor", "component_id": "org.test.Editor"}
                            for app in ("app0", "app1")]}), text=True, capture_output=True, check=True)
-        result = subprocess.run(["qs", "--no-color", "-p", str(root)], env=env,
-                                text=True, capture_output=True, timeout=25)
+        try:
+            result = subprocess.run(["qs", "--no-color", "-p", str(root)], env=env,
+                                    text=True, capture_output=True, timeout=30)
+        except subprocess.TimeoutExpired as error:
+            logs = ((error.stdout or b"") + (error.stderr or b"")).decode(errors="replace")
+            raise RuntimeError(f"Startup UI check timed out:\n{logs}") from error
         log = result.stdout + result.stderr
         if result.returncode or "STARTUP_UI_PASS" not in log or any(term in log for term in ("TypeError", "ReferenceError", "Binding loop", "Cannot anchor", "Unable to assign", "Cannot assign")):
             raise RuntimeError(f"Startup UI check exited {result.returncode}:\n{log}")

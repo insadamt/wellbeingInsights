@@ -3,17 +3,21 @@ import QtQuick
 import Quickshell
 import qs.Common
 import qs.DCommon.Widgets
+import qs.Widgets
 
-FloatingWindow {
+DFloatingWindow {
     id: root
     property string pluginId: "wellbeingInsights"
     property var pluginService: null
-    readonly property bool isFloatingWindowSurface: true
     title: I18n.trFor(pluginId, "Digital Wellbeing")
-    minimumSize: Qt.size(420, 420)
-    implicitWidth: 1040
-    implicitHeight: 800
-    color: Theme.surface
+    readonly property real minimumExtent: Theme.fontSizeMedium * 30
+    function widthWithin(preferred) {
+        const available = (screen?.width ?? 0) - 2 * Theme.spacingL;
+        return available > 0 ? Math.min(preferred, available) : preferred;
+    }
+    minimumSize: Qt.size(widthWithin(minimumExtent), heightWithin(minimumExtent, 2 * Theme.spacingL))
+    implicitWidth: widthWithin(Theme.fontSizeMedium * 74)
+    implicitHeight: heightWithin(Theme.fontSizeMedium * 57, 2 * Theme.spacingL)
     visible: false
     property bool openedOnce: false
     signal releaseRequested()
@@ -32,8 +36,6 @@ FloatingWindow {
 
     Item {
         id: content
-        readonly property bool isFloatingWindowSurface: true
-        property bool disablePopupTransparency: true
         anchors.fill: parent
         DWindowHeader {
             id: titleBar

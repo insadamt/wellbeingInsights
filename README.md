@@ -2,7 +2,7 @@
 
 A DMS plugin for permanent screen-time history, app identities, period statistics, and explicitly approved app combinations. It depends on **DMS 2.1.2+**, its Digital Wellbeing tracking service, and **Python 3.10+ with standard-library SQLite**. DMS hosts the dashboard and desktop window and must remain running. The plugin makes no network requests or telemetry submissions.
 
-The initial registry listing is limited to **Arch Linux + Hyprland**, the combination tested for this release. The plugin uses DMS abstractions rather than compositor-specific APIs; other combinations are unverified, not known to be broken.
+Live smoke-tested on **Hyprland and Sway** with DMS 2.1.2 on Arch Linux. The Python archive, Quickshell integration, and offscreen UI suites also passed on Debian 13. There is no Arch-specific runtime requirement: use a Linux distribution with working DMS 2.1.2+ and Python 3.10+ with SQLite. Other compositors have not been verified.
 
 ## Install and enable
 
@@ -90,7 +90,7 @@ All historical and future usage for the approved IDs is combined. Original daily
 
 The archive lives at `$XDG_STATE_HOME/dms/plugins/wellbeingInsights/archive.sqlite3`, normally `~/.local/state/dms/plugins/wellbeingInsights/archive.sqlite3`. Catalog icons live in the adjacent `icons/` directory. Plugin updates preserve this state. No records expire automatically.
 
-The plugin reconciles up to 92 days at activation, reconnect, and after local midnight. During the day it saves changed current-day totals from DMS updates, batching bursts rather than polling the full history. The plugin never opens DMS's BoltDB. Daily source counters and reset offsets remain authoritative; indexed app-day records support efficient queries.
+The plugin reconciles up to 92 days at activation, reconnect, and after local midnight. The Today dashboard and its app list read live DMS totals without starting Python. While usage changes, the archive batches an incremental write at most once every 15 minutes in the background; explicit exports, backups, and app detail queries can flush a pending batch. Completed-period snapshots are updated separately from regular Today writes. The plugin never opens DMS's BoltDB. Daily source counters and reset offsets remain authoritative; indexed app-day records support efficient queries.
 
 Completed weeks, months, and years have persistent overall/per-app snapshots containing totals, coverage, peaks, active days, and trend buckets. Equivalent requests reuse those snapshots. Changed days, merges, undo, and restoration invalidate affected results. Identical imports do not rewrite unchanged daily counters or rebuild analytics. Backfill registers up to 32 dates and builds one period per helper operation, with foreground requests taking priority.
 

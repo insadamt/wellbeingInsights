@@ -259,5 +259,5 @@ ShellRoot {
             } catch (error) { console.error("STARTUP_UI_FAIL", root.stage, String(error)); Qt.exit(1); }
         }
     }
-    Timer { interval: 25000; running: true; onTriggered: { console.error("STARTUP_UI_TIMEOUT", root.stage, daemon.errorMessage); Qt.exit(1); } }
+    Timer { interval: 25000; running: true; onTriggered: { console.error("STARTUP_UI_TIMEOUT", root.stage, daemon.errorMessage, daemon.todaySnapshot?.apps_total, root.locate(dashboard, item => item.objectName === "wellbeingTodayApps")?.count); Qt.exit(1); } }
 }

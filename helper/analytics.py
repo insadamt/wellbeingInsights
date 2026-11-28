@@ -4,7 +4,7 @@ import datetime as dt
 from catalog import app_info, resolve_id, selected_identities, membership_signature
 from periods import DAY, month_start, periods
 from snapshots import aggregate, totals_sql
-from store import metadata, parse_date
+from store import day_counters, metadata, parse_date
 
 
 def delta(current, previous, available):
@@ -75,7 +75,25 @@ def query(db, payload, app_id=None):
     if app_id is None and not payload.get("_omit_apps"):
         page = app_page(db, payload, available, current["total"])
         result.update(apps=page["apps"], apps_total=page["total"])
+    if payload.get("live_basis") and app_id is None and start == end == today:
+        result["live_basis"] = today_basis(db, str(today))
     return result
+
+
+def today_basis(db, date):
+    """One cached baseline for live Today; no Python reads per DMS notification."""
+    yesterday = (parse_date(date) - DAY).isoformat()
+    prev = db.execute("SELECT s.identity_id, SUM(a.seconds) seconds FROM daily_apps a "
+                      "JOIN sources s ON a.raw_id=s.raw_id WHERE a.date=? GROUP BY s.identity_id",
+                      (yesterday,))
+    previous_apps = dict(prev)
+    aliases = dict(db.execute("SELECT raw_id, identity_id FROM sources"))
+    identities = {}
+    for key in set(aliases.values()) | set(previous_apps):
+        info = app_info(db, key)
+        identities[key] = {field: info[field] for field in ("id", "canonical_id", "name", "icon", "source_ids")}
+    return {"counters": day_counters(db, date), "previous_apps": previous_apps,
+            "aliases": aliases, "identities": identities}
 
 
 def app_query(db, payload):

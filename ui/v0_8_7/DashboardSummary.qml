@@ -16,7 +16,7 @@ DashTabComponent {
     onControllerChanged: if (live) controller?.refreshToday()
     Column {
         id: content
-        width: Math.min(parent.width, 760)
+        width: Math.min(parent.width, Theme.fontSizeMedium * 54)
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: Theme.spacingM
         Row {
@@ -51,7 +51,8 @@ DashTabComponent {
             id: appList
             objectName: "wellbeingTodayApps"
             width: parent.width
-            height: Math.min(420, cache.total * 72)
+            height: cache.total ? Math.min(Theme.fontSizeMedium * 30,
+                Math.max(contentHeight, Theme.iconSizeLarge + Theme.spacingM * 2)) : 0
             clip: true
             spacing: Theme.spacingXS
             model: cache.total

@@ -10,6 +10,8 @@ ShellRoot {
     property date now: new Date(2026, 10, 27, 23, 59)
     property string lastSync: ""
     property double rolledAt: 0
+    property int helperBaseline: 0
+    property double createdAt: Date.now()
 
     QtObject {
         id: service
@@ -17,7 +19,7 @@ ShellRoot {
     }
     Plugin.InsightsDaemon {
         id: daemon
-        minimumUpdateInterval: 100
+        minimumUpdateInterval: 650
         rolloverDelay: 500
         localClock: () => root.now
         pluginId: "wellbeingInsights"
@@ -45,20 +47,29 @@ ShellRoot {
                 && !daemon.historyDays && !daemon.bufferedToday;
             if (!root.check(!daemon.errorMessage, daemon.errorMessage)) return;
 
-            if (root.phase === 0 && settled && total === 600) {
+            if (root.phase === 0 && settled && total === 600 && Date.now() - root.createdAt > 450) {
                 if (!root.check(DMSService.summaryCount === 1, "Expected one startup reconciliation")) return;
-                daemon.busy = true; // Simulate the helper occupied by an unrelated operation.
+                root.helperBaseline = daemon.helperStarts;
+                root.lastSync = daemon.lastSync;
                 root.publish(630, {editor: 630});
                 root.publish(690, {editor: 680, browser: 10});
                 root.phase = 1;
-            } else if (root.phase === 1 && daemon.todayReady) {
-                if (!root.check(total === 600, "Busy helper unexpectedly imported a row")) return;
+            } else if (root.phase === 1 && total === 690) {
+                if (!root.check(daemon.helperStarts === root.helperBaseline && daemon.lastSync === root.lastSync,
+                    "Live Today started a helper instead of using the DMS sample")) return;
+                if (!root.check(daemon.todaySnapshot.today_apps.some(app => app.id === "browser" && app.seconds === 10),
+                    "Live app list did not show unarchived usage")) return;
+                daemon.busy = true;
+                root.phase = 11;
+            } else if (root.phase === 11 && daemon.todayReady) {
+                if (!root.check(total === 690 && daemon.lastSync === root.lastSync, "Busy helper unexpectedly wrote usage")) return;
                 root.publish(720, {editor: 710, browser: 10});
                 daemon.busy = false;
                 daemon.runNext();
                 root.phase = 2;
             } else if (root.phase === 2 && settled && total === 720) {
-                if (!root.check(DMSService.summaryCount === 1, "Live update fetched full history")) return;
+                if (!root.check(DMSService.summaryCount === 1 && daemon.helperStarts === root.helperBaseline + 1,
+                    "Batched save used " + (daemon.helperStarts - root.helperBaseline) + " helpers and " + DMSService.summaryCount + " summaries")) return;
                 root.lastSync = daemon.lastSync;
                 root.publish(720, {browser: 10, editor: 710});
                 root.phase = 3;

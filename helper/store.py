@@ -69,6 +69,14 @@ def set_metadata(db, key, value):
     db.execute("INSERT OR REPLACE INTO metadata VALUES (?, ?)", (key, str(value)))
 
 
+def day_counters(db, date):
+    row = db.execute("SELECT source_active, source_apps, offset_active, offset_apps FROM days WHERE date=?", (date,)).fetchone()
+    if not row:
+        return {"active": 0, "apps": {}, "offset": 0, "offset_apps": {}}
+    return {"active": row["source_active"], "apps": json.loads(row["source_apps"]),
+            "offset": row["offset_active"], "offset_apps": json.loads(row["offset_apps"])}
+
+
 def ingest(db, payload):
     today = parse_date(payload["today"]).isoformat()
     days = payload.get("days")
@@ -79,11 +87,30 @@ def ingest(db, payload):
         raise ValueError("Duplicate source dates")
     if any(day["date"] > today for day in validated):
         raise ValueError("Source dates cannot be in the future")
+    # A same-day DMS reset can occur inside the write interval. Replay the
+    # observed pre-reset peak and reset before storing the latest row.
+    checkpoints = payload.get("checkpoints", [])
+    if not isinstance(checkpoints, list):
+        raise ValueError("Expected checkpoint list")
+    replay = {day["date"]: [] for day in validated}
+    for raw in checkpoints:
+        day = validate_day(raw)
+        if day["date"] not in replay:
+            raise ValueError("Checkpoints require a matching final sample")
+        replay[day["date"]].append(day)
+    ordered = [item for day in validated for item in (*replay[day["date"]], day)]
     changed, new_sources = [], False
+    batch_id = payload.get("checkpoint_batch")
     with db:
+        saved = metadata(db)
+        if batch_id and saved.get("checkpoint_batch") == batch_id:
+            # An interrupted helper may already have committed the checkpoints.
+            return {"last_sync": saved.get("last_sync"), "imported": len(validated),
+                    "changed_dates": [str(day["date"]) for day in validated],
+                    "new_sources": False, "counters": day_counters(db, today)}
         # An explicit archive clear must not immediately reimport old DMS history.
-        floor = metadata(db).get("ingest_floor", "")
-        for day in validated:
+        floor = saved.get("ingest_floor", "")
+        for day in ordered:
             date, active, apps = day["date"], day["active"], day["apps"]
             if date < floor:
                 continue
@@ -109,7 +136,8 @@ def ingest(db, payload):
             if different or bookkeeping_changed:
                 db.execute("INSERT INTO days VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(date) DO UPDATE SET active=excluded.active,apps=excluded.apps,source_active=excluded.source_active,source_apps=excluded.source_apps,offset_active=excluded.offset_active,offset_apps=excluded.offset_apps,observed=excluded.observed", values)
             if different:
-                changed.append(date)
+                if date not in changed:
+                    changed.append(date)
                 db.execute("DELETE FROM daily_apps WHERE date=?", (date,))
                 for raw_id, value in totals.items():
                     new_sources = new_sources or not db.execute("SELECT 1 FROM sources WHERE raw_id=?", (raw_id,)).fetchone()
@@ -119,7 +147,13 @@ def ingest(db, payload):
                 from snapshots import register_date
                 register_date(db, parse_date(date), parse_date(today), payload.get("first_day", 1))
         set_metadata(db, "last_sync", dt.datetime.now(dt.timezone.utc).isoformat())
-    return {"last_sync": metadata(db).get("last_sync"), "imported": len(validated), "changed_dates": changed, "new_sources": bool(new_sources)}
+        if batch_id:
+            set_metadata(db, "checkpoint_batch", batch_id)
+    result = {"last_sync": metadata(db).get("last_sync"), "imported": len(validated),
+              "changed_dates": changed, "new_sources": bool(new_sources)}
+    if payload.get("live_counters"):
+        result["counters"] = day_counters(db, today)
+    return result
 
 
 def read_days(db, start, end):

@@ -23,7 +23,7 @@ Item {
     onReportChanged: refreshReport()
     onSearchChanged: debounce.restart()
     onLiveChanged: {
-        if (!live || !report) return;
+        if (!live || !report || report.today_apps) return;
         if (!pages[0]) requestPage(0);
         for (const page of Object.keys(dirtyPages)) requestPage(Number(page));
     }
@@ -32,6 +32,7 @@ Item {
         return JSON.stringify([report?.period, report?.current?.start, report?.current?.end, search, currentOnly]);
     }
     function refreshReport() {
+        if (report?.today_apps || contextKey.endsWith(":live")) { reset(); return; }
         if (!report || reportContext() !== contextKey) { reset(); return; }
         generation = "apps:" + Date.now() + ":" + (++serial) + ":";
         pending = {}; slots = {};
@@ -48,18 +49,29 @@ Item {
         if (live && (currentOnly || search) && !pages[0]) requestPage(0);
     }
     function reset() {
-        contextKey = reportContext();
+        contextKey = reportContext() + (report?.today_apps ? ":live" : "");
         dirtyPages = {};
         generation = "apps:" + Date.now() + ":" + (++serial) + ":";
         pending = {}; slots = {}; order = []; pages = {};
+        if (report?.today_apps) {
+            total = localRows().length;
+            return;
+        }
         total = search || currentOnly ? 0 : report?.apps_total ?? report?.apps?.length ?? 0;
         if (!search && !currentOnly && report) { pages = {0: report.apps ?? []}; order = [0]; }
         else if (report && live) requestPage(0);
     }
-    function row(index) { return pages[Math.floor(index / 50)]?.[index % 50] ?? null; }
+    readonly property var liveRows: report?.today_apps ? localRows() : null
+    function localRows() {
+        const term = search.trim().toLowerCase();
+        return (report?.today_apps ?? []).filter(app => (!currentOnly || app.seconds > 0)
+            && (!term || (app.name ?? "").toLowerCase().includes(term)
+                || (app.source_ids ?? []).some(id => id.toLowerCase().includes(term))));
+    }
+    function row(index) { return liveRows ? liveRows[index] ?? null : pages[Math.floor(index / 50)]?.[index % 50] ?? null; }
     function requestRow(index) { if (index >= 0) requestPage(Math.floor(index / 50)); }
     function requestPage(page) {
-        if (!live || !controller || !report || (pages[page] && !dirtyPages[page]) || pending[page]) return;
+        if (!live || !controller || !report || report.today_apps || (pages[page] && !dirtyPages[page]) || pending[page]) return;
         const slot = page % 3;
         const nextPending = Object.assign({}, pending);
         if (slots[slot] !== undefined) delete nextPending[slots[slot]];

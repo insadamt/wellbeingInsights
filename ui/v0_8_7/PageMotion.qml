@@ -21,7 +21,7 @@ Item {
     Component.onCompleted: enter()
     ParallelAnimation {
         id: reveal
-        NumberAnimation { target: root.target; property: "opacity"; from: 0.92; to: 1; duration: 160; easing.type: Easing.OutCubic }
-        NumberAnimation { target: root; property: "offset"; from: root.direction * 12; to: 0; duration: 160; easing.type: Easing.OutCubic }
+        NumberAnimation { target: root.target; property: "opacity"; from: 0.92; to: 1; duration: Theme.shortDuration; easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "offset"; from: root.direction * Theme.spacingM; to: 0; duration: Theme.shortDuration; easing.type: Easing.OutCubic }
     }
 }

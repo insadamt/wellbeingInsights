@@ -26,7 +26,15 @@ Item {
     property var historyDays: null
     property var bufferedToday: null
     property bool todayReady: false
-    property int minimumUpdateInterval: 60000
+    property int minimumUpdateInterval: 15 * 60 * 1000
+    property var liveSample: null
+    property var offlinePeak: null
+    property var liveBasis: null
+    property var savedToday: null
+    property var todayCheckpoints: []
+    property var pastCheckpoints: []
+    property var retrySyncTask: null
+    property int helperStarts: 0
     property int rolloverDelay: 65000
     property string importedSignature: ""
     property var pending: []
@@ -55,7 +63,8 @@ Item {
     onFirstDayOfWeekChanged: if (initialized) snapshotPump.restart()
     Component.onCompleted: initialize()
     onSourceConnectedChanged: {
-        resetSourceSync();
+        if (!sourceConnected) offlinePeak = bufferedToday;
+        resetSourceSync(true);
         if (sourceConnected && initialized)
             synchronize();
     }
@@ -91,10 +100,17 @@ Item {
     function runNext() {
         if (busy)
             return;
-        if (pending.length) {
+        const action = pending[0]?.request.operation;
+        if (["backup", "export", "app_query"].includes(action) && bufferedToday && !needsHistory) {
+            todayReady = true;
+            activeTask = nextSyncTask();
+        } else {
+            activeTask = null;
+        }
+        if (!activeTask && pending.length) {
             activeTask = pending[0];
             pending = pending.slice(1);
-        } else {
+        } else if (!activeTask) {
             activeTask = nextSyncTask();
             if (!activeTask)
                 return;
@@ -102,6 +118,7 @@ Item {
         busy = true;
         taskReplied = false;
         worker.stdinEnabled = true;
+        helperStarts++;
         worker.running = true;
         helperTimeout.restart();
     }
@@ -129,16 +146,20 @@ Item {
 
     function localDate() { return Format.dateKey(localClock()); }
 
-    function resetSourceSync() {
+    function resetSourceSync(preserveToday) {
         sourceGeneration++;
         sourceTimeout.stop();
         historyRetry.stop();
-        todayDebounce.stop();
-        todayCooldown.stop();
+        retrySyncTask = null;
+        writeTimer.stop();
+        if (!preserveToday) {
+            todayCheckpoints = [];
+            offlinePeak = null;
+        }
         importing = false;
         needsHistory = true;
         historyDays = null;
-        bufferedToday = null;
+        if (!preserveToday) bufferedToday = null;
         todayReady = false;
         importedSignature = "";
     }
@@ -172,14 +193,26 @@ Item {
                 historyRetry.restart();
                 return;
             }
+            // If counters reset while disconnected, retain the peak we saw before
+            // disconnect. New notifications received during the request are distinct.
+            if (offlinePeak?.day.date === date) {
+                if (offlinePeak.day.active > today.day.active)
+                    todayCheckpoints = todayCheckpoints.concat([offlinePeak.day, today.day]);
+                if (offlinePeak.signature === bufferedToday?.signature) bufferedToday = null;
+                offlinePeak = null;
+            }
             // Events already buffered can precede this snapshot, which includes
             // the running segment. Do not feed older counters into reset detection.
             if (bufferedToday && bufferedToday.day.active <= today.day.active) {
+                if (todayCheckpoints.length) todayCheckpoints = todayCheckpoints.concat([bufferedToday.day]);
                 bufferedToday = null;
                 todayReady = false;
-                todayDebounce.stop();
+                writeTimer.stop();
             }
+            liveSample = bufferedToday ?? today;
+            publishLiveToday();
             historyDays = {days: days, signature: today.signature};
+            if (bufferedToday && !writeTimer.running) writeTimer.start();
             launchNext.restart();
         });
     }
@@ -189,35 +222,130 @@ Item {
             return;
         if (updateLocalDate(localDate())) refreshToday();
         const sample = daySample(WellbeingService.today, currentDate);
-        if (!sample || sample.signature === bufferedToday?.signature)
+        if (!sample || sample.signature === liveSample?.signature)
             return;
+        if (!needsHistory && liveSample && liveSample.day.date === currentDate
+                && sample.day.active < liveSample.day.active)
+            todayCheckpoints = todayCheckpoints.concat([liveSample.day, sample.day]);
+        liveSample = sample;
         bufferedToday = sample;
-        // Start, don't restart, so frequent focus changes cannot starve ingestion.
-        if (!todayReady && !todayDebounce.running) todayDebounce.start();
+        liveDisplay.restart();
+        // First dirty change starts the write deadline; further changes do not
+        // extend it. A busy helper cannot drop the newest counters.
+        if (!todayReady && !writeTimer.running) writeTimer.start();
     }
 
     function nextSyncTask() {
         if (!sourceConnected || rolloverSync.running)
             return null;
-        let days, signature;
+        if (retrySyncTask) {
+            if (historyRetry.running) return null;
+            const retry = retrySyncTask;
+            retrySyncTask = null;
+            return retry;
+        }
+        let days, signature, checkpoints = [];
         if (historyDays) {
             days = historyDays.days;
             signature = historyDays.signature;
             historyDays = null;
-        } else if (!needsHistory && todayReady && bufferedToday && !todayCooldown.running) {
+            const dates = new Set(days.map(day => day.date));
+            checkpoints = pastCheckpoints.filter(day => dates.has(day.date)).concat(todayCheckpoints);
+            todayCheckpoints = [];
+        } else if (!needsHistory && todayReady && bufferedToday) {
             const sample = bufferedToday;
             bufferedToday = null;
             todayReady = false;
-            if (sample.signature === importedSignature)
+            writeTimer.stop();
+            if (sample.signature === importedSignature && !todayCheckpoints.length)
                 return null;
             days = [sample.day];
             signature = sample.signature;
-            todayCooldown.start();
+            checkpoints = todayCheckpoints;
+            todayCheckpoints = [];
         } else {
             return null;
         }
         return {key: "ingest", generation: sourceGeneration, full: needsHistory, signature: signature,
-            request: {operation: "ingest", today: currentDate, first_day: firstDayOfWeek, days: days}};
+            request: {operation: "ingest", today: currentDate, first_day: firstDayOfWeek, days: days,
+                checkpoints: checkpoints, live_counters: true,
+                checkpoint_batch: checkpoints.length ? currentDate + ":" + Date.now() + ":" + Math.random() : null}};
+    }
+
+    // Compose against the last SQLite baseline without reading it on every event.
+    // Replay reset checkpoints exactly as the archive does.
+    function liveReport(saved, basis, samples, nameFor) {
+        if (!saved || !basis) return saved;
+        let raw = basis.counters.active;
+        let rawApps = basis.counters.apps;
+        let offset = basis.counters.offset;
+        const offsets = Object.assign(Object.create(null), basis.counters.offset_apps);
+        for (const sample of samples) {
+            if (sample.active < raw) {
+                offset += raw;
+                for (const id of Object.keys(rawApps)) offsets[id] = (offsets[id] || 0) + rawApps[id];
+            }
+            raw = sample.active;
+            rawApps = sample.apps;
+        }
+
+        const date = saved.current.start;
+        const total = offset + raw;
+        const previous = saved.previous;
+        const available = samples.length ? !!previous?.observed_days : saved.comparison.available;
+        const change = (value, prior) => ({
+            seconds: available ? value - prior : null,
+            percent: available && prior ? (value - prior) / prior * 100 : null
+        });
+        const canonical = Object.create(null);
+        for (const id of new Set(Object.keys(offsets).concat(Object.keys(rawApps)))) {
+            const key = Object.prototype.hasOwnProperty.call(basis.aliases, id) ? basis.aliases[id] : "live:" + id;
+            const info = Object.prototype.hasOwnProperty.call(basis.identities, key) ? basis.identities[key]
+                : {id: id, canonical_id: id, name: nameFor(id) || id, icon: "", source_ids: [id]};
+            if (!canonical[key]) canonical[key] = Object.assign({}, info, {seconds: 0});
+            canonical[key].seconds += (offsets[id] || 0) + (Object.prototype.hasOwnProperty.call(rawApps, id) ? rawApps[id] : 0);
+        }
+        for (const key of Object.keys(basis.previous_apps)) {
+            if (!canonical[key] && Object.prototype.hasOwnProperty.call(basis.identities, key))
+                canonical[key] = Object.assign({}, basis.identities[key], {seconds: 0});
+        }
+        const apps = Object.keys(canonical).map(key => {
+            const app = canonical[key];
+            app.share = total ? app.seconds / total * 100 : 0;
+            app.delta = change(app.seconds, Object.prototype.hasOwnProperty.call(basis.previous_apps, key) ? basis.previous_apps[key] : 0);
+            return app;
+        }).sort((a, b) => b.seconds - a.seconds || String(a.canonical_id).localeCompare(String(b.canonical_id)));
+        // Without a current DMS sample, keep archived stats (including the
+        // distinction between observed zero and no data), but page apps locally.
+        const localApps = {apps: apps.slice(0, 50), apps_total: apps.length, today_apps: apps};
+        if (!samples.length) return Object.assign({}, saved, localApps);
+        const prior = previous?.total ?? 0;
+        return Object.assign({}, saved, localApps, {
+            current: Object.assign({}, saved.current, {
+                total: total, screen_total: total, average: total, share: total ? 100 : 0,
+                observed_days: 1, available: true, active_days: total ? 1 : 0, peak: {date: date, active: total}
+            }),
+            comparison: Object.assign({}, saved.comparison, {
+                available: available, current_observed_days: 1,
+                reason: !available ? "no_previous_records" : prior ? "recorded_totals" : "zero_baseline"
+            }),
+            total_delta: change(total, prior), average_delta: change(total, previous?.average ?? 0),
+            chart: [{date: date, seconds: total, observed_days: 1}]
+        });
+    }
+
+    function publishLiveToday() {
+        if (!savedToday || savedToday.current.start !== currentDate)
+            return;
+        let samples = [];
+        // Include in-flight reset checkpoints until SQLite acknowledges them.
+        const committing = (busy && !taskReplied && activeTask?.key === "ingest") ? activeTask : retrySyncTask;
+        if (committing?.generation === sourceGeneration)
+            samples = committing.request.checkpoints.concat(committing.request.days).filter(day => day.date === currentDate);
+        samples = samples.concat(todayCheckpoints);
+        if (liveSample?.day.date === currentDate) samples.push(liveSample.day);
+        const nameFor = id => typeof WellbeingService.appName === "function" ? WellbeingService.appName(id) : id;
+        publishToday(liveReport(savedToday, liveBasis, samples, nameFor));
     }
 
     function requestQuery(selection, key) {
@@ -239,11 +367,16 @@ Item {
 
     function updateLocalDate(date) {
         if (date === currentDate) return false;
+        if (todayCheckpoints.length && liveSample?.day.date === currentDate)
+            pastCheckpoints = pastCheckpoints.concat(todayCheckpoints, [liveSample.day]);
         const next = Object.assign({}, results);
         delete next.today;
         for (const key of Object.keys(todayWaiters)) delete next[key];
         results = next;
         todayWaiters = {};
+        liveSample = null;
+        liveBasis = null;
+        savedToday = null;
         todayRevision = -1;
         pending = pending.filter(task => task.key !== "today");
         currentDate = date;
@@ -277,7 +410,7 @@ Item {
         const matches = task => task?.key === "today" && task.request.today === currentDate && task.revision === archiveRevision;
         if ((busy && matches(activeTask)) || pending.some(matches)) return;
         enqueue({operation: "query", kind: "day", anchor: currentDate, today: currentDate,
-                 first_day: firstDayOfWeek}, "today", archiveRevision);
+                 first_day: firstDayOfWeek, live_basis: true}, "today", archiveRevision);
     }
 
     function refreshToday() {
@@ -300,10 +433,14 @@ Item {
 
     function openWindow(appId) {
         pendingAppId = appId || "";
-        windowRequested = true;
-        windowCreated = true;
         PopoutService.closeDankDash();
-        if (independentWindow) { windowRequested = false; independentWindow.showWindow(pendingAppId); }
+        if (independentWindow) {
+            windowRequested = false;
+            independentWindow.showWindow(pendingAppId);
+        } else {
+            windowRequested = true;
+            windowCreated = true;
+        }
     }
 
     function closeWindow() {
@@ -346,7 +483,7 @@ Item {
         function diagnostics(): string {
             return JSON.stringify({busy: root.busy, operation: root.activeTask?.request.operation,
                 pending: root.pending.map(task => task.request.operation), error: root.errorMessage,
-                lastSync: root.lastSync, todayReady: !!root.todaySnapshot,
+                lastSync: root.lastSync, helperStarts: root.helperStarts, todayReady: !!root.todaySnapshot,
                 windowCreated: root.windowCreated});
         }
     }
@@ -365,6 +502,14 @@ Item {
             if (reply.ok && activeTask.generation === sourceGeneration) {
                 importedSignature = activeTask.signature;
                 needsHistory = false;
+                if (activeTask.full) {
+                    const dates = new Set(activeTask.request.days.map(day => day.date));
+                    pastCheckpoints = pastCheckpoints.filter(day => !dates.has(day.date));
+                }
+                if (liveBasis && reply.result.counters) {
+                    liveBasis = Object.assign({}, liveBasis, {counters: reply.result.counters});
+                    publishLiveToday();
+                }
             } else if (!reply.ok) {
                 retryIngest();
             }
@@ -399,7 +544,9 @@ Item {
                 startupSettled = true;
                 if (activeTask.revision === archiveRevision && TodayCache.snapshot(result, currentDate)) {
                     todayRevision = archiveRevision;
-                    publishToday(result);
+                    savedToday = result;
+                    liveBasis = result.live_basis ?? null;
+                    publishLiveToday();
                 }
             } else if (result.request_token === queryTokens[activeTask.key]) {
                 const next = Object.assign({}, results);
@@ -408,20 +555,32 @@ Item {
             }
         }
         const mutated = activeTask.key === "ingest" ? result.changed_dates?.length > 0 : ["clear", "restore", "merge", "undo_merge"].includes(activeTask.request.operation);
-        if (mutated) {
+        const routineToday = activeTask.key === "ingest" && activeTask.full === false
+            && result.changed_dates?.every(date => date === currentDate);
+        if (mutated && !routineToday) {
             archiveRevision++;
             todayRevision = -1;
             if (["clear", "restore", "merge", "undo_merge"].includes(activeTask.request.operation)) { results = {}; catalogChanged(); }
             refreshToday();
             archiveChanged();
             snapshotPump.restart();
+        } else if (mutated) {
+            // Active historical views may refresh; closed views do no work.
+            archiveChanged();
         }
-        if (activeTask.key === "ingest" && result.new_sources || ["clear", "restore"].includes(activeTask.request.operation)) capture.refresh();
+        // Discover names/icons with the next full catch-up or catalog opening,
+        // not after each incremental write for a newly used app.
+        if ((activeTask.key === "ingest" && activeTask.full && result.new_sources) || ["clear", "restore"].includes(activeTask.request.operation))
+            capture.refresh();
         if (activeTask.key.startsWith("action:")) {
             actionMessage = result.path || result.recovery_backup || I18n.trFor(pluginId, "Done");
             if (activeTask.request.operation === "clear")
                 lastSync = "";
             if (["clear", "restore"].includes(activeTask.request.operation)) {
+                liveSample = null;
+                pastCheckpoints = [];
+                liveBasis = null;
+                savedToday = null;
                 resetSourceSync();
                 synchronize();
             }
@@ -440,9 +599,9 @@ Item {
     function retryIngest() {
         if (activeTask?.key !== "ingest" || activeTask.generation !== sourceGeneration)
             return;
-        // A lost reply may come after a committed transaction. Re-read the
-        // authoritative source rather than retrying an outdated row.
-        resetSourceSync();
+        // Retry this exact batch, not newer counters ahead of it. SQLite uses the
+        // checkpoint batch ID to ignore a replay after an interrupted reply.
+        retrySyncTask = activeTask;
         if (sourceConnected) historyRetry.restart();
     }
 
@@ -453,13 +612,11 @@ Item {
         onTriggered: if (root.updateLocalDate(root.localDate())) root.refreshToday()
     }
     Timer { id: rolloverSync; interval: root.rolloverDelay; onTriggered: root.synchronize() }
-    Timer { id: historyRetry; interval: 60000; onTriggered: root.synchronize() }
-    // DMS can emit on every focus change. Batch those events without
-    // starting the helper more than once a minute during normal tracking.
-    Timer { id: todayCooldown; interval: root.minimumUpdateInterval; onTriggered: launchNext.restart() }
+    Timer { id: historyRetry; interval: 60000; onTriggered: if (root.retrySyncTask) launchNext.restart(); else root.synchronize() }
+    Timer { id: liveDisplay; interval: 150; onTriggered: root.publishLiveToday() }
     Timer {
-        id: todayDebounce
-        interval: 5000
+        id: writeTimer
+        interval: root.minimumUpdateInterval
         onTriggered: {
             root.todayReady = !!root.bufferedToday;
             launchNext.restart();
