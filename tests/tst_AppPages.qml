@@ -1,7 +1,7 @@
 // Bounded page-cache and asynchronous identity checks; depends only on QtTest and the real page-cache component.
 import QtQuick
 import QtTest
-import "../ui/v0_8_7" as UI
+import "../ui/v1_0_1" as UI
 
 TestCase {
     id: test
