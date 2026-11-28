@@ -159,6 +159,21 @@ class CatalogSnapshotTests(unittest.TestCase):
         self.assertEqual(app_page(self.db,{**self.selection,"search":"app159"})["total"],1)
         self.assertLessEqual(len(catalog_page(self.db,{"limit":500})["apps"]),50)
 
+    def test_search_matches_folded_names_and_merged_source_metadata(self):
+        self.metadata("native", name="Éditeur Pro", desktop_id="org.example.EditorPro.desktop")
+        self.metadata("flatpak", name="Éditeur Studio", component_id="org.example.Studio")
+        for page in (catalog_page, app_page):
+            with self.subTest(page=page.__name__):
+                result = page(self.db, {**self.selection, "search": "  PRO  editeur "})
+                self.assertEqual([app["id"] for app in result["apps"]], ["native"])
+                result = page(self.db, {**self.selection, "search": "example editorpro"})
+                self.assertEqual([app["id"] for app in result["apps"]], ["native"])
+                self.assertEqual(page(self.db, {**self.selection, "search": "editorpro missing"})["total"], 0)
+        merged = merge_apps(self.db, {"app_ids": ["native", "flatpak"], "confirm": True, "name": "Work"})
+        for page in (catalog_page, app_page):
+            result = page(self.db, {**self.selection, "search": "work studio editeur"})
+            self.assertEqual([app["canonical_id"] for app in result["apps"]], [merged["app"]["canonical_id"]])
+
     def test_icon_and_merge_backup_roundtrip_and_bad_asset(self):
         icon=self.root/"editor.svg";icon.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>')
         self.metadata("native",icon_path=str(icon));self.metadata("flatpak",icon_path=str(icon))

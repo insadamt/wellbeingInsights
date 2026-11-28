@@ -39,6 +39,7 @@ Item {
         manager.focusCatalog();
     }
     function selectForMerge(id) { closeDetail(); manager.selectForMerge(id); }
+    function focusSearch() { if (!inspecting) manager.focusSearch(); }
     function resetForOpening() { closeDetail(); appId = ""; report = null; manager.resetForOpening(); }
     function handleEscape() {
         if (navigation.editorOpen) { navigation.cancelEditor(); return true; }

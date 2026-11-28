@@ -151,9 +151,18 @@ DashTabComponent {
         if (currentSection === "apps") return appsPage.page?.handleEscape() ?? false;
         if (currentSection === "archive") return archivePage.page?.handleEscape() ?? false;
         if (detailsOpen) { closeApp(); return true; }
+        if (usageSearch.getActiveFocus() && usageSearch.text !== "") { usageSearch.clear(); return true; }
         return false;
     }
     Keys.onEscapePressed: event => event.accepted = root.handleKeyEvent(event)
+    Shortcut {
+        sequence: StandardKey.Find
+        enabled: root.live && (root.currentSection === "insights" && usageSearch.visible || root.currentSection === "apps" && !appsPage.page?.inspecting)
+        onActivated: {
+            if (root.currentSection === "apps") appsPage.page?.focusSearch();
+            else usageSearch.focusSearch();
+        }
+    }
 
     SectionNavigation {
         id: destinations
@@ -207,10 +216,22 @@ DashTabComponent {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
+                AppSearchField {
+                    id: usageSearch
+                    objectName: "wellbeingUsageSearch"
+                    width: parent.width
+                    visible: !root.detailsOpen && !navigation.editorOpen
+                    height: visible ? implicitHeight : 0
+                    text: overview.searchText
+                    onTextChanged: overview.searchText = text
+                    onAccepted: overview.openFirstMatch()
+                }
                 OverviewPane {
                     id: overview
                     width: workspace.width
-                    height: parent.height
+                    anchors.top: usageSearch.bottom
+                    anchors.topMargin: usageSearch.visible ? Theme.spacingM : 0
+                    anchors.bottom: parent.bottom
                     report: root.report
                     selectionKind: root.selection.kind
                     selection: root.selection

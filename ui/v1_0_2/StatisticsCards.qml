@@ -16,9 +16,10 @@ Grid {
     readonly property real tileHeight: Math.max(total.implicitHeight, average.implicitHeight, peak.implicitHeight)
     MetricTile {
         id: total
-        width: root.tileWidth; height: root.tileHeight
+        width: root.tileWidth; height: compact ? implicitHeight : root.tileHeight
         label: I18n.trFor("wellbeingInsights", "Total usage")
         iconName: "schedule"; prominent: true
+        compact: root.day && !root.appMode
         value: root.report ? Dates.compactDuration(root.report.current.total) : "—"
         delta: root.report?.total_delta; comparison: root.report?.comparison; omitComparison: root.allTime
     }

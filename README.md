@@ -33,6 +33,8 @@ dms ipc call dash open plugin_wellbeingInsights
 
 The **dashboard tab** shows today's total, the automatic delta against yesterday, and a scrollable list of apps used today. Use **Open insights** to open the full window, or select an app to open its Today statistics.
 
+In **Insights** or **Apps**, use **Search apps** or Ctrl+F. You can type part of a name or source ID, use several words in any order, and omit accents. Insights searches the selected period. Apps searches the full archive, including original names and IDs of combined apps.
+
 The **overview card** is smaller, adapts its number of app rows to available height, and opens the full window.
 
 The **desktop window** has three persistent destinations: **Insights**, **Apps**, and **Archive**. Wide windows use a DMS navigation rail; narrow windows use labeled horizontal navigation. Each destination keeps its state during the visit, and the window title is shown once. Period/calendar controls appear only in their relevant context. General opening starts on **Today**, resetting calendar drafts, search, scroll position, and detail selection. An app-specific opening also selects Today and that app. Minimize/restore retains the current view.
@@ -127,7 +129,7 @@ QT_QPA_PLATFORM=offscreen qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v1_0_1/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v1_0_2/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.

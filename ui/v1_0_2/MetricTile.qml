@@ -14,6 +14,7 @@ DCard {
     property bool omitComparison: false
     property bool showDelta: true
     property bool prominent: false
+    property bool compact: false
     Accessible.name: label + ", " + value
     color: Theme.surfaceContainerHigh
     border.width: Theme.outlineWidth
@@ -24,7 +25,7 @@ DCard {
     Column {
         id: labels
         width: parent.width
-        spacing: Theme.spacingM
+        spacing: Theme.spacingS
         Row {
             width: parent.width
             spacing: Theme.spacingS
@@ -38,21 +39,25 @@ DCard {
                 elide: Text.ElideRight
             }
         }
-        StyledText {
+        Flow {
             width: parent.width
-            text: root.value
-            font.pixelSize: root.prominent ? Theme.fontSizeDisplay : Theme.fontSizeXXLarge
-            font.weight: Theme.fontWeightMedium
-            color: root.contentColor
-            minimumPixelSize: Theme.fontSizeLarge
-            fontSizeMode: Text.HorizontalFit
-            elide: Text.ElideRight
-        }
-        DeltaBadge {
-            width: Math.min(implicitWidth, parent.width)
-            visible: root.showDelta && !root.omitComparison
-            delta: root.delta
-            comparison: root.comparison
+            spacing: Theme.spacingS
+            StyledText {
+                width: root.compact ? Math.min(implicitWidth, parent.width) : parent.width
+                text: root.value
+                font.pixelSize: root.prominent && !root.compact ? Theme.fontSizeDisplay : Theme.fontSizeXXLarge
+                font.weight: Theme.fontWeightMedium
+                color: root.contentColor
+                minimumPixelSize: Theme.fontSizeLarge
+                fontSizeMode: Text.HorizontalFit
+                elide: Text.ElideRight
+            }
+            DeltaBadge {
+                width: Math.min(implicitWidth, parent.width)
+                visible: root.showDelta && !root.omitComparison
+                delta: root.delta
+                comparison: root.comparison
+            }
         }
         StyledText {
             visible: !root.showDelta && root.detail !== ""

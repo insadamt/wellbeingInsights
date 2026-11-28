@@ -5,6 +5,7 @@ import hashlib
 
 from icons import copy_icon, icon_url
 from schema import ensure_source
+from app_search import search_filter
 
 
 def resolve_id(db, identifier):
@@ -26,10 +27,9 @@ def app_info(db, identifier):
 def catalog_page(db, payload):
     limit = max(1, min(50, int(payload.get("limit", 50))))
     offset = max(0, int(payload.get("offset", 0)))
-    search = str(payload.get("search", "")).strip().lower()
-    clause = "EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id) AND (instr(lower(i.name),?)>0 OR EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id AND instr(lower(s.raw_id),?)>0))"
-    total = db.execute("SELECT COUNT(*) FROM identities i WHERE " + clause, (search, search)).fetchone()[0]
-    rows = db.execute("SELECT id FROM identities i WHERE " + clause + " ORDER BY lower(name),id LIMIT ? OFFSET ?", (search, search, limit, offset))
+    clause = "EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id)" + search_filter(db, payload.get("search", ""))
+    total = db.execute("SELECT COUNT(*) FROM identities i WHERE " + clause).fetchone()[0]
+    rows = db.execute("SELECT id FROM identities i WHERE " + clause + " ORDER BY lower(name),id LIMIT ? OFFSET ?", (limit, offset))
     undo = undo_preview(db)
     return {"apps": [app_info(db, row[0]) for row in rows], "total": total, "offset": offset,
             "request_token": payload.get("request_token"), "undo_available": undo is not None,

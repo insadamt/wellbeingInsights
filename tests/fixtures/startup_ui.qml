@@ -4,7 +4,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
-import "Plugin/ui/v1_0_1" as UI
+import "Plugin/ui/v1_0_2" as UI
 
 ShellRoot {
     id: root
@@ -80,6 +80,17 @@ ShellRoot {
                     const overview = root.locate(root.view, item => item.objectName === "wellbeingOverview");
                     if (details.width !== overview.width || overview.visible) throw new Error("Insights details did not use the full page");
                     root.view.closeApp();
+                    const usageSearch = root.locate(root.view, item => item.objectName === "wellbeingUsageSearch");
+                    usageSearch.text = "editor test";
+                    if (overview.model !== 2 || !overview.filtering) throw new Error("Today search did not replace the overview with matching apps");
+                    usageSearch.text = "no-such-fixture-app";
+                    if (overview.model !== 0) throw new Error("Today search kept rows from the previous term");
+                    usageSearch.text = "editor test";
+                    usageSearch.accepted();
+                    if (!root.view.detailsOpen) throw new Error("Enter in search did not open a matching app");
+                    root.view.closeApp();
+                    usageSearch.text = "";
+                    if (overview.filtering || overview.model !== 160) throw new Error("Clearing search did not restore the overview");
                     const periods = root.locate(root.navigation(), item => typeof item.selectItem === "function");
                     if (!periods || periods.width !== root.navigation().width || periods.height <= 0) throw new Error("Period segments did not fill the toolbar");
                     periods.selectItem(1);

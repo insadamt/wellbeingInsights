@@ -5,6 +5,7 @@ from catalog import app_info, resolve_id, selected_identities, membership_signat
 from periods import DAY, month_start, periods
 from snapshots import aggregate, totals_sql
 from store import day_counters, metadata, parse_date
+from app_search import search_filter, source_search_fields
 
 
 def delta(current, previous, available):
@@ -29,11 +30,11 @@ def app_page(db, payload, available=None, total=None):
     current, args = totals_sql(db, kind, start, end, today, first_day, direct)
     previous, prior_args = totals_sql(db, kind, prior_start, prior_end, today, first_day, direct)
     prefix = f"WITH current AS ({current}),previous AS ({previous}),ids AS (SELECT app_id FROM current UNION SELECT app_id FROM previous) "
-    selection = "FROM ids JOIN identities i ON i.id=ids.app_id LEFT JOIN current c ON c.app_id=ids.app_id LEFT JOIN previous p ON p.app_id=ids.app_id WHERE (instr(lower(i.name),?)>0 OR EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id AND instr(lower(s.raw_id),?)>0))"
+    selection = "FROM ids JOIN identities i ON i.id=ids.app_id LEFT JOIN current c ON c.app_id=ids.app_id LEFT JOIN previous p ON p.app_id=ids.app_id WHERE 1"
+    selection += search_filter(db, payload.get("search", ""))
     if payload.get("current_only"):
         selection += " AND COALESCE(c.seconds,0)>0"
-    search = str(payload.get("search", "")).strip().lower()
-    args = [*args, *prior_args, search, search]
+    args = [*args, *prior_args]
     count = db.execute(prefix + "SELECT COUNT(*) " + selection, args).fetchone()[0]
     limit = max(1, min(50, int(payload.get("limit", 50))))
     offset = max(0, int(payload.get("offset", 0)))
@@ -92,6 +93,7 @@ def today_basis(db, date):
     for key in set(aliases.values()) | set(previous_apps):
         info = app_info(db, key)
         identities[key] = {field: info[field] for field in ("id", "canonical_id", "name", "icon", "source_ids")}
+        identities[key]["search_aliases"] = " ".join(" ".join(source_search_fields(source)) for source in info["sources"])
     return {"counters": day_counters(db, date), "previous_apps": previous_apps,
             "aliases": aliases, "identities": identities}
 

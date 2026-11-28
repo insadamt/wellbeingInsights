@@ -1,7 +1,7 @@
 // Bounded page-cache and asynchronous identity checks; depends only on QtTest and the real page-cache component.
 import QtQuick
 import QtTest
-import "../ui/v1_0_1" as UI
+import "../ui/v1_0_2" as UI
 
 TestCase {
     id: test
@@ -20,6 +20,7 @@ TestCase {
     UI.AppPageCache { id: cache; controller: controller; live: true }
     function init() {
         controller.results = {}; controller.requests = [];
+        cache.search = "";
         cache.report = {apps: [{id: "seed"}], apps_total: 500};
         cache.reset(); controller.requests = [];
     }
@@ -60,5 +61,32 @@ TestCase {
         cache.requestPage(4);
         compare(controller.requests.length, 0);
         cache.live = true;
+    }
+    function test_searchUsesFoldedTermsAndSourceAliasesForToday() {
+        cache.report = {today_apps: [
+            {id: "editor", name: "Éditeur Pro", source_ids: ["org.example.editor-pro"]},
+            {id: "work", name: "Work", search_aliases: "Éditeur Studio org.example.Studio"}
+        ]};
+        cache.search = "  PRO  editeur ";
+        compare(cache.total, 1);
+        compare(cache.row(0).id, "editor");
+        cache.search = "work example.studio editeur";
+        compare(cache.total, 1);
+        compare(cache.row(0).id, "work");
+        compare(controller.requests.length, 0);
+    }
+    function test_archivedSearchKeepsOnlyCurrentResults() {
+        cache.search = "editor";
+        verify(cache.searching);
+        tryVerify(() => controller.requests.length === 1);
+        const old = controller.requests[0];
+        cache.search = "studio";
+        controller.reply(old, "old");
+        verify(cache.searching);
+        compare(cache.row(0), null);
+        tryVerify(() => controller.requests.length === 2);
+        controller.reply(controller.requests[1], "new");
+        verify(!cache.searching);
+        compare(cache.row(0).id, "new0");
     }
 }

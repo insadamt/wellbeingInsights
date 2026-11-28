@@ -1,5 +1,6 @@
 // Three 50-row pages with generation guards; depends on the daemon's app_list operation.
 import QtQuick
+import "AppSearch.js" as Search
 
 Item {
     id: root
@@ -11,6 +12,10 @@ Item {
     property var report: null
     property bool live: false
     property string search: ""
+    readonly property string searchKey: Search.normalize(search)
+    property string appliedSearch: ""
+    property bool searchFailed: false
+    readonly property bool searching: !searchFailed && (searchKey !== appliedSearch || (!!searchKey && !!pending[0] && !pages[0]))
     property string generation: ""
     property int serial: 0
     property var pages: ({})
@@ -21,7 +26,11 @@ Item {
     property var order: []
     property int total: 0
     onReportChanged: refreshReport()
-    onSearchChanged: debounce.restart()
+    onSearchKeyChanged: {
+        searchFailed = false;
+        if (report?.today_apps || !searchKey) reset();
+        else debounce.restart();
+    }
     onLiveChanged: {
         if (!live || !report || report.today_apps) return;
         if (!pages[0]) requestPage(0);
@@ -29,7 +38,7 @@ Item {
     }
 
     function reportContext() {
-        return JSON.stringify([report?.period, report?.current?.start, report?.current?.end, search, currentOnly]);
+        return JSON.stringify([report?.period, report?.current?.start, report?.current?.end, searchKey, currentOnly]);
     }
     function refreshReport() {
         if (report?.today_apps || contextKey.endsWith(":live")) { reset(); return; }
@@ -40,15 +49,18 @@ Item {
         for (const page of Object.keys(pages)) dirty[page] = true;
         dirtyPages = dirty;
         // Keep visible rows while refreshing their pages so the list model never collapses to zero.
-        if (!search && !currentOnly) {
+        if (!appliedSearch && !currentOnly) {
             total = report.apps_total ?? report.apps?.length ?? 0;
             const next = Object.assign({}, pages);
             if (next[0]) { next[0] = report.apps ?? []; delete dirtyPages[0]; }
             pages = next;
         } else pages = Object.assign({}, pages);
-        if (live && (currentOnly || search) && !pages[0]) requestPage(0);
+        if (live && (currentOnly || appliedSearch) && !pages[0]) requestPage(0);
     }
     function reset() {
+        debounce.stop();
+        appliedSearch = searchKey;
+        searchFailed = false;
         contextKey = reportContext() + (report?.today_apps ? ":live" : "");
         dirtyPages = {};
         generation = "apps:" + Date.now() + ":" + (++serial) + ":";
@@ -57,29 +69,33 @@ Item {
             total = localRows().length;
             return;
         }
-        total = search || currentOnly ? 0 : report?.apps_total ?? report?.apps?.length ?? 0;
-        if (!search && !currentOnly && report) { pages = {0: report.apps ?? []}; order = [0]; }
+        total = appliedSearch || currentOnly ? 0 : report?.apps_total ?? report?.apps?.length ?? 0;
+        if (!appliedSearch && !currentOnly && report) { pages = {0: report.apps ?? []}; order = [0]; }
         else if (report && live) requestPage(0);
     }
     readonly property var liveRows: report?.today_apps ? localRows() : null
     function localRows() {
-        const term = search.trim().toLowerCase();
+        const terms = searchKey ? searchKey.split(" ") : [];
         return (report?.today_apps ?? []).filter(app => (!currentOnly || app.seconds > 0)
-            && (!term || (app.name ?? "").toLowerCase().includes(term)
-                || (app.source_ids ?? []).some(id => id.toLowerCase().includes(term))));
+            && Search.matches(app, terms));
     }
-    function row(index) { return liveRows ? liveRows[index] ?? null : pages[Math.floor(index / 50)]?.[index % 50] ?? null; }
+    function row(index) {
+        if (liveRows) return liveRows[index] ?? null;
+        if (appliedSearch !== searchKey) return null;
+        return pages[Math.floor(index / 50)]?.[index % 50] ?? null;
+    }
     function requestRow(index) { if (index >= 0) requestPage(Math.floor(index / 50)); }
     function requestPage(page) {
-        if (!live || !controller || !report || report.today_apps || (pages[page] && !dirtyPages[page]) || pending[page]) return;
+        if (!live || !controller || !report || report.today_apps || appliedSearch !== searchKey || (pages[page] && !dirtyPages[page]) || pending[page]) return;
         const slot = page % 3;
         const nextPending = Object.assign({}, pending);
         if (slots[slot] !== undefined) delete nextPending[slots[slot]];
         nextPending[page] = true; pending = nextPending;
         slots = Object.assign({}, slots, {[slot]: page});
-        controller.requestOperation(Object.assign({}, selection, {operation: "app_list", current_only: currentOnly, search: search, offset: page * 50, limit: 50, request_token: generation + page}), resultPrefix + slot);
+        controller.requestOperation(Object.assign({}, selection, {operation: "app_list", current_only: currentOnly, search: appliedSearch, offset: page * 50, limit: 50, request_token: generation + page}), resultPrefix + slot);
     }
     function accept() {
+        if (appliedSearch !== searchKey) return;
         for (let slot = 0; slot < 3; slot++) {
             const result = controller?.results[resultPrefix + slot];
             if (!result?.request_token?.startsWith(generation)) continue;
@@ -91,8 +107,17 @@ Item {
             const nextDirty = Object.assign({}, dirtyPages); delete nextDirty[page]; dirtyPages = nextDirty;
             const nextPending = Object.assign({}, pending); delete nextPending[page];
             pending = nextPending; order = nextOrder; total = result.total; pages = next;
+            if (page === 0) searchFailed = false;
         }
     }
     Timer { id: debounce; interval: 150; onTriggered: root.reset() }
-    Connections { target: root.controller; function onResultsChanged() { root.accept(); } }
+    Connections {
+        target: root.controller
+        ignoreUnknownSignals: true
+        function onResultsChanged() { root.accept(); }
+        function onErrorMessageChanged() {
+            if (root.appliedSearch && root.pending[0] && !root.pages[0] && root.controller.errorMessage)
+                root.searchFailed = true;
+        }
+    }
 }
