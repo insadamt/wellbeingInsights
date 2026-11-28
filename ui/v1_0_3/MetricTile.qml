@@ -1,4 +1,4 @@
-// Neutral metric card with a clear value hierarchy; depends on DMS card roles and DeltaBadge.
+// Metric card with a readable value and comparison. Depends on DMS card roles and ComparisonLine.
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
@@ -11,6 +11,7 @@ DCard {
     property string iconName: "schedule"
     property var delta: null
     property var comparison: null
+    property string period: "day"
     property bool omitComparison: false
     property bool showDelta: true
     property bool prominent: false
@@ -39,25 +40,22 @@ DCard {
                 elide: Text.ElideRight
             }
         }
-        Flow {
+        StyledText {
             width: parent.width
-            spacing: Theme.spacingS
-            StyledText {
-                width: root.compact ? Math.min(implicitWidth, parent.width) : parent.width
-                text: root.value
-                font.pixelSize: root.prominent && !root.compact ? Theme.fontSizeDisplay : Theme.fontSizeXXLarge
-                font.weight: Theme.fontWeightMedium
-                color: root.contentColor
-                minimumPixelSize: Theme.fontSizeLarge
-                fontSizeMode: Text.HorizontalFit
-                elide: Text.ElideRight
-            }
-            DeltaBadge {
-                width: Math.min(implicitWidth, parent.width)
-                visible: root.showDelta && !root.omitComparison
-                delta: root.delta
-                comparison: root.comparison
-            }
+            text: root.value
+            font.pixelSize: root.prominent && !root.compact ? Theme.fontSizeDisplay : Theme.fontSizeXXLarge
+            font.weight: Theme.fontWeightMedium
+            color: root.contentColor
+            minimumPixelSize: Theme.fontSizeLarge
+            fontSizeMode: Text.HorizontalFit
+            elide: Text.ElideRight
+        }
+        ComparisonLine {
+            width: parent.width
+            visible: root.showDelta && !root.omitComparison && text !== ""
+            period: root.period
+            delta: root.delta
+            comparison: root.comparison
         }
         StyledText {
             visible: !root.showDelta && root.detail !== ""

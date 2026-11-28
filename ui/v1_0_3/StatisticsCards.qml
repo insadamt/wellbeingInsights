@@ -20,6 +20,7 @@ Grid {
         label: I18n.trFor("wellbeingInsights", "Total usage")
         iconName: "schedule"; prominent: true
         compact: root.day && !root.appMode
+        period: root.report?.period ?? root.period
         value: root.report ? Dates.compactDuration(root.report.current.total) : "—"
         delta: root.report?.total_delta; comparison: root.report?.comparison; omitComparison: root.allTime
     }
@@ -29,6 +30,7 @@ Grid {
         width: root.tileWidth; height: root.tileHeight
         label: I18n.trFor("wellbeingInsights", "Daily average")
         iconName: "query_stats"
+        period: root.report?.period ?? root.period
         value: root.report ? Dates.compactDuration(root.report.current.average) : "—"
         delta: root.report?.average_delta; comparison: root.report?.comparison; omitComparison: root.allTime
     }

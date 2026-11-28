@@ -1,7 +1,7 @@
 // Pure UI logic regression cases; depends on QtTest, no shell or compositor is started.
 import QtQuick
 import QtTest
-import "../ui/v1_0_2/Presentation.js" as Format
+import "../ui/v1_0_3/Presentation.js" as Format
 
 TestCase {
     name: "WellbeingFormat"
@@ -14,9 +14,10 @@ TestCase {
         verify(label.includes(":"));
     }
     function test_fullPeriodDelta() {
-        compare(Format.delta({seconds: -2700, percent: -75}), "−45m · -75.0%");
-        compare(Format.delta({seconds: 600, percent: null}), "+10m · —");
-        compare(Format.delta({seconds: 3300, percent: 8.5}), "+55m · +8.5%");
+        compare(Format.delta({seconds: -2700, percent: -75}), "−45m (−75.0%)");
+        compare(Format.delta({seconds: 600, percent: null}), "+10m");
+        compare(Format.delta({seconds: 3300, percent: 8.5}), "+55m (+8.5%)");
+        compare(Format.delta({seconds: -28, percent: null}), "−28s");
         compare(Format.delta({seconds: null, percent: null}), "—");
     }
 

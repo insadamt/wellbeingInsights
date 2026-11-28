@@ -280,7 +280,7 @@ Item {
             readonly property bool suggestion: (modelData?.apps?.length ?? 0) === 2
             readonly property var app: (suggestion ? modelData.apps[0] : modelData) ?? ({})
             width: list.width
-            height: Math.max(Theme.iconSizeLarge, words.implicitHeight, rowActions.implicitHeight) + Theme.spacingS * 2
+            height: Math.max(image.implicitHeight, words.implicitHeight, rowActions.implicitHeight) + Theme.spacingM * 2
             firstInGroup: index === 0
             lastInGroup: index === list.count - 1
             isSelected: !suggestion && root.selectedIds.includes(app.canonical_id)
@@ -304,14 +304,14 @@ Item {
                 tooltipText: row.isSelected ? I18n.trFor("wellbeingInsights", "Deselect %1").arg(row.app.name) : I18n.trFor("wellbeingInsights", "Select %1").arg(row.app.name)
                 onClicked: { list.currentIndex = row.index; root.toggleApp(row.app.canonical_id); }
             }
-            ArchivedAppIcon { id: image; anchors.left: selectBox.visible ? selectBox.right : parent.left; anchors.leftMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter; app: row.app; iconSize: Theme.iconSizeLarge }
+            ArchivedAppIcon { id: image; anchors.left: selectBox.visible ? selectBox.right : parent.left; anchors.leftMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter; app: row.app; iconSize: Math.max(Theme.iconSizeLarge, Theme.fontSizeLarge * 2.25) }
             Column {
                 id: words
                 anchors.left: image.right; anchors.leftMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(0, parent.width - x - rowActions.width - Theme.spacingL)
                 spacing: Theme.spacingXS
-                StyledText { width: parent.width; text: row.suggestion ? row.app.name + " + " + row.modelData.apps[1].name : row.app.name ?? ""; color: row.contentColor; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
-                StyledText { width: parent.width; text: row.suggestion ? I18n.trFor("wellbeingInsights", row.modelData.reason) : (row.app.source_ids ?? []).join(", "); color: row.supportingContentColor; font.pixelSize: Theme.fontSizeSmall; elide: Text.ElideRight }
+                StyledText { width: parent.width; text: row.suggestion ? row.app.name + " + " + row.modelData.apps[1].name : row.app.name ?? ""; color: row.contentColor; font.pixelSize: Theme.fontSizeXLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
+                StyledText { width: parent.width; text: row.suggestion ? I18n.trFor("wellbeingInsights", row.modelData.reason) : (row.app.source_ids ?? []).join(", "); color: row.supportingContentColor; font.pixelSize: Theme.fontSizeMedium; elide: Text.ElideRight }
             }
             Row {
                 id: rowActions
@@ -362,7 +362,7 @@ Item {
             id: previewBody
             width: parent.width
             spacing: Theme.spacingM
-            MetricTile { width: parent.width; label: I18n.trFor("wellbeingInsights", "Combined selected period"); value: root.preview ? Format.compactDuration(root.preview.selected.current.total) : "—"; delta: root.preview?.selected.total_delta; comparison: root.preview?.selected.comparison; omitComparison: root.selection.kind === "all" }
+            MetricTile { width: parent.width; label: I18n.trFor("wellbeingInsights", "Combined selected period"); value: root.preview ? Format.compactDuration(root.preview.selected.current.total) : "—"; period: root.preview?.selected.period ?? root.selection.kind; delta: root.preview?.selected.total_delta; comparison: root.preview?.selected.comparison; omitComparison: root.selection.kind === "all" }
             MetricTile { width: parent.width; label: I18n.trFor("wellbeingInsights", "Combined all time"); value: root.preview ? Format.compactDuration(root.preview.all_time.current.total) : "—"; omitComparison: true }
             DTextField { id: nameField; objectName: "wellbeingMergeName"; width: parent.width; labelText: I18n.trFor("wellbeingInsights", "Combined display name") }
             StyledText {

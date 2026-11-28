@@ -7,7 +7,8 @@ function duration(seconds) { return Shared.duration(seconds); }
 function delta(value) {
     if (value?.seconds === null || value?.seconds === undefined)
         return "—";
-    return deltaTime(value) + " · " + deltaPercent(value);
+    const time = deltaTime(value);
+    return value.percent == null ? time : time + " (" + deltaPercent(value) + ")";
 }
 function deltaTime(value) {
     if (value?.seconds === null || value?.seconds === undefined)
@@ -15,7 +16,12 @@ function deltaTime(value) {
     const sign = value.seconds > 0 ? "+" : value.seconds < 0 ? "−" : "";
     return sign + compactDuration(value.seconds);
 }
-function deltaPercent(value) { return value?.percent === null || value?.percent === undefined ? "—" : (value.percent > 0 ? "+" : "") + value.percent.toFixed(1) + "%"; }
+function deltaPercent(value) {
+    if (value?.percent == null) return "—";
+    const rounded = Math.abs(value.percent).toFixed(1);
+    const sign = Number(rounded) === 0 ? "" : value.percent < 0 ? "−" : "+";
+    return sign + rounded + "%";
+}
 function shifted(selection, direction) { return Shared.shifted(selection, direction); }
 
 function parseDate(value) {
@@ -36,7 +42,9 @@ function validSelection(selection, today) {
 }
 
 function compactDuration(seconds) {
-    const minutes = Math.floor(Math.abs(seconds || 0) / 60);
+    const wholeSeconds = Math.floor(Math.abs(seconds || 0));
+    if (wholeSeconds > 0 && wholeSeconds < 60) return wholeSeconds + "s";
+    const minutes = Math.floor(wholeSeconds / 60);
     return minutes < 60 ? minutes + "m" : Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
 }
 

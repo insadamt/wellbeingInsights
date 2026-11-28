@@ -2,17 +2,17 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import "ui/v1_0_2" as UI
+import "ui/v1_0_3" as UI
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
-import "ui/v1_0_2/Presentation.js" as Format
+import "ui/v1_0_3/Presentation.js" as Format
 
 DashCardComponent {
     id: root
     readonly property var controller: pluginService?.getGlobalVar(pluginId, "controller", null) ?? null
     readonly property var report: controller?.todaySnapshot ?? null
-    readonly property real summaryHeight: Theme.fontSizeXXLarge + delta.implicitHeight + Theme.spacingS * 2
+    readonly property real summaryHeight: totalRow.implicitHeight + (comparisonLine.visible ? comparisonLine.height + Theme.spacingS : 0) + Theme.spacingS
     readonly property int visibleAppCount: Math.max(0, Math.min(3, Math.floor((height - pad * 2 - Theme.fontSizeMedium - summaryHeight) / (Theme.iconSize + Theme.spacingS))))
     title: I18n.trFor(pluginId, "Screen time")
     Accessible.description: I18n.trFor(pluginId, "Open insights")
@@ -27,6 +27,7 @@ DashCardComponent {
         width: parent.width
         spacing: Theme.spacingS
         Row {
+            id: totalRow
             width: parent.width
             spacing: Theme.spacingS
             DIcon { anchors.verticalCenter: parent.verticalCenter; name: "schedule"; size: Theme.iconSizeMedium; color: root.contentColor }
@@ -40,7 +41,7 @@ DashCardComponent {
             }
             DIcon { anchors.verticalCenter: parent.verticalCenter; name: "open_in_new"; size: Theme.iconSizeMedium; color: root.mutedColor }
         }
-        UI.DeltaBadge { id: delta; width: Math.min(implicitWidth, parent.width); delta: root.report?.total_delta; comparison: root.report?.comparison }
+        UI.ComparisonLine { id: comparisonLine; width: parent.width; visible: text !== ""; delta: root.report?.total_delta; comparison: root.report?.comparison }
         Repeater {
             model: root.live ? (root.report?.apps ?? []).filter(app => app.seconds > 0).slice(0, root.visibleAppCount) : []
             Row {
