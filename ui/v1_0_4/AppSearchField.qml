@@ -6,7 +6,6 @@ import qs.DCommon.Widgets
 DTextField {
     labelText: I18n.trFor("wellbeingInsights", "Search apps")
     leftIconName: "search"
-    outlined: true
     showClearButton: true
 
     function focusSearch() {

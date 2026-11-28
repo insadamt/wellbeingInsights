@@ -34,7 +34,7 @@ DListView {
         appRequested(app.canonical_id ?? app.id);
     }
     clip: true
-    spacing: Theme.spacingXXS
+    spacing: Theme.spacingXS
     model: filtering && (searching || cache.searchFailed) ? 0 : cache.total
     reuseItems: true
     fadeInitialRows: false
@@ -69,6 +69,7 @@ DListView {
             width: parent.width
             spacing: Theme.spacingS
             visible: !root.filtering || !root.searching && !cache.searchFailed && cache.total > 0
+            DIcon { name: "apps"; size: Theme.iconSizeMedium; color: Theme.primary }
             StyledText { text: root.filtering ? I18n.trFor("wellbeingInsights", "Matching apps") : I18n.trFor("wellbeingInsights", "App usage"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
             StyledText { anchors.verticalCenter: parent.verticalCenter; visible: cache.total > 0; text: String(cache.total); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall }
         }
@@ -90,6 +91,8 @@ DListView {
         width: root.width
         app: cache.row(index) ?? ({id: "", name: I18n.trFor("wellbeingInsights", "Loading…"), seconds: 0, share: 0})
         enabled: !!cache.row(index)
+        comparison: root.shown?.comparison
+        period: root.shown?.period ?? root.selectionKind
         omitComparison: root.shown?.period === "all"
         firstInGroup: index === 0
         lastInGroup: index === cache.total - 1

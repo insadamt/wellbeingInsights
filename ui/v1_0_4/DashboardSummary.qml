@@ -44,8 +44,11 @@ DashTabComponent {
                 width: parent.width
                 spacing: Theme.spacingS
                 StyledText { text: I18n.trFor(root.pluginId, "Screen time"); color: Theme.surfaceVariantText }
-                StyledText { text: root.report ? Format.compactDuration(root.report.current.total) : "—"; color: Theme.surfaceText; font.pixelSize: Theme.fontSizeXXLarge; font.weight: Theme.fontWeightMedium }
-                ComparisonLine { width: parent.width; visible: text !== ""; delta: root.report?.total_delta; comparison: root.report?.comparison }
+                Flow {
+                    width: parent.width; spacing: Theme.spacingM
+                    StyledText { text: root.report ? Format.compactDuration(root.report.current.total) : "—"; color: Theme.surfaceText; font.pixelSize: Theme.fontSizeXXLarge; font.weight: Theme.fontWeightMedium }
+                    DeltaBadge { delta: root.report?.total_delta; comparison: root.report?.comparison }
+                }
             }
         }
         Row {

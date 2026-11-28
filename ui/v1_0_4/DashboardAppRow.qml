@@ -17,7 +17,7 @@ DListItem {
     ArchivedAppIcon {
         id: appIcon
         app: root.app
-        iconSize: Math.max(Theme.iconSizeLarge, Theme.fontSizeLarge * 2.25)
+        iconSize: Theme.iconSizeLarge
         anchors.left: parent.left
         anchors.leftMargin: Theme.spacingM
         anchors.verticalCenter: parent.verticalCenter
@@ -36,14 +36,12 @@ DListItem {
             StyledText {
                 width: Math.max(0, parent.width - durationLabel.width - parent.spacing)
                 text: root.app.name || root.app.id
-                font.pixelSize: Theme.fontSizeLarge
                 font.weight: Theme.fontWeightMedium
                 elide: Text.ElideRight
             }
             StyledText {
                 id: durationLabel
                 text: Format.compactDuration(root.app.seconds)
-                font.pixelSize: Theme.fontSizeLarge
                 font.weight: Theme.fontWeightMedium
             }
         }
@@ -66,7 +64,7 @@ DListItem {
             StyledText {
                 id: shareLabel
                 text: (root.app.share || 0).toLocaleString(Qt.locale(), "f", 1) + "%"
-                font.pixelSize: Theme.fontSizeMedium
+                font.pixelSize: Theme.fontSizeSmall
                 color: Theme.surfaceVariantText
             }
         }
@@ -76,7 +74,7 @@ DListItem {
         anchors.right: parent.right
         anchors.rightMargin: Theme.spacingM
         anchors.verticalCenter: parent.verticalCenter
-        name: I18n.isRtl ? "chevron_left" : "chevron_right"
+        name: "chevron_right"
         size: Theme.iconSizeSmall
         color: Theme.surfaceVariantText
     }

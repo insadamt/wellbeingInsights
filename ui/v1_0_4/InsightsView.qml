@@ -164,25 +164,18 @@ DashTabComponent {
         }
     }
 
-    Item {
-        id: contentFrame
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(parent.width, Theme.fontSizeMedium * 88)
-        height: parent.height
-    }
     SectionNavigation {
         id: destinations
-        anchors.left: contentFrame.left
         section: root.currentSection
         rail: root.sidebar
-        width: root.sidebar ? 144 : contentFrame.width
+        width: root.sidebar ? 144 : root.width
         onSectionRequested: section => root.navigate(section)
     }
     Item {
         id: body
-        anchors.left: root.sidebar ? destinations.right : contentFrame.left
+        anchors.left: root.sidebar ? destinations.right : parent.left
         anchors.leftMargin: root.sidebar ? Theme.spacingL : 0
-        anchors.right: contentFrame.right
+        anchors.right: parent.right
         anchors.top: root.sidebar ? parent.top : destinations.bottom
         anchors.topMargin: root.sidebar ? 0 : Theme.spacingM
         anchors.bottom: parent.bottom

@@ -7,7 +7,7 @@ import qs.Modals.Common
 import "Presentation.js" as Format
 import "AppSearch.js" as Search
 
-Item {
+DCard {
     id: root
     objectName: "wellbeingAppManager"
     required property var controller
@@ -268,7 +268,7 @@ Item {
         width: parent.width
         visible: !root.reviewing
         clip: true
-        spacing: Theme.spacingXXS
+        spacing: Theme.spacingXS
         fadeInitialRows: false
         model: root.mode === "suggestions" ? root.matches?.suggestions ?? []
             : root.catalogUpdating && !root.reviewing ? [] : root.catalog?.apps ?? []
@@ -304,14 +304,14 @@ Item {
                 tooltipText: row.isSelected ? I18n.trFor("wellbeingInsights", "Deselect %1").arg(row.app.name) : I18n.trFor("wellbeingInsights", "Select %1").arg(row.app.name)
                 onClicked: { list.currentIndex = row.index; root.toggleApp(row.app.canonical_id); }
             }
-            ArchivedAppIcon { id: image; anchors.left: selectBox.visible ? selectBox.right : parent.left; anchors.leftMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter; app: row.app; iconSize: Math.max(Theme.iconSizeLarge, Theme.fontSizeLarge * 2.25) }
+            ArchivedAppIcon { id: image; anchors.left: selectBox.visible ? selectBox.right : parent.left; anchors.leftMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter; app: row.app; iconSize: Theme.iconSizeLarge }
             Column {
                 id: words
                 anchors.left: image.right; anchors.leftMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(0, parent.width - x - rowActions.width - Theme.spacingL)
                 spacing: Theme.spacingXS
-                StyledText { width: parent.width; text: row.suggestion ? row.app.name + " + " + row.modelData.apps[1].name : row.app.name ?? ""; color: row.contentColor; font.pixelSize: Theme.fontSizeXLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
-                StyledText { width: parent.width; text: row.suggestion ? I18n.trFor("wellbeingInsights", row.modelData.reason) : (row.app.source_ids ?? []).join(", "); color: row.supportingContentColor; font.pixelSize: Theme.fontSizeMedium; elide: Text.ElideRight }
+                StyledText { width: parent.width; text: row.suggestion ? row.app.name + " + " + row.modelData.apps[1].name : row.app.name ?? ""; color: row.contentColor; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
+                StyledText { width: parent.width; text: row.suggestion ? I18n.trFor("wellbeingInsights", row.modelData.reason) : (row.app.source_ids ?? []).join(", "); color: row.supportingContentColor; font.pixelSize: Theme.fontSizeSmall; elide: Text.ElideRight }
             }
             Row {
                 id: rowActions

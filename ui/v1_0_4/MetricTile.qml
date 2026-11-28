@@ -1,4 +1,4 @@
-// Metric card with a readable value and comparison. Depends on DMS card roles and ComparisonLine.
+// Neutral metric card with a clear value hierarchy; depends on DMS card roles and DeltaBadge.
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
@@ -15,7 +15,6 @@ DCard {
     property bool omitComparison: false
     property bool showDelta: true
     property bool prominent: false
-    property bool compact: false
     Accessible.name: label + ", " + value
     color: Theme.surfaceContainerHigh
     border.width: Theme.outlineWidth
@@ -26,7 +25,7 @@ DCard {
     Column {
         id: labels
         width: parent.width
-        spacing: Theme.spacingS
+        spacing: Theme.spacingM
         Row {
             width: parent.width
             spacing: Theme.spacingS
@@ -43,19 +42,19 @@ DCard {
         StyledText {
             width: parent.width
             text: root.value
-            font.pixelSize: root.prominent && !root.compact ? Theme.fontSizeDisplay : Theme.fontSizeXXLarge
+            font.pixelSize: root.prominent ? Theme.fontSizeDisplay : Theme.fontSizeXXLarge
             font.weight: Theme.fontWeightMedium
             color: root.contentColor
             minimumPixelSize: Theme.fontSizeLarge
             fontSizeMode: Text.HorizontalFit
             elide: Text.ElideRight
         }
-        ComparisonLine {
-            width: parent.width
-            visible: root.showDelta && !root.omitComparison && text !== ""
-            period: root.period
+        DeltaBadge {
+            width: Math.min(implicitWidth, parent.width)
+            visible: root.showDelta && !root.omitComparison
             delta: root.delta
             comparison: root.comparison
+            period: root.period
         }
         StyledText {
             visible: !root.showDelta && root.detail !== ""
