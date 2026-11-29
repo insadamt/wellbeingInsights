@@ -228,6 +228,14 @@ DCard {
         spacing: Theme.spacingS
         Flow {
             width: parent.width
+            visible: root.reviewing
+            spacing: Theme.spacingS
+            DButton { id: undoBack; visible: root.mode === "undo"; variant: "text"; iconName: I18n.isRtl ? "arrow_forward" : "arrow_back"; text: I18n.trFor("wellbeingInsights", "Back"); onClicked: root.closeUndo() }
+            DButton { id: previewBack; visible: root.mode === "preview"; variant: "text"; iconName: I18n.isRtl ? "arrow_forward" : "arrow_back"; text: I18n.trFor("wellbeingInsights", "Back"); onClicked: root.backFromPreview() }
+            DButton { objectName: "wellbeingSaveGroup"; visible: root.mode === "undo"; text: I18n.trFor("wellbeingInsights", "Save changes"); enabled: groupEditor.canSave; onClicked: groupEditor.save() }
+        }
+        Flow {
+            width: parent.width
             visible: !root.reviewing
             spacing: Theme.spacingS
             DButton { text: I18n.trFor("wellbeingInsights", "All apps"); variant: root.mode === "catalog" ? "tonal" : "text"; Accessible.selected: root.mode === "catalog"; onClicked: if (root.mode !== "catalog") root.showBrowser("catalog") }
@@ -482,8 +490,6 @@ DCard {
         spacing: Theme.spacingS
         DButton { visible: !root.reviewing && (root.totalRows > root.pageSize || root.offset > 0); enabled: !root.loading && root.offset >= root.pageSize; variant: "text"; text: I18n.trFor("wellbeingInsights", "Previous"); onClicked: root.movePage(-1) }
         DButton { visible: !root.reviewing && (root.totalRows > root.pageSize || root.offset > 0); enabled: !root.loading && root.offset + root.pageSize < root.totalRows; variant: "text"; text: I18n.trFor("wellbeingInsights", "Next"); onClicked: root.movePage(1) }
-        DButton { id: undoBack; visible: root.mode === "undo"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Back"); onClicked: root.closeUndo() }
-        DButton { id: previewBack; visible: root.mode === "preview"; variant: "text"; text: I18n.trFor("wellbeingInsights", "Back"); onClicked: root.backFromPreview() }
         DButton {
             visible: root.mode === "preview"
             objectName: "wellbeingConfirmMerge"

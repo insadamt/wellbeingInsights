@@ -19,6 +19,8 @@ DFlickable {
         iconPath = "";
         contentY = 0;
     }
+    readonly property bool canSave: !busy && groupName.text.trim().length > 0
+    function save() { if (canSave) saveRequested(groupName.text, chosenIcon, iconPath); }
     contentWidth: width
     contentHeight: body.implicitHeight
     clip: true
@@ -63,9 +65,20 @@ DFlickable {
                     DIcon { anchors.right: parent.right; anchors.bottom: parent.bottom; name: "check_circle"; size: Theme.iconSizeSmall; color: Theme.primary; visible: choice.isSelected }
                 }
             }
-            DButton { id: upload; text: I18n.trFor("wellbeingInsights", "Choose image"); iconName: "upload"; variant: "tonal"; enabled: !root.busy; onClicked: picker.show("icon", I18n.trFor("wellbeingInsights", "Choose group icon"), "") }
+            DListItem {
+                id: upload
+                objectName: "wellbeingChooseGroupImage"
+                width: 72; height: 64
+                firstInGroup: true; lastInGroup: true
+                enabled: !root.busy
+                Accessible.role: Accessible.Button
+                Accessible.name: I18n.trFor("wellbeingInsights", "Choose image")
+                border.width: visualFocus ? Theme.outlineWidth : 0
+                border.color: Theme.primary
+                onClicked: picker.show("icon", I18n.trFor("wellbeingInsights", "Choose group icon"), "")
+                DIcon { anchors.centerIn: parent; name: "upload"; size: Theme.iconSizeLarge; color: upload.contentColor }
+            }
         }
-        DButton { text: I18n.trFor("wellbeingInsights", "Save changes"); enabled: !root.busy && groupName.text.trim().length > 0; onClicked: root.saveRequested(groupName.text, root.chosenIcon, root.iconPath) }
         StyledText { text: I18n.trFor("wellbeingInsights", "Apps in group"); font.weight: Theme.fontWeightMedium }
         Repeater {
             model: root.group?.members ?? []

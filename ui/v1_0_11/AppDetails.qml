@@ -12,17 +12,26 @@ DCard {
     property var report: null
     property bool loading: false
     property bool live: false
-    property string backLabel: I18n.trFor("wellbeingInsights", "Back to apps")
+    property string backLabel: I18n.trFor("wellbeingInsights", "Back")
     onAppIdChanged: scroll.contentY = 0
     signal closeRequested()
     signal periodRequested(var selection)
     signal mergeRequested(string appId)
     function focusBack() { backButton.forceActiveFocus(); }
     ReportTransition { id: transition; incoming: root.report; live: root.live }
+    Flow {
+        id: detailActions
+        width: parent.width
+        spacing: Theme.spacingS
+        DButton { id: backButton; maximumWidth: parent.width; wrapText: true; iconName: I18n.isRtl ? "arrow_forward" : "arrow_back"; text: I18n.trFor("wellbeingInsights", "Back"); variant: "text"; onClicked: root.closeRequested() }
+        DButton { maximumWidth: parent.width; wrapText: true; text: I18n.trFor("wellbeingInsights", "Combine with another app"); iconName: "merge"; variant: "tonal"; enabled: !!root.report?.app; onClicked: root.mergeRequested(root.report.app.canonical_id) }
+    }
     DFlickable {
         id: scroll
         objectName: "wellbeingDetailScroll"
-        anchors.fill: parent
+        anchors.top: detailActions.bottom
+        anchors.topMargin: Theme.spacingM
+        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
         contentWidth: width
         contentHeight: content.implicitHeight
         clip: true
@@ -30,12 +39,6 @@ DCard {
             id: content
             width: parent.width
             spacing: Theme.spacingM
-            Flow {
-                width: parent.width
-                spacing: Theme.spacingS
-                DButton { id: backButton; maximumWidth: parent.width; wrapText: true; iconName: I18n.isRtl ? "arrow_forward" : "arrow_back"; text: root.backLabel; variant: "text"; onClicked: root.closeRequested() }
-                DButton { maximumWidth: parent.width; wrapText: true; text: I18n.trFor("wellbeingInsights", "Combine with another app"); iconName: "merge"; variant: "tonal"; enabled: !!root.report?.app; onClicked: root.mergeRequested(root.report.app.canonical_id) }
-            }
             Row {
                 width: parent.width
                 spacing: Theme.spacingS
