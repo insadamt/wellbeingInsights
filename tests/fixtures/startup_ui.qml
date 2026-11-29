@@ -4,7 +4,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
-import "Plugin/ui/v1_0_6" as UI
+import "Plugin/ui/v1_0_7" as UI
 
 ShellRoot {
     id: root
@@ -160,18 +160,22 @@ ShellRoot {
                     if (root.manager.pendingAction || root.manager.loading || !root.manager.catalog?.undo_available) return;
                     if (root.manager.catalog.total !== 159) throw new Error("Merge did not unify app rows");
                     if (root.manager.catalog.undo_preview?.group.icon_hash !== root.selectedMergeIcon) throw new Error("Merge did not save the selected icon");
-                    root.manager.mode = "undo"; root.manager.refreshCatalog(); root.stage = 21;
+                    const groupsTab = root.locate(root.manager, item => item.objectName === "wellbeingMergedGroupsTab");
+                    if (!groupsTab) throw new Error("Merged groups tab is missing");
+                    groupsTab.clicked(); root.stage = 21;
                 } else if (root.stage === 21) {
-                    if (root.manager.loading || !root.manager.undoPreview) return;
+                    if (root.manager.loading || !root.manager.groups) return;
+                    if (root.manager.groups.total !== 1) throw new Error("Merged groups tab did not list the group");
+                    root.manager.reviewGroup(root.manager.groups.groups[0]);
                     const review = root.locate(root.manager, item => item.objectName === "wellbeingUnmergeReview");
                     const restoredIds = root.manager.undoPreview.restored_apps.reduce((ids, app) => ids.concat(app.source_ids), []).sort().join(",");
                     if (!review?.visible || restoredIds !== "app0,app1" || !root.manager.undoPreview.group.name) throw new Error("Unmerge review did not show the group and restored identities");
-                    if (!root.manager.handleEscape() || root.manager.mode !== "catalog") throw new Error("Unmerge review cannot be cancelled");
-                    root.manager.mode = "undo";
+                    if (!root.manager.handleEscape() || root.manager.mode !== "groups") throw new Error("Unmerge review cannot be cancelled");
+                    root.manager.reviewGroup(root.manager.groups.groups[0]);
                     root.manager.confirmUnmerge(root.manager.undoPreview.seq); root.stage = 9;
                 } else if (root.stage === 9) {
                     if (root.manager.pendingAction || root.manager.loading) return;
-                    if (root.manager.catalog.total !== 160) throw new Error("Undo did not restore app rows");
+                    if (root.manager.groups.total !== 0) throw new Error("Undo did not remove the group");
                     root.view.navigate("insights");
                     root.view.select({kind: "custom", start: "1990-01-01", end: root.today}); root.stage = 10;
                 } else if (root.stage === 10) {

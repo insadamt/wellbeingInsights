@@ -86,7 +86,7 @@ Open **Apps** and select a catalog row to view its statistics. **Back to apps** 
 
 All historical and future usage for the approved IDs is combined. Original daily records and reset counters remain intact. A new, different ID still needs approval even if related IDs were previously combined. Preview confirmation checks that the selected groups have not changed in the meantime.
 
-**Unmerge last group** shows the latest merged group and the names and source IDs it will restore. Confirm **Unmerge group** to restore those identities and their usage, including usage recorded since merging. Multiple combinations can be undone in reverse order. Combined peak days and active-day counts are calculated from the combined daily records.
+In **Apps → Merged groups**, select a group to review its members and the names and source IDs that unmerging will restore. Confirm **Unmerge group** to restore those identities and their usage, including usage recorded since merging. Unrelated groups can be unmerged independently; nested combinations are restored one level at a time. Combined peak days and active-day counts are calculated from the combined daily records.
 
 ## Archive, snapshots, and data controls
 
@@ -129,7 +129,7 @@ QT_QPA_PLATFORM=offscreen qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v1_0_6/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v1_0_7/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.

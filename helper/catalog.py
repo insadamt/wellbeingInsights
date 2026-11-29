@@ -82,14 +82,43 @@ def undo_preview(db):
     merge = latest_merge(db)
     if not merge:
         return None
+    return merge_review(db, merge)
+
+
+def merge_review(db, merge):
     state = json.loads(merge["before_state"])
     restored_apps = []
     for identity in state["identities"]:
         source_ids = sorted(source["raw_id"] for source in state["sources"] if source["identity_id"] == identity["id"])
         restored_apps.append({"canonical_id": identity["id"], "name": identity["name"],
                               "icon": icon_url(db, identity["icon"]), "source_ids": source_ids})
-    return {"seq": merge["seq"], "created": merge["created"],
-            "group": app_info(db, state["sources"][0]["raw_id"]), "restored_apps": restored_apps}
+    group = app_info(db, state["sources"][0]["raw_id"])
+    return {"seq": merge["seq"], "created": merge["created"], "group": group,
+            "membership_signature": membership_signature(db, [group["canonical_id"]]), "restored_apps": restored_apps}
+
+
+def group_merge(db, identity):
+    current = {row[0] for row in db.execute("SELECT raw_id FROM sources WHERE identity_id=?", (identity,))}
+    if len(current) < 2:
+        return None
+    for merge in db.execute("SELECT * FROM merges WHERE undone=0 ORDER BY seq DESC"):
+        saved = {row["raw_id"] for row in json.loads(merge["before_state"])["sources"]}
+        if saved == current:
+            return merge
+    return None
+
+
+def merged_groups(db, payload):
+    limit = max(1, min(50, int(payload.get("limit", 50))))
+    offset = max(0, int(payload.get("offset", 0)))
+    clause = "FROM identities i WHERE (SELECT COUNT(*) FROM sources s WHERE s.identity_id=i.id)>1"
+    total = db.execute("SELECT COUNT(*) " + clause).fetchone()[0]
+    rows = db.execute("SELECT i.id " + clause + " ORDER BY lower(i.name),i.id LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+    groups = []
+    for row in rows:
+        merge = group_merge(db, row["id"])
+        groups.append({"app": app_info(db, row["id"]), "review": merge_review(db, merge) if merge else None})
+    return {"groups": groups, "total": total, "offset": offset, "request_token": payload.get("request_token")}
 
 
 def invalidate_identities(db, ids):
@@ -141,12 +170,15 @@ def merge_apps(db, payload):
 def undo_merge(db, payload):
     if payload.get("confirm") is not True:
         raise ValueError("Undo requires confirmation")
-    merge = latest_merge(db)
+    identity = payload.get("group_id")
+    merge = group_merge(db, resolve_id(db, identity)) if identity else latest_merge(db)
     if not merge:
         raise ValueError("No merge to undo")
     # A stale review must never undo a different group after another window changes merge history.
     if "merge_seq" in payload and payload["merge_seq"] != merge["seq"]:
         raise ValueError("App groups changed. Review the latest merge before unmerging.")
+    if identity and payload.get("membership_signature") != membership_signature(db, [resolve_id(db, identity)]):
+        raise ValueError("App groups changed. Review the group before unmerging.")
     state = json.loads(merge["before_state"])
     with db:
         current_ids = {resolve_id(db, row["raw_id"]) for row in state["sources"]}

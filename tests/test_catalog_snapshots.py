@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
 from analytics import app_query, query, merge_preview, app_page
-from catalog import app_info, update_metadata, merge_apps, undo_merge, suggestions, dismiss_suggestion, catalog_page
+from catalog import app_info, update_metadata, merge_apps, undo_merge, suggestions, dismiss_suggestion, catalog_page, merged_groups
 from icons import asset_directory
 from main import execute
 from snapshots import background_work
@@ -99,6 +99,41 @@ class CatalogSnapshotTests(unittest.TestCase):
         self.assertIsNone(catalog_page(self.db, {})["undo_preview"])
         with self.assertRaisesRegex(ValueError, "No merge"):
             undo_merge(self.db, {"confirm": True, "merge_seq": first_review["seq"]})
+
+    def test_selective_group_unmerge_preserves_unrelated_and_nested_groups(self):
+        self.seed("2024-02-03", {"third": 70, "fourth": 40, "fifth": 30})
+        merge_apps(self.db, {"app_ids": ["native", "flatpak"], "confirm": True, "name": "Editors"})
+        merge_apps(self.db, {"app_ids": ["native", "third"], "confirm": True, "name": "All editors"})
+        merge_apps(self.db, {"app_ids": ["fourth", "fifth"], "confirm": True, "name": "Other"})
+        self.seed("2024-02-04", {"flatpak": 80, "fifth": 20})
+        groups = merged_groups(self.db, {})
+        self.assertEqual(groups["total"], 2)
+        selected = next(group for group in groups["groups"] if group["app"]["name"] == "All editors")
+        review = selected["review"]
+        self.assertEqual({app["name"] for app in review["restored_apps"]}, {"Editors", "third"})
+        args = {"confirm": True, "group_id": selected["app"]["canonical_id"],
+                "merge_seq": review["seq"], "membership_signature": review["membership_signature"]}
+        with self.assertRaisesRegex(ValueError, "changed"):
+            undo_merge(self.db, {**args, "membership_signature": "stale"})
+        undo_merge(self.db, args)
+        self.assertEqual(app_info(self.db, "native")["canonical_id"], app_info(self.db, "flatpak")["canonical_id"])
+        self.assertNotEqual(app_info(self.db, "native")["canonical_id"], app_info(self.db, "third")["canonical_id"])
+        self.assertEqual(app_info(self.db, "fourth")["canonical_id"], app_info(self.db, "fifth")["canonical_id"])
+        self.assertEqual(app_query(self.db, {**self.selection, "app_id": "flatpak"})["current"]["total"], 680)
+        self.assertEqual(merged_groups(self.db, {"limit": 1})["total"], 2)
+        self.assertNotEqual(merged_groups(self.db, {"limit": 1})["groups"][0]["app"]["canonical_id"],
+                            merged_groups(self.db, {"limit": 1, "offset": 1})["groups"][0]["app"]["canonical_id"])
+
+    def test_selected_review_rejects_later_combination(self):
+        self.seed("2024-02-03", {"third": 70})
+        merge_apps(self.db, {"app_ids": ["native", "flatpak"], "confirm": True})
+        group = merged_groups(self.db, {})["groups"][0]
+        merge_apps(self.db, {"app_ids": ["native", "third"], "confirm": True})
+        with self.assertRaisesRegex(ValueError, "changed"):
+            undo_merge(self.db, {"confirm": True, "group_id": group["app"]["canonical_id"],
+                                 "merge_seq": group["review"]["seq"],
+                                 "membership_signature": group["review"]["membership_signature"]})
+        self.assertEqual(len(app_info(self.db, "native")["source_ids"]), 3)
 
     def test_confirmation_rejects_changed_group_membership(self):
         self.seed("2024-02-03",{"third":70})

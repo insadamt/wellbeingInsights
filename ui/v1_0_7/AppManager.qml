@@ -1,4 +1,4 @@
-// Explicit app grouping, evidence suggestions, preview and newest-first undo; depends on catalog helper operations and DMS confirmations.
+// App catalog, grouping, suggestions and selective group reversal; depends on catalog operations and DMS confirmations.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -25,14 +25,16 @@ DCard {
     property bool selecting: false
     readonly property bool selectingApps: mode === "catalog" && (selecting || selectedIds.length > 0)
     readonly property int pageSize: 50
-    readonly property int totalRows: (mode === "suggestions" ? matches?.total : catalog?.total) ?? 0
+    readonly property int totalRows: (mode === "suggestions" ? matches?.total : mode === "groups" ? groups?.total : catalog?.total) ?? 0
     property var catalog: null
     property var matches: null
+    property var groups: null
     property var preview: null
-    readonly property var undoPreview: catalog?.undo_preview ?? null
+    property var undoPreview: null
     readonly property bool reviewing: mode === "preview" || mode === "undo"
     property string catalogToken: ""
     property string suggestionsToken: ""
+    property string groupsToken: ""
     property string previewToken: ""
     property string previewMembersKey: ""
     property string previewOrigin: "catalog"
@@ -48,7 +50,7 @@ DCard {
     signal appRequested(string appId)
     Component.onCompleted: refreshCatalog()
     onLiveChanged: {
-        if (live) { if (mode === "preview") requestPreview(); else if (mode === "suggestions") refreshSuggestions(); else refreshCatalog(); }
+        if (live) { if (mode === "preview") requestPreview(); else refreshBrowser(); }
         else { list.stopMomentum(); list.savedY = list.contentY; }
     }
     function focusCatalog() { if (list.currentItem) list.currentItem.forceActiveFocus(); else searchField.forceActiveFocus(); }
@@ -76,7 +78,7 @@ DCard {
     function resetForOpening() { clearSelection(); mode = "catalog"; searchField.text = ""; offset = 0; list.resetScroll(); }
     function clearSelection() { initialAppId = ""; selectedIds = []; selecting = false; }
     function refreshBrowser() {
-        if (mode === "suggestions") refreshSuggestions(); else refreshCatalog();
+        if (mode === "suggestions") refreshSuggestions(); else if (mode === "groups") refreshGroups(); else if (mode === "catalog") refreshCatalog();
     }
     function showBrowser(next) {
         mode = next;
@@ -118,6 +120,17 @@ DCard {
         loading = true; suggestionsToken = token();
         controller.requestOperation({operation: "suggestions", app_id: initialAppId, offset: offset, request_token: suggestionsToken}, "managerSuggestions");
     }
+    function refreshGroups() {
+        if (!controller || !live) return;
+        loading = true; groupsToken = token();
+        controller.requestOperation({operation: "merged_groups", offset: offset, limit: pageSize, request_token: groupsToken}, "managerGroups");
+    }
+    function reviewGroup(group) {
+        if (!group?.review || pendingAction) return;
+        undoPreview = group.review;
+        mode = "undo";
+        undoBack.forceActiveFocus();
+    }
     function toggleApp(id) {
         selectedIds = selectedIds.includes(id) ? selectedIds.filter(value => value !== id) : selectedIds.length < 20 ? selectedIds.concat(id) : selectedIds;
     }
@@ -147,9 +160,10 @@ DCard {
         if (mode === "suggestions") suggestionsButton.forceActiveFocus(); else combineSelection.forceActiveFocus();
     }
     function closeUndo() {
-        mode = "catalog";
-        refreshCatalog();
-        undoButton.forceActiveFocus();
+        mode = "groups";
+        undoPreview = null;
+        refreshGroups();
+        groupsButton.forceActiveFocus();
     }
     function confirmMerge() {
         if (!canConfirmMerge) return;
@@ -157,7 +171,7 @@ DCard {
     }
     function confirmUnmerge(mergeSequence) {
         if (pendingAction) return;
-        actionToken = controller.runAction("undo_merge", "", true, {merge_seq: mergeSequence});
+        actionToken = controller.runAction("undo_merge", "", true, {merge_seq: mergeSequence, group_id: undoPreview.group.canonical_id, membership_signature: undoPreview.membership_signature});
     }
     function accept() {
         const list = controller?.results.managerCatalog;
@@ -168,6 +182,8 @@ DCard {
         }
         const suggestions = controller?.results.managerSuggestions;
         if (suggestions?.request_token === suggestionsToken) { matches = suggestions; if (mode === "suggestions") loading = false; }
+        const foundGroups = controller?.results.managerGroups;
+        if (foundGroups?.request_token === groupsToken) { groups = foundGroups; if (mode === "groups") loading = false; }
         const result = controller?.results.managerPreview;
         if (result?.request_token === previewToken && result !== preview) {
             // A refreshed preview must not overwrite the name/icon the user is editing.
@@ -190,8 +206,10 @@ DCard {
             root.actionToken = "";
             root.clearSelection();
             root.preview = null;
-            root.showBrowser("catalog");
-            if (root.live) searchField.forceActiveFocus();
+            const destination = operation === "undo_merge" ? "groups" : "catalog";
+            root.undoPreview = null;
+            root.showBrowser(destination);
+            if (root.live) { if (destination === "groups") groupsButton.forceActiveFocus(); else searchField.forceActiveFocus(); }
         }
         function onActionFailed(operation, error, requestToken) {
             if (requestToken === root.actionToken) root.actionToken = "";
@@ -210,13 +228,12 @@ DCard {
             DButton { text: I18n.trFor("wellbeingInsights", "All apps"); variant: root.mode === "catalog" ? "tonal" : "text"; Accessible.selected: root.mode === "catalog"; onClicked: if (root.mode !== "catalog") root.showBrowser("catalog") }
             DButton { id: suggestionsButton; text: I18n.trFor("wellbeingInsights", "Suggestions"); variant: root.mode === "suggestions" ? "tonal" : "text"; Accessible.selected: root.mode === "suggestions"; onClicked: if (root.mode !== "suggestions") root.showBrowser("suggestions") }
             DButton {
-                id: undoButton
-                text: I18n.trFor("wellbeingInsights", "Unmerge last group")
-                iconName: "call_split"
-                variant: "text"
-                visible: root.catalog?.undo_available === true
-                enabled: root.catalog?.undo_available === true && !root.pendingAction
-                onClicked: { root.mode = "undo"; root.refreshCatalog(); undoBack.forceActiveFocus(); }
+                id: groupsButton
+                objectName: "wellbeingMergedGroupsTab"
+                text: I18n.trFor("wellbeingInsights", "Merged groups")
+                variant: root.mode === "groups" ? "tonal" : "text"
+                Accessible.selected: root.mode === "groups"
+                onClicked: if (root.mode !== "groups") root.showBrowser("groups")
             }
         }
         AppSearchField {
@@ -270,7 +287,7 @@ DCard {
         clip: true
         spacing: Theme.spacingXS
         fadeInitialRows: false
-        model: root.mode === "suggestions" ? root.matches?.suggestions ?? []
+        model: root.mode === "suggestions" ? root.matches?.suggestions ?? [] : root.mode === "groups" ? root.groups?.groups ?? []
             : root.catalogUpdating && !root.reviewing ? [] : root.catalog?.apps ?? []
         delegate: DListItem {
             id: row
@@ -278,17 +295,19 @@ DCard {
             required property int index
             // The old model can outlive a mode change until Qt replaces its delegates.
             readonly property bool suggestion: (modelData?.apps?.length ?? 0) === 2
-            readonly property var app: (suggestion ? modelData.apps[0] : modelData) ?? ({})
+            readonly property bool group: !!modelData?.app
+            readonly property var app: (suggestion ? modelData.apps[0] : group ? modelData.app : modelData) ?? ({})
             width: list.width
             height: Math.max(image.implicitHeight, words.implicitHeight, rowActions.implicitHeight) + Theme.spacingM * 2
             firstInGroup: index === 0
             lastInGroup: index === list.count - 1
             isSelected: !suggestion && root.selectedIds.includes(app.canonical_id)
             Accessible.name: suggestion ? app.name + " + " + modelData.apps[1].name : app.name ?? ""
-            Accessible.description: suggestion ? I18n.trFor("wellbeingInsights", "Review suggested combination") : root.selectingApps ? I18n.trFor("wellbeingInsights", "Select for combination") : I18n.trFor("wellbeingInsights", "View statistics")
+            Accessible.description: suggestion ? I18n.trFor("wellbeingInsights", "Review suggested combination") : group ? I18n.trFor("wellbeingInsights", "Review merged group") : root.selectingApps ? I18n.trFor("wellbeingInsights", "Select for combination") : I18n.trFor("wellbeingInsights", "View statistics")
             onClicked: {
                 list.currentIndex = index;
                 if (suggestion) root.chooseSuggestion(modelData);
+                else if (group) root.reviewGroup(modelData);
                 else if (root.selectingApps) root.toggleApp(app.canonical_id);
                 else root.appRequested(app.canonical_id);
             }
@@ -347,8 +366,9 @@ DCard {
         }
         footer: StyledText {
             width: list.width
-            visible: !root.loading && list.count === 0 && (root.mode === "suggestions" || !root.catalogUpdating)
+            visible: !root.loading && list.count === 0 && (root.mode !== "catalog" || !root.catalogUpdating)
             text: root.mode === "suggestions" ? I18n.trFor("wellbeingInsights", "No suggestions")
+                : root.mode === "groups" ? I18n.trFor("wellbeingInsights", "No merged groups")
                 : root.searchKey ? I18n.trFor("wellbeingInsights", "No matching apps") : I18n.trFor("wellbeingInsights", "No apps in the archive yet")
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap

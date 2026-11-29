@@ -1,4 +1,4 @@
-// Reviews the current group and exact identities restored by undo; depends on catalog undo_preview and DMS cards.
+// Reviews a selected group and the identities restored by unmerging; depends on the group review and DMS cards.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -17,7 +17,7 @@ DFlickable {
         spacing: Theme.spacingM
         ArchiveSection {
             width: parent.width
-            title: I18n.trFor("wellbeingInsights", "Latest group")
+            title: I18n.trFor("wellbeingInsights", "Merged group")
             Row {
                 width: parent.width
                 spacing: Theme.spacingM
@@ -46,6 +46,5 @@ DFlickable {
                 }
             }
         }
-        StyledText { width: parent.width; text: root.preview ? I18n.trFor("wellbeingInsights", "Undo merges newest first.") : I18n.trFor("wellbeingInsights", "No groups to unmerge"); color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
     }
 }

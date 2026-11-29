@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from analytics import app_query, query, app_page, merge_preview
-from catalog import catalog_page, source_page, update_metadata, merge_apps, undo_merge, suggestions, dismiss_suggestion
+from catalog import catalog_page, source_page, update_metadata, merge_apps, undo_merge, suggestions, dismiss_suggestion, merged_groups
 from snapshots import background_work
 from store import archive_path, connect, ingest, metadata, parse_date, set_metadata
 from transfer import backup, export_csv, restore, clear_archive
@@ -23,7 +23,7 @@ def execute(db, request):
         return app_query(db, request)
     operations = {"app_list": app_page, "catalog_list": catalog_page, "catalog_sources": source_page,
                   "catalog_update": update_metadata, "suggestions": suggestions, "dismiss_suggestion": dismiss_suggestion,
-                  "merge_preview": merge_preview, "merge": merge_apps, "undo_merge": undo_merge,
+                  "merge_preview": merge_preview, "merge": merge_apps, "undo_merge": undo_merge, "merged_groups": merged_groups,
                   "snapshot_work": background_work}
     if operation in operations:
         return operations[operation](db, request)
