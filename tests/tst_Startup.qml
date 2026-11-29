@@ -1,7 +1,7 @@
 // Today cache identity is local-date specific; no shell, archive, or graphics dependencies.
 import QtQuick
 import QtTest
-import "../ui/v1_0_11/TodayCache.js" as Cache
+import "../ui/v1_0_12/TodayCache.js" as Cache
 
 TestCase {
     name: "WellbeingStartup"

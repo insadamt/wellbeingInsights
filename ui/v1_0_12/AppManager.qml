@@ -6,7 +6,6 @@ import qs.DCommon.Widgets
 import qs.Modals.Common
 import "Presentation.js" as Format
 import "AppSearch.js" as Search
-
 DCard {
     id: root
     objectName: "wellbeingAppManager"
@@ -30,7 +29,6 @@ DCard {
     property var matches: null
     property var groups: null
     property var preview: null
-    property var undoPreview: null
     property var editedGroup: null
     readonly property bool reviewing: mode === "preview" || mode === "undo"
     property string catalogToken: ""
@@ -87,8 +85,8 @@ DCard {
         list.resetScroll();
         refreshBrowser();
     }
-    function movePage(direction) {
-        offset += direction * pageSize;
+    function goToPage(page) {
+        offset = (page - 1) * pageSize;
         list.resetScroll();
         refreshBrowser();
     }
@@ -129,7 +127,6 @@ DCard {
     function reviewGroup(group) {
         if (!group?.app || pendingAction) return;
         editedGroup = group;
-        undoPreview = group.review;
         mode = "undo";
         groupEditor.reset();
         undoBack.forceActiveFocus();
@@ -164,7 +161,7 @@ DCard {
     }
     function closeUndo() {
         mode = "groups";
-        undoPreview = null; editedGroup = null;
+        editedGroup = null;
         refreshGroups();
         groupsButton.forceActiveFocus();
     }
@@ -173,10 +170,6 @@ DCard {
         const chosen = iconApps[iconIndex];
         const ids = chosen ? [chosen.canonical_id, ...previewIds.filter(id => id !== chosen.canonical_id && !chosen.source_ids.includes(id))] : previewIds;
         actionToken = controller.runAction("merge", "", true, {app_ids: ids, membership_signature: preview.membership_signature, name: nameField.text, icon_hash: chosen?.icon_hash ?? ""});
-    }
-    function confirmUnmerge(mergeSequence) {
-        if (pendingAction) return;
-        actionToken = controller.runAction("undo_merge", "", true, {merge_seq: mergeSequence, group_id: undoPreview.group.canonical_id, membership_signature: undoPreview.membership_signature});
     }
     function accept() {
         const list = controller?.results.managerCatalog;
@@ -212,7 +205,6 @@ DCard {
             root.clearSelection();
             root.preview = null;
             const destination = ["undo_merge", "update_group", "remove_group_member"].includes(operation) ? "groups" : "catalog";
-            root.undoPreview = null;
             root.showBrowser(destination);
             if (root.live) { if (destination === "groups") groupsButton.forceActiveFocus(); else searchField.forceActiveFocus(); }
         }
@@ -488,8 +480,12 @@ DCard {
         anchors.bottom: parent.bottom
         width: parent.width
         spacing: Theme.spacingS
-        DButton { visible: !root.reviewing && (root.totalRows > root.pageSize || root.offset > 0); enabled: !root.loading && root.offset >= root.pageSize; variant: "text"; text: I18n.trFor("wellbeingInsights", "Previous"); onClicked: root.movePage(-1) }
-        DButton { visible: !root.reviewing && (root.totalRows > root.pageSize || root.offset > 0); enabled: !root.loading && root.offset + root.pageSize < root.totalRows; variant: "text"; text: I18n.trFor("wellbeingInsights", "Next"); onClicked: root.movePage(1) }
+        PageNumbers {
+            objectName: "wellbeingPagination"; visible: !root.reviewing && pageCount > 1
+            total: root.totalRows; pageSize: root.pageSize; offset: root.offset
+            busy: root.loading || root.pendingAction
+            onPageRequested: page => root.goToPage(page)
+        }
         DButton {
             visible: root.mode === "preview"
             objectName: "wellbeingConfirmMerge"

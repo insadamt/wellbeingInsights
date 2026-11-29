@@ -2,11 +2,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import "ui/v1_0_11" as UI
+import "ui/v1_0_12" as UI
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
-import "ui/v1_0_11/Presentation.js" as Format
+import "ui/v1_0_12/Presentation.js" as Format
 
 DashCardComponent {
     id: root

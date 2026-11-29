@@ -4,7 +4,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
-import "Plugin/ui/v1_0_11" as UI
+import "Plugin/ui/v1_0_12" as UI
 
 ShellRoot {
     id: root
@@ -14,6 +14,7 @@ ShellRoot {
     property var apps: null
     property var archiveControls: null
     property bool checkedSuggestionBack: false
+    property bool checkedPagination: false
     property string syncBeforeCatalog: ""
     property string selectedMergeIcon: ""
     property var continuityPanel: null
@@ -122,6 +123,11 @@ ShellRoot {
                     root.manager = root.locate(root.view, item => item.objectName === "wellbeingAppManager");
                     if (!root.manager?.catalog) return;
                     if (root.manager.catalog.total !== 160) throw new Error("Catalog paging lost apps");
+                    if (!root.checkedPagination) {
+                        const pages = root.locate(root.manager, item => item.objectName === "wellbeingPagination");
+                        if (!pages?.visible || pages.pageCount !== 4 || pages.pages().join(",") !== "1,2,0,4") throw new Error("Page numbers did not appear");
+                        pages.pageRequested(3); root.stage = 40; return;
+                    }
                     if (daemon.lastSync !== root.syncBeforeCatalog) throw new Error("Catalog reply cleared sync timestamp");
                     root.apps = root.locate(root.view, item => item.objectName === "wellbeingAppsPage");
                     const catalogList = root.locate(root.manager, item => item.objectName === "wellbeingCatalogList");
@@ -139,6 +145,12 @@ ShellRoot {
                     root.locate(root.manager,item=>item.objectName === "wellbeingCatalogSearch").text = "app";
                     root.manager.selectedIds = ["app0"];
                     root.manager.appRequested("app1"); root.stage = 16;
+                } else if (root.stage === 40) {
+                    if (root.manager.loading || root.manager.catalog.offset !== 100) return;
+                    root.manager.goToPage(1); root.stage = 41;
+                } else if (root.stage === 41) {
+                    if (root.manager.loading || root.manager.catalog.offset !== 0) return;
+                    root.checkedPagination = true; root.stage = 6;
                 } else if (root.stage === 7) {
                     if (!root.manager.preview) return;
                     if (!root.checkedSuggestionBack) {
