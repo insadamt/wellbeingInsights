@@ -3,8 +3,9 @@ import QtQuick
 import Quickshell
 import qs.Common
 import qs.DCommon.Common
+import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v1_0_14" as UI
+import "Plugin/ui/v1_0_15" as UI
 
 ShellRoot {
     id: root
@@ -16,6 +17,8 @@ ShellRoot {
     property bool checkedSuggestionBack: false
     property bool checkedPagination: false
     property bool checkedSourceFilter: false
+    property string testedIcon: ""
+    property int iconChecks: 0
     property string syncBeforeCatalog: ""
     property string selectedMergeIcon: ""
     property var continuityPanel: null
@@ -34,6 +37,7 @@ ShellRoot {
     Plugin.InsightsDaemon { id: daemon; pluginId: "wellbeingInsights"; pluginService: service }
     FloatingWindow {
         visible: true; implicitWidth: 680; implicitHeight: 700
+        AppIconRenderer { id: iconRenderer; iconValue: root.testedIcon; iconSize: 24; opacity: 0 }
         Plugin.InsightsTab { id: dashboard; anchors.fill: parent; pluginId: "wellbeingInsights"; pluginService: service; live: true }
         Plugin.InsightsCard { id: dashboardCard; anchors.bottom: parent.bottom; width: 210; height: 140; pluginId: "wellbeingInsights"; pluginService: service }
     }
@@ -183,10 +187,17 @@ ShellRoot {
                     const filterButton = root.locate(root.apps, item => item.objectName === "wellbeingDetailFilterButton");
                     if (!filter?.visible || !filterButton?.visible || filterButton.variant !== "tonal" || root.apps.report.current.total !== 20) throw new Error("Group source filter missing");
                     if (filter.optionImages.length !== 3 || !filter.optionImages[1] || !filter.optionImages[2]) throw new Error("Source icons missing from filter");
+                    root.testedIcon = filter.optionImages[1];
                     filterButton.clicked();
                     if (!filter.menuOpen) throw new Error("Filter menu did not open");
                     filter.closeDropdownMenu();
-                    filter.valueChanged("app0"); root.stage = 43;
+                    root.stage = 44;
+                } else if (root.stage === 44) {
+                    const image = root.locate(iconRenderer, item => item !== iconRenderer && typeof item.imagePath === "string" && item.imagePath !== "");
+                    if (!iconRenderer.isImage || !image) throw new Error("Filter icon does not use DMS image rendering");
+                    if (image.status !== Image.Ready && ++root.iconChecks < 20) return;
+                    if (image.status !== Image.Ready) throw new Error("Filter icon failed to load: " + image.imagePath + " status=" + image.status + " original=" + image._originalSource + " cached=" + image._fromCache);
+                    root.locate(root.apps, item => item.objectName === "wellbeingDetailSourceFilter").valueChanged("app0"); root.stage = 43;
                 } else if (root.stage === 43) {
                     if (root.apps.loading || root.apps.report?.source_id !== "app0") return;
                     if (root.apps.report.current.total !== 10 || root.locate(root.apps, item => item.objectName === "wellbeingDetailFilterButton").variant !== "filled") throw new Error("Source filter did not update statistics or active state");

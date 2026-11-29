@@ -58,7 +58,7 @@ DCard {
             options: [I18n.trFor("wellbeingInsights", "All apps")].concat((root.report?.app?.sources ?? []).map(source => (source.name || source.raw_id) + " (" + source.raw_id + ")"))
             optionValues: [""].concat((root.report?.app?.sources ?? []).map(source => source.raw_id))
             optionIcons: ["apps"].concat((root.report?.app?.sources ?? []).map(source => source.icon_url ? "" : "apps"))
-            optionImages: [""].concat((root.report?.app?.sources ?? []).map(source => source.icon_url || ""))
+            optionImages: [""].concat((root.report?.app?.sources ?? []).map(source => source.icon_url ? "image:" + decodeURIComponent(source.icon_url.replace(/^file:\/\//, "")) : ""))
             currentValue: root.sourceId
             onValueChanged: value => root.sourceRequested(value)
         }
