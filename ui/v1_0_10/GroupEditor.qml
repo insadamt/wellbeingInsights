@@ -26,44 +26,44 @@ DFlickable {
         id: body
         width: root.width
         spacing: Theme.spacingM
-        DTextField { id: groupName; objectName: "wellbeingGroupName"; width: parent.width; labelText: I18n.trFor("wellbeingInsights", "Group name") }
-        StyledText { text: I18n.trFor("wellbeingInsights", "Group icon"); font.weight: Theme.fontWeightMedium }
-        Column {
+        Row {
             width: parent.width
+            spacing: Theme.spacingM
+            ArchivedAppIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                app: root.iconPath ? ({icon: "file://" + root.iconPath}) : ({icon: root.group?.members.find(member => member.icon_hash === root.chosenIcon)?.icon ?? root.group?.app.icon ?? "", source_ids: root.group?.app.source_ids ?? []})
+                iconSize: Theme.iconSizeLarge
+            }
+            DTextField { id: groupName; objectName: "wellbeingGroupName"; width: Math.max(0, parent.width - Theme.iconSizeLarge - parent.spacing); labelText: I18n.trFor("wellbeingInsights", "Group name") }
+        }
+        StyledText { text: I18n.trFor("wellbeingInsights", "Group icon"); font.weight: Theme.fontWeightMedium }
+        Flow {
+            width: parent.width
+            spacing: Theme.spacingS
             Repeater {
                 model: root.group?.members ?? []
                 DListItem {
                     id: choice
                     required property var modelData
                     required property int index
-                    width: parent.width
-                    height: Theme.iconSizeLarge + Theme.spacingM * 2
-                    firstInGroup: index === 0
-                    lastInGroup: index === (root.group?.members.length ?? 0) - 1
+                    width: 72
+                    height: 64
+                    firstInGroup: true
+                    lastInGroup: true
                     isSelected: !root.iconPath && !!modelData.icon_hash && root.chosenIcon === modelData.icon_hash
                     enabled: !!modelData.icon_hash && !root.busy
                     Accessible.role: Accessible.RadioButton
-                    Accessible.name: modelData.name
+                    Accessible.name: modelData.name + " (" + modelData.id + ")"
                     Accessible.checkable: true
                     Accessible.checked: isSelected
-                    border.width: visualFocus ? Theme.outlineWidth : 0
+                    border.width: visualFocus || isSelected ? Theme.outlineWidth : 0
                     border.color: Theme.primary
                     onClicked: { root.chosenIcon = modelData.icon_hash; root.iconPath = ""; }
-                    Row {
-                        anchors.fill: parent
-                        anchors.margins: Theme.spacingM
-                        spacing: Theme.spacingM
-                        ArchivedAppIcon { app: choice.modelData; iconSize: Theme.iconSizeLarge }
-                        StyledText { anchors.verticalCenter: parent.verticalCenter; text: choice.modelData.name; color: choice.contentColor }
-                    }
+                    ArchivedAppIcon { anchors.centerIn: parent; app: choice.modelData; iconSize: Theme.iconSizeLarge }
+                    DIcon { anchors.right: parent.right; anchors.bottom: parent.bottom; name: "check_circle"; size: Theme.iconSizeSmall; color: Theme.primary; visible: choice.isSelected }
                 }
             }
-        }
-        DButton { id: upload; text: I18n.trFor("wellbeingInsights", "Choose image"); iconName: "upload"; enabled: !root.busy; onClicked: picker.show("icon", I18n.trFor("wellbeingInsights", "Choose group icon"), "") }
-        Row {
-            spacing: Theme.spacingS
-            ArchivedAppIcon { app: root.iconPath ? ({icon: "file://" + root.iconPath}) : ({icon: root.group?.members.find(member => member.icon_hash === root.chosenIcon)?.icon ?? root.group?.app.icon ?? ""}); iconSize: Theme.iconSizeLarge }
-            StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.iconPath ? root.iconPath.split("/").pop() : I18n.trFor("wellbeingInsights", "Selected icon"); color: Theme.surfaceVariantText }
+            DButton { id: upload; text: I18n.trFor("wellbeingInsights", "Choose image"); iconName: "upload"; variant: "tonal"; enabled: !root.busy; onClicked: picker.show("icon", I18n.trFor("wellbeingInsights", "Choose group icon"), "") }
         }
         DButton { text: I18n.trFor("wellbeingInsights", "Save changes"); enabled: !root.busy && groupName.text.trim().length > 0; onClicked: root.saveRequested(groupName.text, root.chosenIcon, root.iconPath) }
         StyledText { text: I18n.trFor("wellbeingInsights", "Apps in group"); font.weight: Theme.fontWeightMedium }
@@ -77,7 +77,12 @@ DFlickable {
                     width: parent.width
                     spacing: Theme.spacingS
                     ArchivedAppIcon { app: memberSection.modelData; iconSize: Theme.iconSizeLarge }
-                    StyledText { width: Math.max(0, parent.width - Theme.iconSizeLarge - removeButton.implicitWidth - parent.spacing * 2); anchors.verticalCenter: parent.verticalCenter; text: memberSection.modelData.name; elide: Text.ElideRight }
+                    Column {
+                        width: Math.max(0, parent.width - Theme.iconSizeLarge - removeButton.implicitWidth - parent.spacing * 2)
+                        anchors.verticalCenter: parent.verticalCenter
+                        StyledText { width: parent.width; text: memberSection.modelData.name; elide: Text.ElideRight }
+                        StyledText { width: parent.width; text: memberSection.modelData.id; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; elide: Text.ElideMiddle }
+                    }
                     DButton { id: removeButton; text: I18n.trFor("wellbeingInsights", "Separate"); variant: "tonal"; enabled: !root.busy; onClicked: root.removeRequested(memberSection.modelData) }
                 }
             }
