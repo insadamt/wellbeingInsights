@@ -54,8 +54,18 @@ def query(db, payload, app_id=None):
     today, first_day, (kind, start, end, prior_start, prior_end) = context(db, payload)
     identity = resolve_id(db, app_id) if app_id is not None else None
     direct = payload.get("_direct", False)
-    current = aggregate(db, start, end, today, identity, kind, first_day, direct)
-    previous = aggregate(db, prior_start, prior_end, today, identity, kind, first_day, direct)
+    source_id = payload.get("source_id") or None
+    if source_id is not None:
+        if identity is None or not isinstance(source_id, str) or not db.execute("SELECT 1 FROM sources WHERE identity_id=? AND raw_id=?", (identity, source_id)).fetchone():
+            raise ValueError("App is not a member of this group")
+        monthly = kind == "year" or kind in ("all", "custom") and (end - start).days + 1 > 92
+        from aggregates import direct as source_aggregate
+        current = source_aggregate(db, start, end, today, identity, monthly, source_id)
+        previous_monthly = kind == "year" or kind in ("all", "custom") and prior_start is not None and (prior_end - prior_start).days + 1 > 92
+        previous = source_aggregate(db, prior_start, prior_end, today, identity, previous_monthly, source_id) if prior_start else None
+    else:
+        current = aggregate(db, start, end, today, identity, kind, first_day, direct)
+        previous = aggregate(db, prior_start, prior_end, today, identity, kind, first_day, direct)
     available = bool(current["observed_days"] and previous and previous["observed_days"])
     reason = ("all_time" if previous is None else "no_current_records" if not current["observed_days"]
               else "no_previous_records" if not previous["observed_days"]
@@ -104,7 +114,7 @@ def app_query(db, payload):
         raise ValueError("A valid app_id is required")
     result = query(db, payload, app_id)
     result.pop("apps")
-    result.update(app_id=app_id, app=app_info(db, app_id))
+    result.update(app_id=app_id, app=app_info(db, app_id), source_id=payload.get("source_id") or "")
     return result
 
 

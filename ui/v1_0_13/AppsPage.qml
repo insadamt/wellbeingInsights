@@ -14,6 +14,7 @@ Item {
     property bool live: false
     property bool detailOpen: false
     property string appId: ""
+    property string detailSourceId: ""
     property var report: null
     property string requestToken: ""
     property int serial: 0
@@ -23,7 +24,7 @@ Item {
     onSelectionChanged: refreshDetail()
     onLiveChanged: { if (live) refreshDetail(); else navigation.cancelEditor(); }
     function inspect(id) {
-        if (id !== appId) report = null;
+        if (id !== appId) { report = null; detailSourceId = ""; }
         appId = id; detailOpen = true;
         refreshDetail();
         Qt.callLater(() => details.panel?.focusBack());
@@ -32,7 +33,7 @@ Item {
         if (!live || !inspecting || !appId || !controller) return;
         loading = true;
         requestToken = "catalogApp:" + Date.now() + ":" + (++serial);
-        controller.requestAppQuery(appId, Object.assign({}, selection, {request_token: requestToken}), "managerApp");
+        controller.requestAppQuery(appId, Object.assign({}, selection, {request_token: requestToken, source_id: detailSourceId}), "managerApp");
     }
     function closeDetail() {
         detailOpen = false; requestToken = ""; loading = false;
@@ -40,7 +41,7 @@ Item {
     }
     function selectForMerge(id) { closeDetail(); manager.selectForMerge(id); }
     function focusSearch() { if (!inspecting) manager.focusSearch(); }
-    function resetForOpening() { closeDetail(); appId = ""; report = null; manager.resetForOpening(); }
+    function resetForOpening() { closeDetail(); appId = ""; detailSourceId = ""; report = null; manager.resetForOpening(); }
     function handleEscape() {
         if (navigation.editorOpen) { navigation.cancelEditor(); return true; }
         if (inspecting) { closeDetail(); return true; }
@@ -104,6 +105,8 @@ Item {
             sourceComponent: AppDetails {
                 appId: root.appId
                 report: root.report
+                sourceId: root.detailSourceId
+                onSourceRequested: sourceId => { root.detailSourceId = sourceId; root.refreshDetail(); }
                 loading: root.loading
                 live: root.live && root.inspecting
                 onCloseRequested: root.closeDetail()

@@ -24,7 +24,7 @@ def zero_app(base):
                    "chart": [{**bucket, "seconds": 0} for bucket in base["chart"]]})
 
 
-def direct(db, start, end, today, app_id=None, monthly=False):
+def direct(db, start, end, today, app_id=None, monthly=False, source_id=None):
     chart = {key: {"date": key, "seconds": 0, "observed_days": 0} for key in bucket_keys(start, end, today, monthly)}
     value = {"start": str(start), "end": str(end), "total": 0, "screen_total": 0,
              "calendar_days": max(1, (min(end, today) - start).days + 1), "observed_days": 0,
@@ -35,6 +35,9 @@ def direct(db, start, end, today, app_id=None, monthly=False):
         selected = "COALESCE(a.seconds,0)"
         join = "LEFT JOIN (SELECT a.date,SUM(a.seconds) seconds FROM daily_apps a JOIN sources s ON s.raw_id=a.raw_id WHERE s.identity_id=? AND a.date BETWEEN ? AND ? GROUP BY a.date) a ON a.date=d.date"
         args = [app_id, str(start), str(min(end, today))]
+        if source_id is not None:
+            join = join.replace("s.identity_id=? AND", "s.identity_id=? AND a.raw_id=? AND")
+            args.insert(1, source_id)
     rows = db.execute(f"SELECT d.date,d.active,d.observed,{selected} seconds FROM days d {join} WHERE d.date BETWEEN ? AND ? ORDER BY d.date", [*args, str(start), str(min(end, today))])
     for row in rows:
         seconds = row["seconds"]

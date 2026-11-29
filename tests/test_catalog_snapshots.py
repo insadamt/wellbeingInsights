@@ -92,6 +92,19 @@ class CatalogSnapshotTests(unittest.TestCase):
         restore(self.db, {"path": str(path)})
         self.assertEqual(app_info(self.db, "native")["icon_hash"], result["app"]["icon_hash"])
 
+    def test_group_detail_can_filter_raw_source_across_periods(self):
+        merge_apps(self.db, {"app_ids": ["native", "flatpak"], "confirm": True})
+        for kind, anchor in (("month", "2024-02-01"), ("year", "2024-01-01"), ("all", "2024-02-01")):
+            selection = {"kind": kind, "anchor": anchor, "today": "2024-04-15", "app_id": "native"}
+            group = app_query(self.db, selection)
+            native = app_query(self.db, {**selection, "source_id": "native"})
+            flatpak = app_query(self.db, {**selection, "source_id": "flatpak"})
+            self.assertEqual(group["current"]["total"], native["current"]["total"] + flatpak["current"]["total"])
+            self.assertEqual(native["current"]["total"], 400)
+            self.assertEqual(sum(bucket["seconds"] for bucket in flatpak["chart"]), flatpak["current"]["total"])
+        with self.assertRaises(ValueError):
+            app_query(self.db, {**selection, "source_id": "unknown"})
+
     def test_editions_remain_separate(self):
         self.metadata("native");self.metadata("flatpak",edition="beta")
         self.assertEqual(suggestions(self.db,{})["suggestions"],[])

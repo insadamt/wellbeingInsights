@@ -23,6 +23,7 @@ DashTabComponent {
     property string detailToken: ""
     property int requestCounter: 0
     property string activeAppId: ""
+    property string detailSourceId: ""
     property bool detailsOpen: false
     property bool completed: false
     property bool sessionStarted: false
@@ -101,7 +102,7 @@ DashTabComponent {
         if (!live || currentSection !== "insights" || !controller || !activeAppId || !detailsOpen) return;
         detailToken = token();
         detailLoading = true;
-        controller.requestAppQuery(activeAppId, Object.assign({}, selection, {request_token: detailToken}), queryKey + "App");
+        controller.requestAppQuery(activeAppId, Object.assign({}, selection, {request_token: detailToken, source_id: detailSourceId}), queryKey + "App");
     }
     function acceptResults() {
         const overview = controller?.results[queryKey];
@@ -111,13 +112,13 @@ DashTabComponent {
     }
     function openApp(appId) {
         if (!appId) return;
-        if (appId !== activeAppId) detailReport = null;
+        if (appId !== activeAppId) { detailReport = null; detailSourceId = ""; }
         activeAppId = appId;
         detailsOpen = true;
         refreshDetail();
         Qt.callLater(() => { if (root.detailsOpen && root.live) details.panel?.focusBack(); });
     }
-    function clearApp() { activeAppId = ""; detailReport = null; }
+    function clearApp() { activeAppId = ""; detailSourceId = ""; detailReport = null; }
     function closeApp() {
         detailsOpen = false;
         detailToken = "";
@@ -261,6 +262,8 @@ DashTabComponent {
                         appId: root.activeAppId
                         backLabel: I18n.trFor(root.pluginId, "Back to insights")
                         report: root.detailReport
+                        sourceId: root.detailSourceId
+                        onSourceRequested: sourceId => { root.detailSourceId = sourceId; root.refreshDetail(); }
                         loading: root.detailLoading
                         live: root.live && root.detailsOpen && root.currentSection === "insights"
                         onCloseRequested: root.closeApp()

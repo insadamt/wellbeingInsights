@@ -4,7 +4,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
-import "Plugin/ui/v1_0_12" as UI
+import "Plugin/ui/v1_0_13" as UI
 
 ShellRoot {
     id: root
@@ -15,6 +15,7 @@ ShellRoot {
     property var archiveControls: null
     property bool checkedSuggestionBack: false
     property bool checkedPagination: false
+    property bool checkedSourceFilter: false
     property string syncBeforeCatalog: ""
     property string selectedMergeIcon: ""
     property var continuityPanel: null
@@ -172,9 +173,19 @@ ShellRoot {
                     if (root.manager.pendingAction || root.manager.loading || !root.manager.catalog?.undo_available) return;
                     if (root.manager.catalog.total !== 159) throw new Error("Merge did not unify app rows");
                     if (root.manager.catalog.undo_preview?.group.icon_hash !== root.selectedMergeIcon) throw new Error("Merge did not save the selected icon");
+                    if (!root.checkedSourceFilter) { root.apps.inspect("app0"); root.stage = 42; return; }
                     const groupsTab = root.locate(root.manager, item => item.objectName === "wellbeingMergedGroupsTab");
                     if (!groupsTab) throw new Error("Merged groups tab is missing");
                     groupsTab.clicked(); root.stage = 21;
+                } else if (root.stage === 42) {
+                    if (root.apps.loading || !root.apps.report) return;
+                    const filter = root.locate(root.apps, item => item.objectName === "wellbeingDetailSourceFilter");
+                    if (!filter?.visible || root.apps.report.current.total !== 20) throw new Error("Group source filter missing");
+                    filter.valueChanged("app0"); root.stage = 43;
+                } else if (root.stage === 43) {
+                    if (root.apps.loading || root.apps.report?.source_id !== "app0") return;
+                    if (root.apps.report.current.total !== 10) throw new Error("Source filter did not update statistics");
+                    root.apps.closeDetail(); root.checkedSourceFilter = true; root.stage = 8;
                 } else if (root.stage === 21) {
                     if (root.manager.loading || !root.manager.groups) return;
                     if (root.manager.groups.total !== 1) throw new Error("Merged groups tab did not list the group");

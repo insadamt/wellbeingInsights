@@ -11,12 +11,14 @@ DCard {
     property string appId: ""
     property var report: null
     property bool loading: false
+    property string sourceId: ""
     property bool live: false
     property string backLabel: I18n.trFor("wellbeingInsights", "Back")
     onAppIdChanged: scroll.contentY = 0
     signal closeRequested()
     signal periodRequested(var selection)
     signal mergeRequested(string appId)
+    signal sourceRequested(string sourceId)
     function focusBack() { backButton.forceActiveFocus(); }
     ReportTransition { id: transition; incoming: root.report; live: root.live }
     Flow {
@@ -39,6 +41,18 @@ DCard {
             id: content
             width: parent.width
             spacing: Theme.spacingM
+            DDropdown {
+                objectName: "wellbeingDetailSourceFilter"
+                visible: (root.report?.app?.sources?.length ?? 0) > 1
+                width: Math.min(parent.width, 360)
+                dropdownWidth: width
+                showLabel: false
+                emptyText: I18n.trFor("wellbeingInsights", "All apps")
+                options: [I18n.trFor("wellbeingInsights", "All apps")].concat((root.report?.app?.sources ?? []).map(source => (source.name || source.raw_id) + " (" + source.raw_id + ")"))
+                optionValues: [""].concat((root.report?.app?.sources ?? []).map(source => source.raw_id))
+                currentValue: root.sourceId
+                onValueChanged: value => root.sourceRequested(value)
+            }
             Row {
                 width: parent.width
                 spacing: Theme.spacingS
