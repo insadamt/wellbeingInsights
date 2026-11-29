@@ -14,7 +14,7 @@ Item {
     signal dismissed()
     function show(operation, title, name) {
         root.operation = operation;
-        saving = operation !== "restore";
+        saving = operation !== "restore" && operation !== "icon";
         pickerTitle = title;
         suggestedName = name;
         dialog.active = true;
@@ -31,7 +31,7 @@ Item {
             browserType: "wellbeingArchive"
             mode: root.saving ? "save" : "open"
             defaultName: root.suggestedName
-            filters: root.operation === "export" ? ["*.csv"] : ["*.json"]
+            filters: root.operation === "icon" ? ["*.png", "*.svg", "*.webp", "*.jpg", "*.jpeg", "*.ico", "*.xpm"] : root.operation === "export" ? ["*.csv"] : ["*.json"]
             onAccepted: paths => {
                 if (paths.length) root.chosen(root.operation, paths[0]);
                 release.restart();

@@ -5,8 +5,8 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v1_0_8/TodayCache.js" as TodayCache
-import "ui/v1_0_8" as UI
+import "ui/v1_0_9/TodayCache.js" as TodayCache
+import "ui/v1_0_9" as UI
 
 Item {
     id: root
@@ -453,7 +453,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v1_0_8/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v1_0_9/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -554,13 +554,13 @@ Item {
                 results = next;
             }
         }
-        const mutated = activeTask.key === "ingest" ? result.changed_dates?.length > 0 : ["clear", "restore", "merge", "undo_merge"].includes(activeTask.request.operation);
+        const mutated = activeTask.key === "ingest" ? result.changed_dates?.length > 0 : ["clear", "restore", "merge", "undo_merge", "update_group", "remove_group_member"].includes(activeTask.request.operation);
         const routineToday = activeTask.key === "ingest" && activeTask.full === false
             && result.changed_dates?.every(date => date === currentDate);
         if (mutated && !routineToday) {
             archiveRevision++;
             todayRevision = -1;
-            if (["clear", "restore", "merge", "undo_merge"].includes(activeTask.request.operation)) { results = {}; catalogChanged(); }
+            if (["clear", "restore", "merge", "undo_merge", "update_group", "remove_group_member"].includes(activeTask.request.operation)) { results = {}; catalogChanged(); }
             refreshToday();
             archiveChanged();
             snapshotPump.restart();

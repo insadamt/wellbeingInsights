@@ -96,7 +96,7 @@ def main():
         log = result.stdout + result.stderr
         if result.returncode or "STARTUP_UI_PASS" not in log or any(term in log for term in ("TypeError", "ReferenceError", "Binding loop", "Cannot anchor", "Unable to assign", "Cannot assign")):
             raise RuntimeError(f"Startup UI check exited {result.returncode}:\n{log}")
-        print("PASS: header shortcut, responsive period segments, full-page app inspection, catalog state, merge/unmerge review, independent export period, picker routing and backup feedback, Today/calendar, bounded caches/charts, reduced motion and window release")
+        print("PASS: header shortcut, responsive period segments, full-page app inspection, catalog state, group editing and individual separation, independent export period, picker routing and backup feedback, Today/calendar, bounded caches/charts, reduced motion and window release")
 
 
 if __name__ == "__main__":

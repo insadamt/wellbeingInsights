@@ -4,7 +4,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
-import "Plugin/ui/v1_0_8" as UI
+import "Plugin/ui/v1_0_9" as UI
 
 ShellRoot {
     id: root
@@ -167,12 +167,13 @@ ShellRoot {
                     if (root.manager.loading || !root.manager.groups) return;
                     if (root.manager.groups.total !== 1) throw new Error("Merged groups tab did not list the group");
                     root.manager.reviewGroup(root.manager.groups.groups[0]);
-                    const review = root.locate(root.manager, item => item.objectName === "wellbeingUnmergeReview");
-                    const restoredIds = root.manager.undoPreview.restored_apps.reduce((ids, app) => ids.concat(app.source_ids), []).sort().join(",");
-                    if (!review?.visible || restoredIds !== "app0,app1" || !root.manager.undoPreview.group.name) throw new Error("Unmerge review did not show the group and restored identities");
-                    if (!root.manager.handleEscape() || root.manager.mode !== "groups") throw new Error("Unmerge review cannot be cancelled");
+                    const editor = root.locate(root.manager, item => item.objectName === "wellbeingGroupEditor");
+                    const memberIds = editor.group.members.map(app => app.id).sort().join(",");
+                    if (!editor?.visible || memberIds !== "app0,app1") throw new Error("Group editor did not show its members");
+                    if (!root.manager.handleEscape() || root.manager.mode !== "groups") throw new Error("Group editor cannot be cancelled");
                     root.manager.reviewGroup(root.manager.groups.groups[0]);
-                    root.manager.confirmUnmerge(root.manager.undoPreview.seq); root.stage = 9;
+                    editor.removeRequested(editor.group.members[0]);
+                    root.locate(root.manager, item => item.objectName === "wellbeingMergeConfirmation").options.onConfirm(); root.stage = 9;
                 } else if (root.stage === 9) {
                     if (root.manager.pendingAction || root.manager.loading) return;
                     if (root.manager.groups.total !== 0) throw new Error("Undo did not remove the group");
@@ -288,7 +289,7 @@ ShellRoot {
                     const panel = root.locate(root.view, item => item.objectName === "wellbeingAppDetails");
                     const scroll = root.locate(panel, item => item.objectName === "wellbeingDetailScroll");
                     if (panel !== root.continuityPanel || Math.abs(scroll.contentY - root.retainedDetailY) > 1) throw new Error("Reopening the same app lost detail state");
-                    console.warn("STARTUP_UI_PASS", "compact dashboard; Today/app routing; calendar; minimize/restore; 150-row cache; merge preview/confirm/undo; bounded long chart; narrow/reduced motion; data controls; window release");
+                    console.warn("STARTUP_UI_PASS", "compact dashboard; Today/app routing; calendar; minimize/restore; 150-row cache; merge preview/confirm/individual separation; bounded long chart; narrow/reduced motion; data controls; window release");
                     Qt.quit();
                 }
             } catch (error) { console.error("STARTUP_UI_FAIL", root.stage, String(error)); Qt.exit(1); }

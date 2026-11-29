@@ -114,10 +114,12 @@ def merged_groups(db, payload):
     clause = "FROM identities i WHERE (SELECT COUNT(*) FROM sources s WHERE s.identity_id=i.id)>1"
     total = db.execute("SELECT COUNT(*) " + clause).fetchone()[0]
     rows = db.execute("SELECT i.id " + clause + " ORDER BY lower(i.name),i.id LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+    from group_management import group_members
     groups = []
     for row in rows:
         merge = group_merge(db, row["id"])
-        groups.append({"app": app_info(db, row["id"]), "review": merge_review(db, merge) if merge else None})
+        groups.append({"app": app_info(db, row["id"]), "review": merge_review(db, merge) if merge else None,
+                       "members": group_members(db, row["id"]), "membership_signature": membership_signature(db, [row["id"]])})
     return {"groups": groups, "total": total, "offset": offset, "request_token": payload.get("request_token")}
 
 

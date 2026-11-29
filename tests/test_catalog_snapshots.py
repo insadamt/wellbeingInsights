@@ -56,6 +56,42 @@ class CatalogSnapshotTests(unittest.TestCase):
         undo_merge(self.db, {"confirm": True})
         self.assertEqual(app_info(self.db, "flatpak")["source_ids"], ["flatpak"])
 
+    def test_edit_and_separate_individual_members_preserves_usage(self):
+        self.seed("2024-02-03", {"third": 70})
+        self.metadata("native", name="Native")
+        self.metadata("flatpak", name="Flatpak")
+        merge_apps(self.db, {"app_ids": ["native", "flatpak", "third"], "confirm": True, "name": "Tools"})
+        group = merged_groups(self.db, {})["groups"][0]
+        arguments = {"group_id": group["app"]["canonical_id"], "membership_signature": group["membership_signature"]}
+        execute(self.db, {"operation": "update_group", **arguments, "name": "Work", "icon_hash": ""})
+        self.assertEqual(app_info(self.db, "third")["name"], "Work")
+        execute(self.db, {"operation": "remove_group_member", **arguments, "source_id": "native", "confirm": True})
+        self.assertEqual(app_info(self.db, "native")["name"], "Native")
+        self.assertEqual(app_info(self.db, "flatpak")["name"], "Work")
+        self.assertEqual(app_info(self.db, "flatpak")["source_ids"], ["flatpak", "third"])
+        self.assertEqual(app_query(self.db, {**self.selection, "app_id": "native"})["current"]["total"], 400)
+        self.assertEqual(app_query(self.db, {**self.selection, "app_id": "flatpak"})["current"]["total"], 270)
+        with self.assertRaises(ValueError):
+            execute(self.db, {"operation": "remove_group_member", **arguments, "source_id": "flatpak", "confirm": True})
+        self.assertEqual(query(self.db, self.selection)["current"]["total"], 670)
+
+    def test_group_icon_upload_and_validation(self):
+        merge_apps(self.db, {"app_ids": ["native", "flatpak"], "confirm": True})
+        group = merged_groups(self.db, {})["groups"][0]
+        args = {"operation": "update_group", "group_id": group["app"]["canonical_id"], "membership_signature": group["membership_signature"], "name": "Tools"}
+        icon = self.root / "icon.svg"
+        icon.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+        result = execute(self.db, {**args, "icon_path": str(icon)})
+        self.assertTrue(result["app"]["icon_hash"].endswith(".svg"))
+        icon.write_text('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>')
+        with self.assertRaises(ValueError):
+            execute(self.db, {**args, "icon_path": str(icon)})
+        path = self.root / "group-backup.json"
+        backup(self.db, {"path": str(path)})
+        execute(self.db, {"operation": "clear", "confirm": True, "today": "2024-04-15"})
+        restore(self.db, {"path": str(path)})
+        self.assertEqual(app_info(self.db, "native")["icon_hash"], result["app"]["icon_hash"])
+
     def test_editions_remain_separate(self):
         self.metadata("native");self.metadata("flatpak",edition="beta")
         self.assertEqual(suggestions(self.db,{})["suggestions"],[])

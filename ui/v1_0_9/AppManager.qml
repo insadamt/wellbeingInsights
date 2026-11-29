@@ -31,6 +31,7 @@ DCard {
     property var groups: null
     property var preview: null
     property var undoPreview: null
+    property var editedGroup: null
     readonly property bool reviewing: mode === "preview" || mode === "undo"
     property string catalogToken: ""
     property string suggestionsToken: ""
@@ -93,7 +94,7 @@ DCard {
     }
     function handleEscape() {
         if (mode === "preview") { backFromPreview(); return true; }
-        if (mode === "undo") { closeUndo(); return true; }
+        if (mode === "undo") { if (groupEditor.handleEscape()) return true; closeUndo(); return true; }
         if (searchField.getActiveFocus() && search !== "") { searchField.clear(); return true; }
         if (selectingApps) { clearSelection(); startSelection.forceActiveFocus(); return true; }
         return false;
@@ -126,9 +127,11 @@ DCard {
         controller.requestOperation({operation: "merged_groups", offset: offset, limit: pageSize, request_token: groupsToken}, "managerGroups");
     }
     function reviewGroup(group) {
-        if (!group?.review || pendingAction) return;
+        if (!group?.app || pendingAction) return;
+        editedGroup = group;
         undoPreview = group.review;
         mode = "undo";
+        groupEditor.reset();
         undoBack.forceActiveFocus();
     }
     function toggleApp(id) {
@@ -161,7 +164,7 @@ DCard {
     }
     function closeUndo() {
         mode = "groups";
-        undoPreview = null;
+        undoPreview = null; editedGroup = null;
         refreshGroups();
         groupsButton.forceActiveFocus();
     }
@@ -208,7 +211,7 @@ DCard {
             root.actionToken = "";
             root.clearSelection();
             root.preview = null;
-            const destination = operation === "undo_merge" ? "groups" : "catalog";
+            const destination = ["undo_merge", "update_group", "remove_group_member"].includes(operation) ? "groups" : "catalog";
             root.undoPreview = null;
             root.showBrowser(destination);
             if (root.live) { if (destination === "groups") groupsButton.forceActiveFocus(); else searchField.forceActiveFocus(); }
@@ -459,12 +462,18 @@ DCard {
             }
         }
     }
-    MergeUndoReview {
+    GroupEditor {
+        id: groupEditor
         anchors.top: managerHeader.bottom; anchors.topMargin: Theme.spacingM
         anchors.bottom: managerFooter.top; anchors.bottomMargin: Theme.spacingM
         width: parent.width
         visible: root.mode === "undo"
-        preview: root.undoPreview
+        group: root.editedGroup
+        busy: root.pendingAction
+        onSaveRequested: (name, iconHash, iconPath) => {
+            root.actionToken = root.controller.runAction("update_group", "", false, {group_id: root.editedGroup.app.canonical_id, membership_signature: root.editedGroup.membership_signature, name: name, icon_hash: iconHash, icon_path: iconPath});
+        }
+        onRemoveRequested: member => confirm.showWithOptions({title: I18n.trFor("wellbeingInsights", "Separate %1?").arg(member.name), message: I18n.trFor("wellbeingInsights", "Its recorded usage will appear separately."), confirmText: I18n.trFor("wellbeingInsights", "Separate"), onConfirm: () => { root.actionToken = root.controller.runAction("remove_group_member", "", true, {group_id: root.editedGroup.app.canonical_id, membership_signature: root.editedGroup.membership_signature, source_id: member.id}); }})
     }
     Flow {
         id: managerFooter
@@ -481,16 +490,6 @@ DCard {
             text: I18n.trFor("wellbeingInsights", "Combine apps")
             enabled: root.canConfirmMerge
             onClicked: confirm.showWithOptions({title: I18n.trFor("wellbeingInsights", "Combine these apps?"), message: I18n.trFor("wellbeingInsights", "Their past and future usage will appear under one name. You can unmerge them later."), confirmText: I18n.trFor("wellbeingInsights", "Combine"), onConfirm: () => root.confirmMerge()})
-        }
-        DButton {
-            visible: root.mode === "undo"
-            text: I18n.trFor("wellbeingInsights", "Unmerge group")
-            iconName: "call_split"
-            enabled: !!root.undoPreview && !root.loading && !root.pendingAction
-            onClicked: {
-                const reviewed = root.undoPreview;
-                confirm.showWithOptions({title: I18n.trFor("wellbeingInsights", "Unmerge %1?").arg(reviewed.group.name), message: I18n.trFor("wellbeingInsights", "Restore these app groups, including their usage:\n%1").arg(reviewed.restored_apps.map(app => app.name + " (" + app.source_ids.join(", ") + ")").join("\n")), confirmText: I18n.trFor("wellbeingInsights", "Unmerge"), onConfirm: () => root.confirmUnmerge(reviewed.seq)});
-            }
         }
         DButton { visible: root.mode === "preview" && !root.loading && !!root.controller?.errorMessage; variant: "text"; text: I18n.trFor("wellbeingInsights", "Retry preview"); enabled: !root.pendingAction; onClicked: root.requestPreview() }
     }

@@ -10,8 +10,9 @@ import tempfile
 
 RUNTIME_FILES = ("plugin.json", "Format.js", "InsightsDaemon.qml", "InsightsTab.qml",
                  "InsightsCard.qml", "InsightsSettings.qml", "launch-wellbeing") + tuple(
-    "ui/v1_0_8/" + name for name in (
+    "ui/v1_0_9/" + name for name in (
         'AppsPage.qml',
+        'GroupEditor.qml',
         'ArchiveSection.qml',
         'ArchiveFilePicker.qml',
         'DashboardAppRow.qml',
