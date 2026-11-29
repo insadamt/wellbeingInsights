@@ -44,7 +44,7 @@ DCard {
     property string actionToken: ""
     readonly property bool pendingAction: actionToken !== ""
     property int iconIndex: 0
-    readonly property var iconApps: (preview?.apps ?? []).filter(app => !!app.icon && !!app.icon_hash)
+    readonly property var iconApps: preview?.apps ?? []
     readonly property bool canConfirmMerge: !!preview && preview.request_token === previewToken && !loading && !pendingAction
     signal closeRequested()
     signal appRequested(string appId)
@@ -167,7 +167,9 @@ DCard {
     }
     function confirmMerge() {
         if (!canConfirmMerge) return;
-        actionToken = controller.runAction("merge", "", true, {app_ids: previewIds, membership_signature: preview.membership_signature, name: nameField.text, icon_hash: iconApps[iconIndex]?.icon_hash ?? ""});
+        const chosen = iconApps[iconIndex];
+        const ids = chosen ? [chosen.canonical_id, ...previewIds.filter(id => id !== chosen.canonical_id && !chosen.source_ids.includes(id))] : previewIds;
+        actionToken = controller.runAction("merge", "", true, {app_ids: ids, membership_signature: preview.membership_signature, name: nameField.text, icon_hash: chosen?.icon_hash ?? ""});
     }
     function confirmUnmerge(mergeSequence) {
         if (pendingAction) return;
@@ -188,10 +190,10 @@ DCard {
         if (result?.request_token === previewToken && result !== preview) {
             // A refreshed preview must not overwrite the name/icon the user is editing.
             const preserveDraft = preview && preview.membership_signature === result.membership_signature;
-            const previousIcon = preserveDraft ? iconApps[iconIndex]?.icon_hash : "";
+            const previousIcon = preserveDraft ? iconApps[iconIndex]?.canonical_id : "";
             preview = result; loading = false;
             if (!preserveDraft) nameField.text = result.apps[0].name;
-            iconIndex = Math.max(0, iconApps.findIndex(app => app.icon_hash === previousIcon));
+            iconIndex = Math.max(0, iconApps.findIndex(app => app.canonical_id === previousIcon));
         }
     }
     Connections {

@@ -46,6 +46,16 @@ class CatalogSnapshotTests(unittest.TestCase):
         dismiss_suggestion(self.db,{"app_ids":["native","flatpak"]})
         self.assertEqual(suggestions(self.db,{})["suggestions"],[])
 
+    def test_unarchived_icon_fallback_follows_selected_merge_target(self):
+        preview = merge_preview(self.db, {**self.selection, "app_ids": ["flatpak", "native"]})
+        self.assertFalse(preview["apps"][1]["icon"])
+        result = merge_apps(self.db, {"app_ids": ["native", "flatpak"], "confirm": True,
+                                      "membership_signature": preview["membership_signature"]})
+        self.assertEqual(result["app"]["source_ids"][0], "native")
+        self.assertEqual(app_info(self.db, "flatpak")["source_ids"][0], "native")
+        undo_merge(self.db, {"confirm": True})
+        self.assertEqual(app_info(self.db, "flatpak")["source_ids"], ["flatpak"])
+
     def test_editions_remain_separate(self):
         self.metadata("native");self.metadata("flatpak",edition="beta")
         self.assertEqual(suggestions(self.db,{})["suggestions"],[])
