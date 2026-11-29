@@ -4,7 +4,7 @@ import Quickshell
 import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
-import "Plugin/ui/v1_0_13" as UI
+import "Plugin/ui/v1_0_14" as UI
 
 ShellRoot {
     id: root
@@ -180,11 +180,16 @@ ShellRoot {
                 } else if (root.stage === 42) {
                     if (root.apps.loading || !root.apps.report) return;
                     const filter = root.locate(root.apps, item => item.objectName === "wellbeingDetailSourceFilter");
-                    if (!filter?.visible || root.apps.report.current.total !== 20) throw new Error("Group source filter missing");
+                    const filterButton = root.locate(root.apps, item => item.objectName === "wellbeingDetailFilterButton");
+                    if (!filter?.visible || !filterButton?.visible || filterButton.variant !== "tonal" || root.apps.report.current.total !== 20) throw new Error("Group source filter missing");
+                    if (filter.optionImages.length !== 3 || !filter.optionImages[1] || !filter.optionImages[2]) throw new Error("Source icons missing from filter");
+                    filterButton.clicked();
+                    if (!filter.menuOpen) throw new Error("Filter menu did not open");
+                    filter.closeDropdownMenu();
                     filter.valueChanged("app0"); root.stage = 43;
                 } else if (root.stage === 43) {
                     if (root.apps.loading || root.apps.report?.source_id !== "app0") return;
-                    if (root.apps.report.current.total !== 10) throw new Error("Source filter did not update statistics");
+                    if (root.apps.report.current.total !== 10 || root.locate(root.apps, item => item.objectName === "wellbeingDetailFilterButton").variant !== "filled") throw new Error("Source filter did not update statistics or active state");
                     root.apps.closeDetail(); root.checkedSourceFilter = true; root.stage = 8;
                 } else if (root.stage === 21) {
                     if (root.manager.loading || !root.manager.groups) return;

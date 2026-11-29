@@ -21,12 +21,47 @@ DCard {
     signal sourceRequested(string sourceId)
     function focusBack() { backButton.forceActiveFocus(); }
     ReportTransition { id: transition; incoming: root.report; live: root.live }
-    Flow {
+    Item {
         id: detailActions
         width: parent.width
-        spacing: Theme.spacingS
-        DButton { id: backButton; maximumWidth: parent.width; wrapText: true; iconName: I18n.isRtl ? "arrow_forward" : "arrow_back"; text: I18n.trFor("wellbeingInsights", "Back"); variant: "text"; onClicked: root.closeRequested() }
-        DButton { maximumWidth: parent.width; wrapText: true; text: I18n.trFor("wellbeingInsights", "Combine with another app"); iconName: "merge"; variant: "tonal"; enabled: !!root.report?.app; onClicked: root.mergeRequested(root.report.app.canonical_id) }
+        height: Math.max(actionButtons.implicitHeight, filterButton.visible ? filterButton.implicitHeight : 0)
+        Flow {
+            id: actionButtons
+            anchors.left: parent.left
+            anchors.right: filterButton.visible ? filterButton.left : parent.right
+            anchors.rightMargin: filterButton.visible ? Theme.spacingS : 0
+            spacing: Theme.spacingS
+            DButton { id: backButton; maximumWidth: parent.width; wrapText: true; iconName: I18n.isRtl ? "arrow_forward" : "arrow_back"; text: I18n.trFor("wellbeingInsights", "Back"); variant: "text"; onClicked: root.closeRequested() }
+            DButton { maximumWidth: parent.width; wrapText: true; text: I18n.trFor("wellbeingInsights", "Combine with another app"); iconName: "merge"; variant: "tonal"; enabled: !!root.report?.app; onClicked: root.mergeRequested(root.report.app.canonical_id) }
+        }
+        DButton {
+            id: filterButton
+            objectName: "wellbeingDetailFilterButton"
+            anchors.right: parent.right
+            anchors.top: parent.top
+            visible: (root.report?.app?.sources?.length ?? 0) > 1
+            iconName: "filter_alt"
+            variant: root.sourceId ? "filled" : "tonal"
+            Accessible.name: I18n.trFor("wellbeingInsights", "Filter apps")
+            Accessible.description: root.sourceId ? I18n.trFor("wellbeingInsights", "Filter active") : I18n.trFor("wellbeingInsights", "All apps")
+            onClicked: sourceFilter.openDropdownMenu()
+        }
+        DDropdown {
+            id: sourceFilter
+            objectName: "wellbeingDetailSourceFilter"
+            showTrigger: false
+            popupAnchorItem: filterButton
+            focusReturnTarget: filterButton
+            alignPopupRight: true
+            dropdownWidth: 320
+            emptyText: I18n.trFor("wellbeingInsights", "All apps")
+            options: [I18n.trFor("wellbeingInsights", "All apps")].concat((root.report?.app?.sources ?? []).map(source => (source.name || source.raw_id) + " (" + source.raw_id + ")"))
+            optionValues: [""].concat((root.report?.app?.sources ?? []).map(source => source.raw_id))
+            optionIcons: ["apps"].concat((root.report?.app?.sources ?? []).map(source => source.icon_url ? "" : "apps"))
+            optionImages: [""].concat((root.report?.app?.sources ?? []).map(source => source.icon_url || ""))
+            currentValue: root.sourceId
+            onValueChanged: value => root.sourceRequested(value)
+        }
     }
     DFlickable {
         id: scroll
@@ -41,18 +76,6 @@ DCard {
             id: content
             width: parent.width
             spacing: Theme.spacingM
-            DDropdown {
-                objectName: "wellbeingDetailSourceFilter"
-                visible: (root.report?.app?.sources?.length ?? 0) > 1
-                width: Math.min(parent.width, 360)
-                dropdownWidth: width
-                showLabel: false
-                emptyText: I18n.trFor("wellbeingInsights", "All apps")
-                options: [I18n.trFor("wellbeingInsights", "All apps")].concat((root.report?.app?.sources ?? []).map(source => (source.name || source.raw_id) + " (" + source.raw_id + ")"))
-                optionValues: [""].concat((root.report?.app?.sources ?? []).map(source => source.raw_id))
-                currentValue: root.sourceId
-                onValueChanged: value => root.sourceRequested(value)
-            }
             Row {
                 width: parent.width
                 spacing: Theme.spacingS

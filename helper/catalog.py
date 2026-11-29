@@ -17,6 +17,8 @@ def app_info(db, identifier):
     identity = resolve_id(db, identifier)
     row = db.execute("SELECT * FROM identities WHERE id=?", (identity,)).fetchone()
     sources = [dict(item) for item in db.execute("SELECT raw_id,name,desktop_id,component_id,source,edition,icon FROM sources WHERE identity_id=? ORDER BY CASE WHEN original_id=identity_id THEN 0 ELSE 1 END,raw_id", (identity,))]
+    for source in sources:
+        source["icon_url"] = icon_url(db, source["icon"])
     name = row["name"] if row else identifier
     raw_ids = [source["raw_id"] for source in sources]
     return {"id": raw_ids[0] if len(raw_ids) == 1 else identity, "canonical_id": identity,
