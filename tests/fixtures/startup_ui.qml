@@ -5,7 +5,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v1_0_15" as UI
+import "Plugin/ui/v1_0_16" as UI
 
 ShellRoot {
     id: root
@@ -187,6 +187,9 @@ ShellRoot {
                     const filterButton = root.locate(root.apps, item => item.objectName === "wellbeingDetailFilterButton");
                     if (!filter?.visible || !filterButton?.visible || filterButton.variant !== "tonal" || root.apps.report.current.total !== 20) throw new Error("Group source filter missing");
                     if (filter.optionImages.length !== 3 || !filter.optionImages[1] || !filter.optionImages[2]) throw new Error("Source icons missing from filter");
+                    const details = root.locate(root.apps, item => item.objectName === "wellbeingAppDetails");
+                    if (details.sourceIcon({raw_id: "test-live", icon_url: ""}) !== "example-icon") throw new Error("Unarchived source did not use live desktop icon");
+                    if (details.sourceIcon({raw_id: "test-missing", icon_url: ""}) !== "test-missing") throw new Error("Unresolved source did not use app ID fallback");
                     root.testedIcon = filter.optionImages[1];
                     filterButton.clicked();
                     if (!filter.menuOpen) throw new Error("Filter menu did not open");

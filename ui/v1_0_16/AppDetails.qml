@@ -1,6 +1,8 @@
 // Full-page app statistics and history; depends on app_query reports, shared chart, and DMS icons.
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell
+import qs.Services
 import qs.Common
 import qs.DCommon.Widgets
 import "Presentation.js" as Dates
@@ -13,6 +15,7 @@ DCard {
     property bool loading: false
     property string sourceId: ""
     property bool live: false
+    property int iconRevision: 0
     property string backLabel: I18n.trFor("wellbeingInsights", "Back")
     onAppIdChanged: scroll.contentY = 0
     signal closeRequested()
@@ -20,6 +23,18 @@ DCard {
     signal mergeRequested(string appId)
     signal sourceRequested(string sourceId)
     function focusBack() { backButton.forceActiveFocus(); }
+    function sourceIcon(source) {
+        if (source.icon_url)
+            return "image:" + decodeURIComponent(source.icon_url.replace(/^file:\/\//, ""));
+        const entry = DesktopEntries.heuristicLookup(source.raw_id);
+        const resolved = Paths.getAppIcon(source.raw_id, entry) || "";
+        if (resolved.startsWith("file://")) return "image:" + decodeURIComponent(resolved.substring(7));
+        if (resolved.startsWith("/")) return "image:" + resolved;
+        if (resolved.startsWith("image://icon/")) return decodeURIComponent(resolved.substring(13));
+        return entry?.icon || source.raw_id;
+    }
+    Connections { target: DesktopEntries; function onApplicationsChanged() { root.iconRevision++; } }
+    Connections { target: IconThemeService; function onReadyChanged() { root.iconRevision++; } function onManagedThemeChanged() { root.iconRevision++; } }
     ReportTransition { id: transition; incoming: root.report; live: root.live }
     Item {
         id: detailActions
@@ -57,8 +72,8 @@ DCard {
             emptyText: I18n.trFor("wellbeingInsights", "All apps")
             options: [I18n.trFor("wellbeingInsights", "All apps")].concat((root.report?.app?.sources ?? []).map(source => (source.name || source.raw_id) + " (" + source.raw_id + ")"))
             optionValues: [""].concat((root.report?.app?.sources ?? []).map(source => source.raw_id))
-            optionIcons: ["apps"].concat((root.report?.app?.sources ?? []).map(source => source.icon_url ? "" : "apps"))
-            optionImages: [""].concat((root.report?.app?.sources ?? []).map(source => source.icon_url ? "image:" + decodeURIComponent(source.icon_url.replace(/^file:\/\//, "")) : ""))
+            optionIcons: ["apps"]
+            optionImages: { root.iconRevision; return [""].concat((root.report?.app?.sources ?? []).map(source => root.sourceIcon(source))); }
             currentValue: root.sourceId
             onValueChanged: value => root.sourceRequested(value)
         }

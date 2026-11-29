@@ -32,7 +32,7 @@ def prepare_imports(root, plugin, dms, common):
         "Theme.qml": 'readonly property int fontWeightMedium: Font.Medium',
         "I18n.qml": 'function trFor(pluginId, term) { return term; }',
         "SettingsData.qml": 'property int firstDayOfWeek: 1\nfunction getPluginSettingsForPlugin(id) { return {}; }',
-        "Paths.qml": 'function getAppIcon(id, entry) { return ""; }',
+        "Paths.qml": 'function getAppIcon(id, entry) { return id === "test-live" ? "image://icon/example-icon" : ""; }',
     }
     for name, addition in additions.items():
         path = root / "Common" / name
