@@ -74,6 +74,11 @@ def query(db, payload, app_id=None):
                   "current_observed_days": current["observed_days"], "current_calendar_days": current["calendar_days"],
                   "previous_observed_days": previous["observed_days"] if previous else 0,
                   "previous_calendar_days": previous["calendar_days"] if previous else 0}
+    if app_id is None:
+        for value, period_start, period_end in ((current, start, end), (previous, prior_start, prior_end)):
+            if value is not None:
+                sql, args = totals_sql(db, kind, period_start, period_end, today, first_day, direct)
+                value["app_usage"] = db.execute("SELECT COALESCE(SUM(seconds),0) FROM (" + sql + ")", args).fetchone()[0]
     chart = current.pop("chart")
     if previous:
         previous.pop("chart")
@@ -83,6 +88,8 @@ def query(db, payload, app_id=None):
               "apps": [], "apps_total": 0, "chart": chart,
               "monthly": kind == "year" or kind in ("all", "custom") and (end - start).days + 1 > 92,
               "last_sync": metadata(db).get("last_sync"), "request_token": payload.get("request_token")}
+    if app_id is None:
+        result["app_usage_delta"] = delta(current["app_usage"], previous["app_usage"] if previous else 0, available)
     if app_id is None and not payload.get("_omit_apps"):
         page = app_page(db, payload, available, current["total"])
         result.update(apps=page["apps"], apps_total=page["total"])

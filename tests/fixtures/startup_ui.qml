@@ -5,7 +5,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v1_0_16" as UI
+import "Plugin/ui/v1_0_17" as UI
 
 ShellRoot {
     id: root

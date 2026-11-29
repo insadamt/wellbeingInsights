@@ -5,8 +5,8 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v1_0_16/TodayCache.js" as TodayCache
-import "ui/v1_0_16" as UI
+import "ui/v1_0_17/TodayCache.js" as TodayCache
+import "ui/v1_0_17" as UI
 
 Item {
     id: root
@@ -320,16 +320,17 @@ Item {
         const localApps = {apps: apps.slice(0, 50), apps_total: apps.length, today_apps: apps};
         if (!samples.length) return Object.assign({}, saved, localApps);
         const prior = previous?.total ?? 0;
+        const appUsage = apps.reduce((sum, app) => sum + app.seconds, 0);
         return Object.assign({}, saved, localApps, {
             current: Object.assign({}, saved.current, {
-                total: total, screen_total: total, average: total, share: total ? 100 : 0,
+                total: total, screen_total: total, app_usage: appUsage, average: total, share: total ? 100 : 0,
                 observed_days: 1, available: true, active_days: total ? 1 : 0, peak: {date: date, active: total}
             }),
             comparison: Object.assign({}, saved.comparison, {
                 available: available, current_observed_days: 1,
                 reason: !available ? "no_previous_records" : prior ? "recorded_totals" : "zero_baseline"
             }),
-            total_delta: change(total, prior), average_delta: change(total, previous?.average ?? 0),
+            total_delta: change(total, prior), app_usage_delta: change(appUsage, previous?.app_usage ?? 0), average_delta: change(total, previous?.average ?? 0),
             chart: [{date: date, seconds: total, observed_days: 1}]
         });
     }
@@ -453,7 +454,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v1_0_16/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v1_0_17/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;

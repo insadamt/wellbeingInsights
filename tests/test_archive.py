@@ -35,6 +35,16 @@ class ArchiveTests(unittest.TestCase):
     def report(self, **selection):
         return query(self.db, {"today": "2026-11-15", **selection})
 
+    def test_screen_time_and_app_usage_are_separate(self):
+        self.import_day(date="2026-11-14", active=500, apps={"editor": 300})
+        self.import_day(active=700, apps={"editor": 200, "browser": 100})
+        result = self.report()
+        self.assertEqual(result["current"]["total"], 700)
+        self.assertEqual(result["current"]["app_usage"], 300)
+        self.assertEqual(result["app_usage_delta"]["seconds"], 0)
+        self.assertAlmostEqual(result["apps"][0]["share"], 200 / 700 * 100)
+        self.assertEqual(self.report(kind="all")["current"]["app_usage"], 600)
+
     def test_import_updates_without_double_counting(self):
         self.import_day()
         self.import_day()
