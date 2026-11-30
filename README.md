@@ -31,7 +31,7 @@ dms ipc call dash open plugin_wellbeingInsights
 
 ## Compact dashboard and full window
 
-The **dashboard tab** has three configurable widgets: Today's total, Top apps, and Weekly activity (the last seven days). Enter dashboard edit mode to add, remove, rearrange, or resize them. Use the Top apps options to sort by most activity, least activity, or name. Use **Open insights** to open the full window, or select an app to open its Today statistics.
+The **dashboard tab** includes Today's total, Top apps, Weekly activity (the last seven days), Screen time, App switches, and Activity comparison. Enter dashboard edit mode to add, remove, rearrange, or resize widgets; the last three are available from Add widget. Screen time and App switches show their own metrics independently. Use the Top apps options to sort by most activity, least activity, or name. Use **Open insights** to open the full window, or select an app to open its Today statistics.
 
 In **Insights** or **Apps**, use **Search apps** or Ctrl+F. You can type part of a name or source ID, use several words in any order, and omit accents. Insights searches the selected period. Apps searches the full archive, including original names and IDs of combined apps.
 
@@ -138,7 +138,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v1_1_0/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v1_1_1/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
@@ -154,7 +154,7 @@ Version 0.8.1's navigation/resource regression ran 100 open/close cycles and ten
 - [ ] Focus two windows of one app, then switch to another app and back. Confirm the first move adds no switch and the next two credit their destinations once each.
 - [ ] Lock and unlock with windows open, then resume switching. Confirm unlocking adds no events and new events are recorded afterward.
 - [ ] Switch metrics via the keyboard and pointer. Check today and a longer period, rankings and progress bars, app details, and the compact dashboard. Reopen the window and restart DMS to check persistence.
-- [ ] In the dashboard tab, enter edit mode; add, remove, rearrange, and resize the three activity widgets. Change Top apps sorting and verify the layout and sort survive a DMS restart. Check the weekly bars for missing and zero-activity days.
+- [ ] In the dashboard tab, enter edit mode; add, remove, rearrange, and resize the activity widgets. Check Screen time and App switches together, change Top apps sorting, and verify the layout and sort survive a DMS restart. Check the weekly bars for missing and zero-activity days.
 - [ ] Compare a tracked zero with a date before the upgrade. Check the chart gap, empty state, and unavailable comparison on the earlier date.
 - [ ] Combine two apps with counts, inspect individual sources, separate or unmerge, and round-trip a v3 backup. Restore a v2 backup in an isolated profile and check that event history is unavailable.
 - [ ] On a fresh profile, test the GitHub install, native DMS update and remove, and launcher visibility after removal.

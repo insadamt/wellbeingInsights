@@ -1,7 +1,7 @@
 // Exercises window-model events and lock/startup baselines without requiring a compositor.
 import QtQuick
 import QtTest
-import "../ui/v1_1_0" as UI
+import "../ui/v1_1_1" as UI
 
 TestCase {
     id: test

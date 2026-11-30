@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added editable Today total, Top apps, and seven-day activity dashboard widgets, with sort options for Top apps.
+- Added independent Screen time and App switches widgets and an Activity comparison widget; improved compact sizing and app rows.
 
 ## 1.1.0
 

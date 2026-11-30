@@ -48,9 +48,9 @@ Card {
                 Item {
                     width: parent.width
                     height: Math.max(0, parent.height - day.implicitHeight - parent.spacing)
-                    Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; width: Math.max(2, parent.width * 0.55); height: modelData.observed_days ? Math.max(2, parent.height * modelData.seconds / root.maximum) : 0; radius: width / 2; color: root.accentColor }
+                    Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; width: Math.max(2, Math.min(36, parent.width * 0.55)); height: modelData.observed_days ? Math.max(2, parent.height * modelData.seconds / root.maximum) : 0; radius: Math.min(width, height) / 2; color: root.accentColor }
                 }
-                StyledText { id: day; width: parent.width; text: Qt.formatDate(Format.parseDate(modelData.date), "ddd"); horizontalAlignment: Text.AlignHCenter; color: root.mutedColor; font.pixelSize: Theme.fontSizeSmall; elide: Text.ElideRight }
+                StyledText { id: day; width: parent.width; text: Qt.formatDate(Format.parseDate(modelData.date), parent.width < Theme.fontSizeSmall * 3 ? "d" : "ddd"); horizontalAlignment: Text.AlignHCenter; color: root.mutedColor; font.pixelSize: Theme.fontSizeSmall; elide: Text.ElideRight }
             }
         }
     }

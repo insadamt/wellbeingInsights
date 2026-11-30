@@ -36,7 +36,7 @@ Card {
         model: cache.total
         reuseItems: true
         fadeInitialRows: false
-        delegate: DashboardAppRow {
+        delegate: DashboardCompactAppRow {
             id: appRow
             required property int index
             property bool pooled: false

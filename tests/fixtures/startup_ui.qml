@@ -5,7 +5,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v1_1_0" as UI
+import "Plugin/ui/v1_1_1" as UI
 
 ShellRoot {
     id: root
@@ -79,7 +79,7 @@ ShellRoot {
                     const widgetGrid = root.locate(dashboard, item => item.objectName === "wellbeingDashboardGrid");
                     const weekly = root.locate(dashboard, item => item.objectName === "wellbeingWeeklyWidget");
                     if (!weekly?.report || weekly.buckets.length !== 7) return;
-                    if (widgetGrid.widgets.length !== 3 || widgetGrid.addable.length !== 0) throw new Error("Dashboard widget defaults are incorrect");
+                    if (widgetGrid.widgets.length !== 3 || widgetGrid.addable.length !== 3) throw new Error("Dashboard widget defaults are incorrect");
                     if (!widgetGrid.definitions.find(item => item.id === "topApps")?.options.length) throw new Error("Top apps has no sort option");
                     const topWidget = root.locate(dashboard, item => item.objectName === "wellbeingTopAppsWidget");
                     widgetGrid.save(widgetGrid.widgets.map(item => item.id === "topApps" ? Object.assign({}, item, {sort: "name"}) : item));
@@ -87,12 +87,27 @@ ShellRoot {
                     const topCache = root.locate(topWidget, item => item.objectName === "wellbeingAppPages");
                     if (topCache.row(0).name.localeCompare(topCache.row(1).name) > 0) throw new Error("Top apps did not sort by name");
                     widgetGrid.save(widgetGrid.widgets.filter(item => item.id !== "weeklyActivity"));
-                    if (widgetGrid.addable.length !== 1) throw new Error("Removed widget is not addable");
+                    if (widgetGrid.addable.length !== 4) throw new Error("Removed widget is not addable");
                     widgetGrid.resetWidgets();
                     if (widgetGrid.widgets.length !== 3) throw new Error("Widget reset did not restore defaults");
                     if (root.locate(dashboard, item => item.objectName === "wellbeingUsageChart")) throw new Error("Dashboard created a chart");
                     const openButton = root.locate(dashboard, item => item.objectName === "wellbeingOpenInsights");
                     if (!openButton?.text || openButton.iconName !== "open_in_new" || openButton.y !== 0 || openButton.parent.y !== 0) throw new Error("Dashboard shortcut is not a labeled header action");
+                    widgetGrid.save(widgetGrid.widgets.concat([{id: "screenTime"}, {id: "appSwitches"}, {id: "comparison"}]));
+                    root.stage = 100;
+                } else if (root.stage === 100) {
+                    const screenTime = root.locate(dashboard, item => item.objectName === "wellbeingMetricWidget_screen_time");
+                    const switches = root.locate(dashboard, item => item.objectName === "wellbeingMetricWidget_switches");
+                    const comparison = root.locate(dashboard, item => item.objectName === "wellbeingComparisonWidget");
+                    if (!screenTime?.report || !switches?.report || !comparison) return;
+                    if (screenTime.report.metric !== "screen_time" || switches.report.metric !== "switches" || switches.report.current.total !== 3)
+                        throw new Error("Independent metric widgets show the wrong report");
+                    const widgetGrid = root.locate(dashboard, item => item.objectName === "wellbeingDashboardGrid");
+                    if (widgetGrid.widgets.length !== 6 || widgetGrid.addable.length !== 0) throw new Error("Additional widgets were not added");
+                    widgetGrid.save(widgetGrid.widgets.map(item => item.id === "screenTime" ? Object.assign({}, item, {w: 1, h: 1}) : item));
+                    const metricValue = root.locate(screenTime, item => item.objectName === "wellbeingMetricValue");
+                    if (!metricValue || metricValue.height > metricValue.parent.parent.height) throw new Error("Metric value does not fit its smallest widget size");
+                    widgetGrid.resetWidgets();
                     daemon.openWindow("app0"); root.stage = 1;
                 } else if (root.stage === 1) {
                     root.view = root.findView();
