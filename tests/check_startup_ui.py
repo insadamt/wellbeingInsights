@@ -57,7 +57,7 @@ def prepare_imports(root, plugin, dms, common):
         path.write_text(text)
     prefix = 'pragma Singleton\nimport QtQuick\nimport Quickshell\nSingleton {'
     singletons = {
-        "Modules/DDash/DashMetrics.qml": 'property int tabMinHeight:600;property int cardRadius:12;property int gridGap:8;property int gridRowUnit:96;property int optionSheetWidth:400;function contentWidthFor(value){return 1000;}',
+        "Modules/DDash/DashMetrics.qml": 'property int tabMinHeight:600;property int cardRadius:12;property int gridGap:8;property int gridRowUnit:96;property int tileValueSizeCompact:25;property int optionSheetWidth:400;function contentWidthFor(value){return 1000;}',
         "Modules/DDash/DashRegistry.qml": 'property var layouts:({});function resolvedOptions(id){return {};} function storedOptions(id, instance){return {};} function widgetLayout(id){return layouts[id] ?? null;} function setWidgetLayout(id, value){layouts=Object.assign({},layouts,{[id]:value});} function choice(key,text,def,choices){return {key:key,text:text,type:"choice",def:def,choices:choices};}',
         "Services/WellbeingService.qml": 'property bool available:false;property bool tracking:false;property int revision:0;property var today:null;property string focusedAppId:"";property var ownAppIds:[];function appName(id){return id;}',
         "Services/PopoutService.qml": 'function closeDankDash(){} function openSettingsWithTab(tab){}',

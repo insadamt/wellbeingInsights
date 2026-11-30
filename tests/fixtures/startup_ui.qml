@@ -5,7 +5,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v1_1_4" as UI
+import "Plugin/ui/v1_1_5" as UI
 
 ShellRoot {
     id: root
@@ -111,6 +111,7 @@ ShellRoot {
                     widgetGrid.save(widgetGrid.widgets.map(item => item.id === "screenTime" ? Object.assign({}, item, {w: 1, h: 1}) : item));
                     const metricValue = root.locate(screenTime, item => item.objectName === "wellbeingMetricValue");
                     if (!metricValue || metricValue.height > metricValue.parent.parent.height) throw new Error("Metric value does not fit its smallest widget size");
+                    if (metricValue.font.pixelSize <= Theme.fontSizeLarge) throw new Error("Compact metric value is too small");
                     const previewPath = Quickshell.env("WELLBEING_DASHBOARD_PREVIEW");
                     if (previewPath) dashboard.grabToImage(result => result.saveToFile(previewPath));
                     widgetGrid.resetWidgets();

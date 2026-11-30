@@ -6,6 +6,7 @@
 - Added independent Screen time and App switches widgets and an Activity comparison widget; improved compact sizing and app rows.
 - Dashboard widgets use native DMS card styling and theme colors.
 - Fixed the App openings widget and the screen-time overview card to their own metrics and balanced dashboard spacing.
+- Improved dashboard value and list readability at compact and expanded widget sizes.
 
 ## 1.1.0
 

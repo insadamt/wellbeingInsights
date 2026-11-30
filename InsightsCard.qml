@@ -2,8 +2,9 @@
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import qs.Modules.DDash
 import qs.Modules.Plugins
-import "ui/v1_1_4/Presentation.js" as Format
+import "ui/v1_1_5/Presentation.js" as Format
 
 DashCardComponent {
     id: root
@@ -19,15 +20,19 @@ DashCardComponent {
     onControllerChanged: if (live) controller?.refreshToday()
     Row {
         width: parent.width
+        anchors.bottom: parent.bottom
         spacing: Theme.spacingS
         DIcon { anchors.verticalCenter: parent.verticalCenter; name: "schedule"; size: Theme.iconSizeMedium; color: root.contentColor }
         StyledText {
             width: Math.max(0, parent.width - Theme.iconSizeMedium * 2 - Theme.spacingS * 2)
             text: Format.reportValue(root.report, "total")
-            font.pixelSize: Theme.fontSizeXXLarge
+            font.pixelSize: root.width >= DashMetrics.gridRowUnit * 2 && root.height >= DashMetrics.gridRowUnit * 2 ? Theme.fontSizeDisplay : root.width >= DashMetrics.gridRowUnit * 2 ? Theme.fontSizeXXLarge : DashMetrics.tileValueSizeCompact
+            minimumPixelSize: Theme.fontSizeLarge
+            fontSizeMode: Text.HorizontalFit
             font.weight: Theme.fontWeightMedium
             color: root.contentColor
             elide: Text.ElideRight
+            wrapMode: Text.NoWrap
         }
         DIcon { anchors.verticalCenter: parent.verticalCenter; name: "open_in_new"; size: Theme.iconSizeMedium; color: root.mutedColor }
     }
