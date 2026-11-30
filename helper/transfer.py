@@ -12,10 +12,11 @@ from activity import activity_rows, add_day
 from store import metadata, parse_date, set_metadata, validate_day, connect
 from schema import ensure_source
 from catalog import app_info
+from keyboard_store import TABLES as KEYBOARD_TABLES, restore_backup as restore_keyboard, write_backup as write_keyboard
 from icons import asset_directory, decode_asset, encoded_assets, save_icon
 
 FORMAT = "wellbeingInsights"
-BACKUP_VERSION = 3
+BACKUP_VERSION = 4
 CATALOG_TABLES = {
     "identities": ("id", "name", "icon"),
     "sources": ("raw_id", "identity_id", "original_id", "name", "icon", "desktop_id", "component_id", "source", "edition"),
@@ -73,13 +74,15 @@ def backup(db, payload):
             apps = {row["raw_id"]: {"openings": row["openings"], "switches": row["switches"]}
                     for row in db.execute("SELECT raw_id,openings,switches FROM daily_activity WHERE date=?", (date,))}
             stream.write(("," if index else "") + json.dumps({"date": date, "apps": apps}, ensure_ascii=False))
-        stream.write("]}")
+        stream.write('],"keyboard":{')
+        write_keyboard(db, stream)
+        stream.write("}}")
     atomic_output(path, write)
     return {"path": str(path), "days": db.execute("SELECT COUNT(*) FROM days").fetchone()[0]}
 
 
 def validated_backup(data):
-    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, BACKUP_VERSION):
+    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, BACKUP_VERSION):
         raise ValueError("Unsupported backup format or version")
     rows = data.get("days")
     meta = data.get("metadata")
@@ -168,9 +171,11 @@ def restore(db, payload):
                         if data["version"] == 1:
                             ensure_source(candidate, raw_id)
                         candidate.execute("INSERT INTO daily_apps VALUES (?,?,?)", (row[0], raw_id, value))
-                if data["version"] == BACKUP_VERSION:
+                if data["version"] >= 3:
                     for date, apps in activity_rows(data.get("activity")):
                         add_day(candidate, date, apps, restore=True)
+                if data["version"] >= 4:
+                    restore_keyboard(candidate, data.get("keyboard"))
                 for key, value in meta.items():
                     set_metadata(candidate, key, value)
             return install_candidate(db, candidate, decoded, len(rows))
@@ -217,6 +222,8 @@ def export_csv(db, payload):
 
 def clear_archive(db, today):
     with db:
+        for table in ("keyboard_receipt", *reversed(KEYBOARD_TABLES)):
+            db.execute(f"DELETE FROM {table}")
         for table in ("app_snapshots", "snapshots", "snapshot_cursor", "daily_activity", "activity_days", "activity_receipts", "daily_apps", "merges", "dismissed", "sources", "identities", "days", "metadata"):
             db.execute(f"DELETE FROM {table}")
         set_metadata(db, "ingest_floor", parse_date(today))

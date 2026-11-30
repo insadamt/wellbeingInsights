@@ -5,7 +5,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v1_1_6" as UI
+import "Plugin/ui/v2_0_0_dev_1" as UI
 
 ShellRoot {
     id: root
@@ -434,10 +434,30 @@ ShellRoot {
                     const picker = root.locate(root.view, item => item.objectName === "digitalActivityMetric");
                     if (picker.currentValue !== "switches" || root.view.report.current.start !== root.today)
                         throw new Error("Reopening did not keep the selected metric and reset the period");
+                    root.view.switchArea("devices");
+                    root.stage = 140;
+                } else if (root.stage === 140) {
+                    const keyboard = root.locate(root.view, item => item.objectName === "digitalActivityKeyboard");
+                    if (!keyboard?.report) return;
+                    if (root.view.currentArea !== "devices" || keyboard.report.current.total !== 6
+                            || keyboard.report.current.counts["113"] !== 2 || !root.locate(keyboard, item => item.objectName === "digitalActivityHeatmap"))
+                        throw new Error("Keyboard metrics and heatmap did not reach the Devices destination");
+                    keyboard.deviceId = "b".repeat(64);
+                    keyboard.refresh();
+                    root.view.switchArea("settings");
+                    if (root.view.currentSection !== "archive" || keyboard.live || keyboard.token !== "")
+                        throw new Error("Settings did not route to Archive or Keyboard kept reporting in the background");
+                    root.view.navigate("tracking");
+                    root.view.switchArea("devices");
+                    if (keyboard.deviceId !== "b".repeat(64)) throw new Error("Device selection did not survive navigation");
+                    root.view.switchArea("settings");
+                    if (root.view.currentSection !== "tracking") throw new Error("Settings selection was lost");
+                    root.view.switchArea("wellbeing");
+                    if (root.view.currentSection !== "insights") throw new Error("Wellbeing route was lost");
                     console.warn("STARTUP_UI_PASS", "compact dashboard; Today/app routing; calendar; minimize/restore; 150-row cache; merge preview/confirm/individual separation; bounded long chart; narrow/reduced motion; data controls; window release");
                     Qt.quit();
                 }
-            } catch (error) { console.error("STARTUP_UI_FAIL", root.stage, String(error)); Qt.exit(1); }
+            } catch (error) { console.error("STARTUP_UI_FAIL", root.stage, String(error), error.stack); Qt.exit(1); }
         }
     }
     Timer { interval: 25000; running: true; onTriggered: { console.error("STARTUP_UI_TIMEOUT", root.stage, daemon.errorMessage, daemon.todaySnapshot?.apps_total, root.locate(dashboard, item => item.objectName === "wellbeingTodayApps")?.count); Qt.exit(1); } }

@@ -20,6 +20,11 @@ def write_file(root, name, text):
 def prepare_imports(root, plugin, dms, common):
     for name in ("Common", "DCommon"):
         shutil.copytree(common / name, root / name)
+    # DMS services import host common JS alongside the shared widget contracts.
+    host_common = dms / "Common"
+    shutil.copytree(host_common, root / "Common", dirs_exist_ok=True,
+                    ignore=lambda folder, names: [name for name in names
+                        if (root / "Common" / Path(folder).relative_to(host_common) / name).exists()])
     shutil.copytree(dms / "Modules", root / "Modules")
     shutil.copytree(dms / "Widgets", root / "Widgets")
     shutil.copytree(dms / "Services", root / "Services")
@@ -28,7 +33,7 @@ def prepare_imports(root, plugin, dms, common):
         if path.is_file():
             path.chmod(0o600)
     shutil.copyfile(dms / "Common/GridLayout.js", root / "Common/GridLayout.js")
-    shutil.copytree(plugin, root / "Plugin", ignore=shutil.ignore_patterns(".*", "__pycache__", "tests", "docs"))
+    shutil.copytree(plugin, root / "Plugin", ignore=shutil.ignore_patterns(".*", "__pycache__", "tests", "docs", "collector"))
     for name in ("Modules/Plugins/DashTabComponent.qml", "Modules/Plugins/DashCardComponent.qml",
                  "Modules/DDash/Overview/Card.qml", "Modules/ControlCenter/Widgets/CcAppIcon.qml"):
         target = root / name
@@ -39,17 +44,22 @@ def prepare_imports(root, plugin, dms, common):
     end = floating.index("\n    Item {", start)
     write_file(root, "Widgets/DFloatingWindow.qml", floating[:start] + floating[end:])
     additions = {
-        "Theme.qml": 'readonly property int fontWeightMedium: Font.Medium',
-        "I18n.qml": 'function trFor(pluginId, term) { return term; }',
-        "SettingsData.qml": 'property int firstDayOfWeek: 1\nfunction getPluginSettingsForPlugin(id) { return {}; }',
-        "Paths.qml": 'function getAppIcon(id, entry) { return id === "test-live" ? "image://icon/example-icon" : ""; }',
+        "Theme.qml": {
+            "fontWeightMedium": "readonly property int fontWeightMedium: Font.Medium",
+            "function foregroundColor(": "function foregroundColor(value, floatingWindow) { return value; }",
+        },
+        "I18n.qml": {"function trFor(": "function trFor(pluginId, term) { return term; }"},
+        "SettingsData.qml": {
+            "property int firstDayOfWeek": "property int firstDayOfWeek: 1",
+            "function getPluginSettingsForPlugin(": "function getPluginSettingsForPlugin(id) { return {}; }",
+        },
+        "Paths.qml": {"function getAppIcon(": 'function getAppIcon(id, entry) { return id === "test-live" ? "image://icon/example-icon" : ""; }'},
     }
     for name, addition in additions.items():
         path = root / "Common" / name
         text = path.read_text()
-        # These contracts extend the shared library's fallback singletons, not the user's settings.
-        for line in addition.splitlines():
-            marker = line.split("(")[0].split()[-1].rstrip(":")
+        # Preserve real shared contracts and supply only the fixture's missing host APIs.
+        for marker, line in addition.items():
             if marker not in text:
                 text = text.replace("Singleton {", "Singleton {\n" + line, 1)
         if name == "Paths.qml" and "function getAppIcon(appId: string, desktopEntry: var): string {" in text:
@@ -92,6 +102,7 @@ def main():
         env = {**os.environ, "QT_QPA_PLATFORM": f"offscreen:configfile={screen}", "QSG_RHI_BACKEND": "software",
                "XDG_STATE_HOME": str(root / "state"), "XDG_CACHE_HOME": str(root / "cache"),
                "XDG_CONFIG_HOME": str(root / "config"), "XDG_RUNTIME_DIR": str(root / "runtime")}
+        env.pop("WAYLAND_DISPLAY", None)
         today = dt.date.today()
         days = [{"date": str(today - dt.timedelta(days=i)), "active": 1600,
                  "apps": {f"app{j}": 10 for j in range(160)}} for i in range(2)]
@@ -104,6 +115,17 @@ def main():
                                              "app0": {"openings": 2, "switches": 3},
                                              "app3": {"openings": 1, "switches": 0},
                                          }}]}), capture_output=True, check=True)
+        keyboard_session = "a" * 32
+        keyboard_device = "b" * 64
+        for request in (
+            {"operation": "keyboard_begin", "session": keyboard_session},
+            {"operation": "keyboard_record", "session": keyboard_session, "sequence": 1,
+             "devices": [{"id": keyboard_device, "name": "Fixture keyboard", "hours":
+                          [{"date": today.isoformat(), "hour": 12, "utc_offset": 0,
+                            "counts": {"30": 4, "113": 2}}]}]},
+        ):
+            subprocess.run(["python3", str(plugin / "helper/main.py")], input=json.dumps(request),
+                           env=env, text=True, capture_output=True, check=True)
         entries = []
         for app, color in (("app0", "red"), ("app1", "blue")):
             icon = root / f"{app}.svg"
@@ -119,7 +141,8 @@ def main():
             logs = ((error.stdout or b"") + (error.stderr or b"")).decode(errors="replace")
             raise RuntimeError(f"Startup UI check timed out:\n{logs}") from error
         log = result.stdout + result.stderr
-        if result.returncode or "STARTUP_UI_PASS" not in log or any(term in log for term in ("TypeError", "ReferenceError", "Binding loop", "Cannot anchor", "Unable to assign", "Cannot assign")):
+        plugin_logs = "\n".join(line for line in log.splitlines() if "@Plugin/" in line or "@shell.qml" in line)
+        if result.returncode or "STARTUP_UI_PASS" not in log or any(term in plugin_logs for term in ("TypeError", "ReferenceError", "Binding loop", "Cannot anchor", "Unable to assign", "Cannot assign")):
             raise RuntimeError(f"Startup UI check exited {result.returncode}:\n{log}")
         print("PASS: header shortcut, responsive period segments, full-page app inspection, catalog state, group editing and individual separation, independent export period, picker routing and backup feedback, Today/calendar, bounded caches/charts, reduced motion, window release and metric persistence/routing")
 

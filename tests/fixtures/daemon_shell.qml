@@ -7,6 +7,7 @@ import "PLUGIN_DIRECTORY" as Plugin
 ShellRoot {
     id: root
     property int stage: 0
+    property var expectedBackups: []
     property var completedActions: []
     property var failedActions: []
     property string expectedFailure: ""
@@ -97,10 +98,12 @@ ShellRoot {
                 if (daemon.todaySnapshot.current.total !== 1020) throw new Error("Offline archive query failed");
                 const first = daemon.runAction("backup", Qt.resolvedUrl("state/backup-one.json").toString().replace("file://", ""), false);
                 const second = daemon.runAction("backup", Qt.resolvedUrl("state/backup-two.json").toString().replace("file://", ""), false);
-                if (first === second || daemon.pending.filter(task=>task.key.startsWith("action:")).length !== 2)
-                    throw new Error("Distinct archive actions were coalesced");
+                if (first === second) throw new Error("Distinct archive actions shared a token");
+                root.expectedBackups = [first, second];
                 root.stage = 9;
             } else if (root.stage === 9 && root.completedActions.length === 2) {
+                if (!root.expectedBackups.every(key => root.completedActions.includes(key)))
+                    throw new Error("Distinct archive actions did not complete");
                 root.expectedFailure = daemon.runAction("backup", "relative.json", false);
                 root.stage = 10;
             } else if (root.stage === 10 && root.failedActions.includes(root.expectedFailure)) {

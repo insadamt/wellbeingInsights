@@ -7,6 +7,7 @@ from pathlib import Path
 import statistics
 import subprocess
 import tempfile
+import time
 
 from check_startup_ui import prepare_imports
 
@@ -16,6 +17,18 @@ def memory(pid):
     try:
         return {line.split(":")[0]: int(line.split()[1]) for line in path.read_text().splitlines()
                 if line.split(":")[0] in ("Rss", "Pss", "Anonymous")}
+    except OSError:
+        return {}
+
+
+def process_counters(pid):
+    proc = Path(f"/proc/{pid}")
+    try:
+        stat = (proc / "stat").read_text().rsplit(")", 1)[1].split()
+        ticks = int(stat[11]) + int(stat[12])
+        io = dict(line.split(": ", 1) for line in (proc / "io").read_text().splitlines())
+        return {"cpu_seconds": ticks / os.sysconf("SC_CLK_TCK"),
+                "write_bytes": int(io["write_bytes"])}
     except OSError:
         return {}
 
@@ -36,16 +49,19 @@ def main():
         env = {**os.environ, "QT_QPA_PLATFORM":"offscreen", "QSG_RHI_BACKEND":"software",
                "XDG_STATE_HOME":str(root/"state"), "XDG_CACHE_HOME":str(root/"cache"),
                "XDG_CONFIG_HOME":str(root/"config"), "XDG_RUNTIME_DIR":str(root/"runtime")}
+        env.pop("WAYLAND_DISPLAY", None)
         today = dt.date.today()
         days = [{"date":str(today-dt.timedelta(days=i)), "active":3600,
                  "apps":{f"app{j}":120 for j in range(30)}} for i in range(2)]
         subprocess.run(["python3", str(source/"helper/main.py")], input=json.dumps({"operation":"ingest","today":str(today),"days":days}), env=env, capture_output=True, text=True, check=True)
         process = subprocess.Popen(["qs","--no-color","-p",str(root)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         samples, timings, errors, counts = [], [], [], {}
+        started = time.monotonic()
         for line in process.stdout:
             if "RESOURCE_SAMPLE" in line:
                 cycle = int(line.split("RESOURCE_SAMPLE ",1)[1].split(" ",1)[0])
-                samples.append({"cycle":cycle,"memory_kib":memory(process.pid)})
+                samples.append({"cycle": cycle, "elapsed_seconds": round(time.monotonic() - started, 3),
+                                "memory_kib": memory(process.pid), "process": process_counters(process.pid)})
             if "RESOURCE_TIMINGS" in line:
                 timings = json.loads(line.split("RESOURCE_TIMINGS ",1)[1])
             if "RESOURCE_HELPERS" in line:

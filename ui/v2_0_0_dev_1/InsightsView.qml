@@ -31,6 +31,11 @@ DashTabComponent {
     property bool resetting: false
     property int sectionDirection: 1
     property string currentSection: "insights"
+    readonly property string currentArea: currentSection === "keyboard" ? "devices"
+        : ["archive", "tracking"].includes(currentSection) ? "settings" : "wellbeing"
+    property string wellbeingSection: "insights"
+    property string settingsSection: "archive"
+    property bool keyboardVisited: false
     property bool appsVisited: false
     property bool archiveVisited: false
     readonly property bool sidebar: width >= Theme.fontSizeMedium * 64
@@ -79,6 +84,8 @@ DashTabComponent {
         overviewLoading = false; detailLoading = false;
         navigation.resetEditor();
         currentSection = "insights";
+        wellbeingSection = "insights";
+        settingsSection = "archive";
         appsPage.page?.resetForOpening();
         detailsOpen = false;
         clearApp();
@@ -133,11 +140,19 @@ DashTabComponent {
         if (!standalone) PopoutService.closeDankDash();
         PopoutService.openSettingsWithTab("wellbeing");
     }
+    function switchArea(area) {
+        if (currentArea === area) return;
+        navigate(area === "wellbeing" ? wellbeingSection : area === "devices" ? "keyboard" : settingsSection);
+    }
     function navigate(section) {
-        if (section === currentSection || !["insights", "apps", "archive"].includes(section)) return;
-        sectionDirection = ["insights", "apps", "archive"].indexOf(section) > ["insights", "apps", "archive"].indexOf(currentSection) ? 1 : -1;
+        const sections = ["insights", "apps", "keyboard", "archive", "tracking"];
+        if (section === currentSection || !sections.includes(section)) return;
+        sectionDirection = sections.indexOf(section) > sections.indexOf(currentSection) ? 1 : -1;
         navigation.cancelEditor();
         currentSection = section;
+        if (currentArea === "wellbeing") wellbeingSection = section;
+        if (currentArea === "settings") settingsSection = section;
+        if (section === "keyboard") keyboardVisited = true;
         if (section === "apps") appsVisited = true;
         if (section === "archive") archiveVisited = true;
         if (section === "insights") refresh();
@@ -152,6 +167,8 @@ DashTabComponent {
     function handleKeyEvent(event) {
         if (event.key !== Qt.Key_Escape) return false;
         if (navigation.editorOpen) { navigation.cancelEditor(); return true; }
+        if (currentSection === "keyboard") return keyboardPage.page?.handleEscape() ?? false;
+        if (currentSection === "tracking") return false;
         if (currentSection === "apps") return appsPage.page?.handleEscape() ?? false;
         if (currentSection === "archive") return archivePage.page?.handleEscape() ?? false;
         if (detailsOpen) { closeApp(); return true; }
@@ -168,20 +185,29 @@ DashTabComponent {
         }
     }
 
+    ActivityNavigation {
+        id: primary
+        width: parent.width
+        area: root.currentArea
+        onAreaRequested: area => root.switchArea(area)
+    }
     SectionNavigation {
         id: destinations
         section: root.currentSection
-        rail: root.sidebar
-        width: root.sidebar ? 144 : root.width
+        area: root.currentArea
+        anchors.top: primary.bottom
+        anchors.topMargin: Theme.spacingS
+        anchors.left: parent.left
+        width: root.sidebar ? 144 : Math.max(68, Theme.fontSizeMedium * 5)
+        height: implicitHeight
         onSectionRequested: section => root.navigate(section)
     }
     Item {
         id: body
-        anchors.left: root.sidebar ? destinations.right : parent.left
-        anchors.leftMargin: root.sidebar ? Theme.spacingL : 0
+        anchors.left: destinations.right
+        anchors.leftMargin: root.sidebar ? Theme.spacingL : Theme.spacingS
         anchors.right: parent.right
-        anchors.top: root.sidebar ? parent.top : destinations.bottom
-        anchors.topMargin: root.sidebar ? 0 : Theme.spacingM
+        anchors.top: destinations.top
         anchors.bottom: parent.bottom
         Item {
             anchors.fill: parent
@@ -192,11 +218,10 @@ DashTabComponent {
                 id: toolbar
                 width: parent.width
                 spacing: Theme.spacingS
-                Row {
-                    width: parent.width
-                    spacing: Theme.spacingM
-                    StyledText { width: Math.max(0, parent.width - settingsButton.width - parent.spacing); anchors.verticalCenter: parent.verticalCenter; text: I18n.trFor(root.pluginId, "Insights"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
-                    DButton { id: settingsButton; maximumWidth: parent.width * 0.65; wrapText: true; text: I18n.trFor(root.pluginId, "Tracking & limits"); iconName: "settings"; variant: "text"; onClicked: root.openSettings() }
+                StyledText {
+                    text: I18n.trFor(root.pluginId, "Insights")
+                    font.pixelSize: Theme.fontSizeLarge
+                    font.weight: Theme.fontWeightMedium
                 }
                 PeriodNavigation {
                     id: navigation
@@ -312,6 +337,25 @@ DashTabComponent {
                 onSelectionRequested: next => root.select(next)
                 transform: Translate { x: appsMotion.offset }
                 PageMotion { id: appsMotion; target: parent; shown: root.live && root.currentSection === "apps"; direction: root.sectionDirection }
+            }
+        }
+        Loader {
+            id: keyboardPage
+            readonly property KeyboardPage page: item as KeyboardPage
+            anchors.fill: parent
+            active: root.keyboardVisited
+            visible: root.currentSection === "keyboard"
+            sourceComponent: KeyboardPage {
+                controller: root.controller
+                live: root.live && root.currentSection === "keyboard"
+            }
+        }
+        Loader {
+            anchors.fill: parent
+            active: root.currentSection === "tracking"
+            sourceComponent: TrackingPage {
+                controller: root.controller
+                onWellbeingSettingsRequested: root.openSettings()
             }
         }
         Loader {

@@ -1,0 +1,143 @@
+"""Check keyboard collection receipts, scoped reports, merge reversibility and archive migration."""
+
+from contextlib import closing
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from test_archive import connect, execute
+from keyboard_store import TABLES
+import schema
+
+
+class KeyboardArchiveTests(unittest.TestCase):
+    EARLIER = "2026-10-24"
+    TODAY = "2026-10-25"
+    SESSION = "a" * 32
+    FIRST = "b" * 64
+    SECOND = "c" * 64
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.folder = Path(directory.name)
+        self.path = self.folder / "archive.sqlite3"
+        self.db = connect(self.path)
+        self.addCleanup(self.db.close)
+
+    def request(self, operation, **fields):
+        return execute(self.db, {"operation": operation, "today": self.TODAY, **fields})
+
+    def collector(self):
+        self.request("keyboard_begin", session=self.SESSION)
+
+    def batch(self, sequence=1, source=None, date=None, count=5, offset=3600, hour=2):
+        return self.request("keyboard_record", session=self.SESSION, sequence=sequence, devices=[
+            {"id": source or self.FIRST, "name": "Keyboard", "hours": [
+                {"date": date or self.TODAY, "hour": hour, "utc_offset": offset,
+                 "counts": {"30": count} if count else {}}
+            ]}
+        ])
+
+    def report(self, **fields):
+        return self.request("keyboard_query", **fields)
+
+    def test_hourly_coverage_and_same_hour_on_daylight_saving_fallback(self):
+        self.collector()
+        self.batch(date=self.EARLIER, hour=23, count=0)
+        self.batch(2, count=5, offset=7200)
+        self.batch(3, count=3, offset=3600)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM keyboard_hours").fetchone()[0], 3)
+        self.assertEqual(self.report()["timeline"][2]["value"], 8)
+        self.assertIsNone(self.report()["timeline"][1]["value"])
+        self.assertEqual(self.report()["current"]["counts"], {30: 8})
+        self.assertEqual(self.report()["previous"]["total"], 0)
+        self.assertEqual(self.report()["delta"], {"value": 8, "percent": None})
+        all_time = self.report(kind="all")
+        self.assertEqual(all_time["current"]["average"], 4)
+        self.assertIsNone(all_time["delta"])
+
+    def test_source_selection_group_rename_and_unmerge_keep_original_rows(self):
+        self.collector()
+        self.batch()
+        self.batch(2, self.SECOND, count=9)
+        self.request("keyboard_rename", device=self.FIRST, name="Desk keyboard")
+        group = self.request("keyboard_merge", members=[self.FIRST, self.SECOND], name="Pair")["selection"]
+        self.assertEqual(self.report(device=group)["current"]["total"], 14)
+        self.assertEqual(self.report(device=self.FIRST)["current"]["total"], 5)
+        self.assertEqual(self.report(device=group)["current"]["observed_days"], 1)
+        self.request("keyboard_rename", device=group, name="Office")
+        self.assertEqual(self.report()["devices"][0]["name"], "Office")
+        self.batch(3, count=2)
+        self.request("keyboard_unmerge", device=group)
+        self.assertEqual(self.report(device=self.FIRST)["current"]["total"], 7)
+        self.assertEqual(self.report(device=self.SECOND)["current"]["total"], 9)
+        self.assertEqual(self.report()["devices"][0]["name"], "Desk keyboard")
+
+    def test_batch_replay_and_stale_batch_after_replacing_archive(self):
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.batch()
+        self.collector()
+        self.batch()
+        self.collector()
+        self.assertTrue(self.batch(count=800)["duplicate"])
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            self.batch(3)
+        self.assertEqual(self.report()["current"]["total"], 5)
+        self.request("clear", confirm=True)
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.batch(2)
+        self.assertIsNone(self.report()["current"]["total"])
+
+    def test_malformed_batch_is_transactional(self):
+        self.collector()
+        valid = {"date": self.TODAY, "hour": 1, "utc_offset": 0, "counts": {"30": 15}}
+        mouse = dict(valid, hour=2, counts={"272": 1})
+        with self.assertRaisesRegex(ValueError, "Button"):
+            self.request("keyboard_record", session=self.SESSION, sequence=1,
+                         devices=[{"id": self.FIRST, "name": "Keyboard", "hours": [valid, mouse]}])
+        self.assertEqual(self.report()["devices"], [])
+        self.assertTrue(self.batch()["changed"])
+
+    def test_v4_roundtrip_and_v3_backup_compatibility(self):
+        self.collector()
+        self.batch()
+        self.request("record_activity", session="wellbeing-test", sequence=1,
+                     activity=[{"date": self.TODAY, "apps": {"editor": {"openings": 3, "switches": 1}}}])
+        path = self.folder / "v4.json"
+        self.request("backup", path=str(path))
+        payload = json.loads(path.read_text())
+        self.assertEqual(payload["version"], 4)
+        self.request("clear", confirm=True)
+        self.request("restore", path=str(path), confirm=True)
+        self.assertEqual(self.report()["current"]["total"], 5)
+        self.assertEqual(self.request("query", metric="openings")["current"]["total"], 3)
+        payload["version"] = 3
+        del payload["keyboard"]
+        path.write_text(json.dumps(payload))
+        recovery = self.request("restore", path=str(path), confirm=True)["recovery_backup"]
+        self.assertIsNone(self.report()["current"]["total"])
+        self.assertEqual(self.request("query", metric="openings")["current"]["total"], 3)
+        self.assertTrue(json.loads(Path(recovery).read_text())["keyboard"]["keyboard_counts"])
+
+    def test_schema_3_upgrade_is_recoverable_and_rolls_back(self):
+        self.request("ingest", days=[{"date": self.TODAY, "active": 80, "apps": {"editor": 42}}])
+        legacy = self.folder / "legacy.sqlite3"
+        with closing(sqlite3.connect(legacy)) as old:
+            self.db.backup(old)
+            for table in ("keyboard_receipt", *reversed(TABLES)):
+                old.execute(f"DROP TABLE {table}")
+            old.execute("PRAGMA user_version=3")
+        with patch.object(schema, "KEYBOARD_SCHEMA", (*schema.KEYBOARD_SCHEMA, "invalid ddl")):
+            with self.assertRaises(sqlite3.OperationalError):
+                connect(legacy)
+        with closing(sqlite3.connect(legacy)) as old:
+            self.assertEqual(old.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertFalse(old.execute("SELECT 1 FROM sqlite_master WHERE name LIKE 'keyboard_%'").fetchone())
+        with closing(connect(legacy)) as upgraded:
+            self.assertEqual(upgraded.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(upgraded.execute("SELECT active FROM days").fetchone()[0], 80)
+        self.assertEqual({path.stat().st_mode & 0o777 for path in self.folder.glob("before-schema-4-*.sqlite3")}, {0o600})

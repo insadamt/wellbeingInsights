@@ -39,7 +39,7 @@ Choose **Screen time**, **App openings**, or **App switches** in the dropdown be
 
 The **overview card** is smaller, adapts its number of app rows to available height, and opens the full window.
 
-The **desktop window** has three persistent destinations: **Insights**, **Apps**, and **Archive**. Wide windows use a DMS navigation rail; narrow windows use labeled horizontal navigation. Each destination keeps its state during the visit, and the window title is shown once. Period/calendar controls appear only in their relevant context. General opening starts on **Today**, resetting calendar drafts, search, scroll position, and detail selection. An app-specific opening also selects Today and that app. Minimize/restore retains the current view.
+The **desktop window** has **Wellbeing**, **Devices**, and a **Settings** gear. A contextual rail gives access to Insights and Apps, Keyboard, or Archive and Tracking & limits. Each destination keeps its state during the visit, and the window title is shown once. Period/calendar controls appear only in their relevant context. General opening starts on **Today**, resetting calendar drafts, search, scroll position, and detail selection. An app-specific opening also selects Today and that app. Minimize/restore retains the current view.
 
 Only Today data is kept warm. The full window is created on demand and its UI is released after closing, trading some opening speed for lower retained resources. Minimized windows retain their state with chart rendering inactive. Closing any view leaves background archiving running.
 
@@ -96,6 +96,23 @@ All historical and future totals for the approved IDs are combined. Opening and 
 
 In **Apps → Merged groups**, select a group to review its members and the names and source IDs that unmerging will restore. Confirm **Unmerge group** to restore those identities and their usage, including usage recorded since merging. Unrelated groups can be unmerged independently; nested combinations are restored one level at a time. Combined peak days and active-day counts are calculated from the combined daily records.
 
+## Keyboard tracking
+
+**Devices → Keyboard** shows key presses by period for all keyboards, one keyboard, or a merged group. The heatmap uses physical key positions. Presses are assigned to an hour in the system time zone at collection, including an offset to distinguish repeated daylight-saving hours. The report uses hourly totals only. A backup may wait for the next one-minute delivery if counts are pending. Names and groups can change without altering counts.
+
+On Linux with systemd and logind, build the companion as your ordinary user and install it for the desktop account. Build verification used Rust 1.94. The setup requires `getfacl` and `setfacl` (typically provided by the `acl` package).
+
+```bash
+cargo build --release --locked --manifest-path collector/Cargo.toml
+sudo sh collector/setup.sh install "$USER"
+```
+
+Sign out and back in after the first setup so DMS inherits access to the aggregate socket. Tracking starts automatically when DMS loads the plugin in a supported session. Use **Settings → Tracking & limits** to pause it. On a setup or permission error, check the companion installation and group membership, then use **Retry** on the Keyboard page. Wellbeing remains available wherever the DMS requirements are met.
+
+Updating the DMS plugin uses DMS's normal Git update. If Keyboard reports an incompatible companion, rebuild and rerun the setup command. Native disable and removal close the collector lease. Admin cleanup uses `sudo sh collector/setup.sh remove`. Cleanup preserves the archive and the host identity key so existing hardware IDs can survive a reinstall.
+
+See the [technical report and manual checklist](docs/keyboard-v2-validation.md) for live acceptance.
+
 ## Archive, snapshots, and data controls
 
 The archive lives at `$XDG_STATE_HOME/dms/plugins/wellbeingInsights/archive.sqlite3`, normally `~/.local/state/dms/plugins/wellbeingInsights/archive.sqlite3`. Catalog icons live in the adjacent `icons/` directory. Plugin updates preserve this state. No records expire automatically.
@@ -106,18 +123,18 @@ Completed screen-time weeks, months, and years have persistent overall/per-app s
 
 Current weeks/months use bounded daily reads. Current years and longer All Time views compose completed rollups and unfinished portions. Custom ranges are calculated on demand. Snapshot caches are rebuildable and are excluded from backups. Opening and switch reports read the indexed daily counts directly, including for groups and previous periods.
 
-Open **Archive** in the window, or plugin settings. A compact status row shows connection and last sync. **Backups** groups save and restore actions; **Export CSV** has its own period controls. **Save backup**, **Restore backup**, and **Export CSV** open the DMS file browser with a suggested filename and matching extension filter. Cancelling returns focus to the originating control. **Advanced** contains the archive location, absolute-path entry, and archive deletion.
+Open **Settings → Archive** in the window, or open DMS plugin settings. A compact status row shows connection and last sync. **Backups** groups save and restore actions; **Export CSV** has its own period controls. **Save backup**, **Restore backup**, and **Export CSV** open the DMS file browser with a suggested filename and matching extension filter. Cancelling returns focus to the originating control. **Advanced** contains the archive location, absolute-path entry, and archive deletion.
 
 CSV has its own period/calendar selection inside Archive, initially seeded from the current Insights selection. Editing it never navigates to or changes Insights. Results and errors appear beside their operation. A missing sync timestamp in a catalog response does not erase the last known successful sync.
 
 The available actions are:
 
-- **Save JSON backup:** version-3 JSON includes event counts and observed dates, daily screen-time reset bookkeeping, catalog, identity mappings, merge history, dismissed suggestions, and icon assets. An existing destination is replaced atomically.
-- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Version-1 and version-2 backups remain accepted. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
+- **Save JSON backup:** version-4 JSON includes hourly keyboard counters and coverage, keyboard names and groups, and the existing Wellbeing data and icon assets. An existing destination is replaced atomically.
+- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Version-1 through version-3 backups remain accepted. Restoring an earlier backup replaces the archive and leaves Keyboard history empty after creating the recovery backup. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
 - **Export selected period as CSV:** exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
 - **Clear plugin archive:** confirmation deletes usage, catalog, combinations, snapshots, and managed icons. DMS history and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync.
 
-The first helper operation upgrades schema 1 or 2 to schema 3 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
+The first helper operation upgrades schemas 1–3 to schema 4 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
 
 ## Limits
 
@@ -138,7 +155,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v1_1_6/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_1/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
@@ -156,7 +173,7 @@ Version 0.8.1's navigation/resource regression ran 100 open/close cycles and ten
 - [ ] Switch metrics via the keyboard and pointer. Check today and a longer period, rankings and progress bars, app details, and the compact dashboard. Reopen the window and restart DMS to check persistence.
 - [ ] In the dashboard tab, enter edit mode; add, remove, rearrange, and resize the activity widgets. Check Screen time and App switches together, change Top apps sorting, and verify the layout and sort survive a DMS restart. Check the weekly bars for missing and zero-activity days.
 - [ ] Compare a tracked zero with a date before the upgrade. Check the chart gap, empty state, and unavailable comparison on the earlier date.
-- [ ] Combine two apps with counts, inspect individual sources, separate or unmerge, and round-trip a v3 backup. Restore a v2 backup in an isolated profile and check that event history is unavailable.
+- [ ] Combine two apps with counts, inspect individual sources, separate or unmerge, and round-trip a v4 backup. Restore a v2 backup in an isolated profile and check that event history is unavailable.
 - [ ] On a fresh profile, test the GitHub install, native DMS update and remove, and launcher visibility after removal.
 
 - [ ] Switch all destinations; inspect an app in Apps and return with search, scroll, and selection preserved.

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 from test_archive import connect, execute
+from keyboard_store import TABLES as KEYBOARD_TABLES
 
 
 class ActivityTests(unittest.TestCase):
@@ -100,12 +101,14 @@ class ActivityTests(unittest.TestCase):
         old_path = self.folder / "schema-v2.sqlite3"
         with closing(sqlite3.connect(old_path)) as old_db:
             self.db.backup(old_db)
+            for table in ("keyboard_receipt", *reversed(KEYBOARD_TABLES)):
+                old_db.execute(f"DROP TABLE {table}")
             old_db.executescript("DROP TABLE daily_activity; DROP TABLE activity_days; "
                                  "DROP TABLE activity_receipts; PRAGMA user_version=2;")
         migrated = connect(old_path)
         self.addCleanup(migrated.close)
-        self.assertEqual(migrated.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(migrated.execute("PRAGMA user_version").fetchone()[0], 4)
         self.assertEqual(migrated.execute("SELECT seconds FROM daily_apps").fetchone()[0], 58)
         self.assertEqual(migrated.execute("SELECT COUNT(*) FROM activity_days").fetchone()[0], 0)
-        recovery, = self.folder.glob("before-schema-3-*.sqlite3")
+        recovery, = self.folder.glob("before-schema-4-*.sqlite3")
         self.assertEqual(recovery.stat().st_mode & 0o777, 0o600)

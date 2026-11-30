@@ -1,0 +1,198 @@
+// Owns the unprivileged collector lease and serializes its acknowledged batches with archive actions.
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell.Io
+
+Item {
+    id: root
+    visible: false
+    property string clientPath
+    property bool enabledForPlugin: false
+    property bool locked: false
+    property string state: enabledForPlugin ? "connecting" : "disabled"
+    property string collectorState: ""
+    property var connected: []
+    property string session: ""
+    property bool registered: false
+    property var batch: null
+    property int lastSequence: 0
+    property bool writing: false
+    property var archiveQueue: []
+    property string archiveKey: ""
+    property bool waitingBarrier: false
+    signal submit(var request, string key)
+    signal archiveUnavailable(string operation, string key)
+    signal changed()
+
+    onEnabledForPluginChanged: {
+        if (enabledForPlugin) start();
+        else {
+            restart.stop();
+            transport.running = false;
+            state = "disabled";
+        }
+    }
+    onLockedChanged: {
+        if (locked) {
+            send("suspend");
+        } else if (archiveKey === "") {
+            if (transport.running && session) send("resume");
+            else start();
+        }
+    }
+
+    function start() {
+        if (!enabledForPlugin || locked || archiveKey || transport.running || writing || batch) return;
+        state = "connecting";
+        transport.running = true;
+    }
+    function retry() {
+        restart.stop();
+        start();
+    }
+    function send(type, sequence) {
+        if (!transport.running || !session) return;
+        const command = sequence === undefined ? {type: type} : {type: type, sequence: sequence};
+        transport.write(JSON.stringify(command) + "\n");
+    }
+    function handle(line) {
+        let message;
+        try { message = JSON.parse(line); } catch (_) { transport.running = false; return; }
+        if (message.type === "status") {
+            collectorState = message.state;
+            if (enabledForPlugin && state !== "archive_error") state = collectorState;
+            connected = message.connected ?? [];
+        } else if (message.type === "hello" && message.version === 1) {
+            if (!transport.running || (archiveKey && !waitingBarrier)) return;
+            session = message.session;
+            lastSequence = 0;
+            writing = true;
+            submit({operation: "keyboard_begin", session: session}, "keyboardBegin");
+            if (!enabledForPlugin || locked) send("suspend");
+            if (waitingBarrier) send("barrier");
+        } else if (message.type === "batch" && session) {
+            if (message.sequence <= lastSequence) {
+                send("ack", message.sequence);
+                return;
+            }
+            if (batch) return;
+            batch = {operation: "keyboard_record", session: session,
+                     sequence: message.sequence, devices: message.devices};
+            save();
+        } else if (message.type === "barrier" && waitingBarrier) {
+            releaseArchive();
+        }
+    }
+    function save() {
+        if (!registered || writing || !batch) return;
+        writing = true;
+        submit(batch, "keyboardWrite");
+    }
+    function completed(task, success, result) {
+        const request = task.request;
+        writing = false;
+        if (task.key === "keyboardBegin") {
+            registered = success;
+            if (!success) {
+                batch = null;
+                state = "archive_error";
+                transport.running = false;
+            } else {
+                save();
+            }
+        } else if (success) {
+            batch = null;
+            retryWrite.stop();
+            lastSequence = request.sequence;
+            if (request.session === session) send("ack", request.sequence);
+            if (enabledForPlugin && transport.running && collectorState) state = collectorState;
+            if (result?.changed) changed();
+        } else if (batch) {
+            state = "archive_error";
+            retryWrite.restart();
+        }
+        if (!transport.running && !writing && !batch) {
+            if (waitingBarrier) releaseArchive();
+            else if (enabledForPlugin) restart.restart();
+        }
+    }
+    function archive(request, key) {
+        archiveQueue = [...archiveQueue, {request: request, key: key}];
+        if (!archiveKey) nextArchive();
+    }
+    function nextArchive() {
+        if (archiveQueue.length === 0) {
+            archiveKey = "";
+            if (session && enabledForPlugin && !locked) send("resume");
+            else start();
+            return;
+        }
+        archiveKey = archiveQueue[0].key;
+        waitingBarrier = true;
+        if (transport.running && session) send("barrier");
+        if (!writing && !batch && !session) {
+            transport.running = false;
+            releaseArchive();
+        } else {
+            barrierTimeout.restart();
+        }
+    }
+    function releaseArchive() {
+        waitingBarrier = false;
+        barrierTimeout.stop();
+        const item = archiveQueue[0];
+        archiveQueue = archiveQueue.slice(1);
+        if (["clear", "restore"].includes(item.request.operation)) {
+            // A destructive action retires the session whose receipt is about to be removed.
+            session = "";
+            registered = false;
+            transport.running = false;
+        }
+        submit(item.request, item.key);
+    }
+    function finished(key) {
+        if (key !== archiveKey || waitingBarrier) return;
+        nextArchive();
+    }
+
+    Timer {
+        id: restart
+        interval: 30000
+        onTriggered: root.start()
+    }
+    Timer {
+        id: retryWrite
+        interval: 2000
+        onTriggered: root.save()
+    }
+    Timer {
+        id: barrierTimeout
+        interval: 95000
+        onTriggered: {
+            const item = root.archiveQueue[0];
+            root.archiveQueue = root.archiveQueue.slice(1);
+            root.waitingBarrier = false;
+            root.archiveUnavailable(item.request.operation, item.key);
+        }
+    }
+    Process {
+        id: transport
+        command: ["python3", root.clientPath]
+        stdinEnabled: true
+        stdout: SplitParser { onRead: line => root.handle(line) }
+        onExited: {
+            root.connected = [];
+            root.session = "";
+            root.collectorState = "";
+            if (!root.writing && !root.batch) {
+                root.registered = false;
+                if (root.waitingBarrier) root.releaseArchive();
+            }
+            if (root.enabledForPlugin) {
+                if (["connecting", "tracking", "suspended", "no_keyboard"].includes(root.state))
+                    root.state = root.locked ? "suspended" : "unavailable";
+                restart.restart();
+            }
+        }
+    }
+}

@@ -1,0 +1,49 @@
+"""Test-only aggregate producer that drives DMS lock and archive control without input hardware."""
+
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import sys
+
+session = Path(os.environ["XDG_CACHE_HOME"]) / "collector-started"
+original = not session.exists()
+session.touch()
+count = 5
+
+
+def emit(message):
+    print(json.dumps(message), flush=True)
+
+
+def batch(sequence, count):
+    emit({"type": "batch", "sequence": sequence, "devices": [
+        {"id": "b" * 64, "name": "Keyboard", "hours": [
+            {"date": dt.date.today().isoformat(), "hour": 12, "utc_offset": 0, "counts": {"30": count}}
+        ]}
+    ]})
+
+
+emit({"type": "hello", "version": 1, "session": ("a" if original else "c") * 32})
+emit({"type": "status", "state": "tracking", "connected": ["b" * 64]})
+if original:
+    batch(1, count)
+
+for line in sys.stdin:
+    request = json.loads(line)
+    if request["type"] == "ack":
+        if request["sequence"] == 1 and count == 5:
+            count = 0
+            batch(1, 5)
+        if request["sequence"] == 2:
+            emit({"type": "barrier"})
+    elif request["type"] == "suspend":
+        emit({"type": "status", "state": "suspended"})
+    elif request["type"] == "resume":
+        emit({"type": "status", "state": "tracking", "connected": ["b" * 64]})
+    elif request["type"] == "barrier":
+        if original and count == 0:
+            count = 3
+            batch(2, count)
+        else:
+            emit({"type": "barrier"})

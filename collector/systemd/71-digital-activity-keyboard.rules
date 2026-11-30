@@ -1,0 +1,3 @@
+# Refresh only the companion account's ACL when udev initializes or updates physical key interfaces.
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEY}=="1", RUN+="/usr/local/libexec/digital-activity-collector grant"
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}=="1", ENV{ID_INPUT_KEY}!="1", RUN+="/usr/local/libexec/digital-activity-collector grant"

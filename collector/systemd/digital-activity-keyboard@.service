@@ -1,0 +1,36 @@
+# Runs a per-session collector with read-only access to explicitly permitted Linux input nodes.
+[Unit]
+Description=Digital Activity keyboard collection lease
+After=systemd-logind.service
+BindsTo=systemd-logind.service
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+User=digital-activity-collector
+Group=digital-activity-collector
+ExecStart=/usr/local/libexec/digital-activity-collector serve
+StandardInput=socket
+StandardOutput=null
+StandardError=journal
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+DevicePolicy=closed
+DeviceAllow=char-input r
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+UMask=0077
+MemoryMax=128M
+TasksMax=12

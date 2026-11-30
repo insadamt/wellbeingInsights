@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v1_1_6/TodayCache.js" as TodayCache
-import "ui/v1_1_6/ScreenTime.js" as ScreenTime
-import "ui/v1_1_6" as UI
+import "ui/v2_0_0_dev_1/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_1/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_1" as UI
 
 Item {
     id: root
@@ -60,6 +60,9 @@ Item {
     readonly property bool sourceConnected: sourceAvailable && tracking
     readonly property int firstDayOfWeek: SettingsData.firstDayOfWeek >= 7 || SettingsData.firstDayOfWeek < 0 ? Qt.locale().firstDayOfWeek % 7 : SettingsData.firstDayOfWeek
     readonly property string archiveLocation: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/dms/plugins/wellbeingInsights/archive.sqlite3"
+    readonly property string keyboardState: keyboard.state
+    readonly property var keyboardConnected: keyboard.connected
+    property bool keyboardTracking: true
     readonly property string helperPath: decodeURIComponent(Qt.resolvedUrl("helper/main.py").toString().replace(/^file:\/\//, ""))
 
     onPluginServiceChanged: initialize()
@@ -84,6 +87,7 @@ Item {
         currentDate = localDate();
         metric = pluginService.loadPluginData?.(pluginId, "metric", "screen_time") ?? "screen_time";
         if (!["screen_time", "openings", "switches"].includes(metric)) metric = "screen_time";
+        keyboardTracking = pluginService.loadPluginData?.(pluginId, "keyboardTracking", true) !== false;
         initialized = true;
         pluginService.setGlobalVar(pluginId, "controller", root);
         refreshToday();
@@ -91,6 +95,13 @@ Item {
         capture.refresh();
         snapshotPump.restart();
     }
+
+    function setKeyboardTracking(value) {
+        keyboardTracking = value;
+        pluginService?.savePluginData?.(pluginId, "keyboardTracking", value);
+    }
+
+    function retryKeyboard() { keyboard.retry(); }
 
     function selectMetric(value) {
         if (value === metric || !["screen_time", "openings", "switches"].includes(value)) return;
@@ -401,7 +412,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v1_1_6/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_1/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -439,13 +450,19 @@ Item {
     function runAction(operation, path, confirmed, range) {
         actionMessage = "";
         const actionToken = "action:" + (++actionSerial);
-        enqueue(Object.assign({operation: operation, path: path, confirm: confirmed,
-                               today: localDate()}, range || {}), actionToken);
+        const request = Object.assign({operation: operation, path: path, confirm: confirmed,
+                                      today: localDate()}, range || {});
+        if (["backup", "restore", "clear"].includes(operation)) keyboard.archive(request, actionToken);
+        else enqueue(request, actionToken);
         return actionToken;
     }
 
     function receive(reply) {
         taskReplied = true;
+        if (["keyboardBegin", "keyboardWrite"].includes(activeTask.key)) {
+            keyboard.completed(activeTask, reply.ok, reply.result);
+            return;
+        }
         if (activeTask.key === "ingest") {
             if (reply.ok && activeTask.generation === sourceGeneration) {
                 importedSignature = activeTask.signature;
@@ -495,7 +512,7 @@ Item {
         }
         if (activeTask.key === "ingest" || activeTask.key === "status")
             if (result.last_sync) lastSync = result.last_sync;
-        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups"].includes(activeTask.request.operation)) {
+        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups", "keyboard_query"].includes(activeTask.request.operation)) {
             if (result.last_sync) lastSync = result.last_sync;
             if (activeTask.key === "today") {
                 startupSettled = true;
@@ -554,6 +571,23 @@ Item {
     signal archiveChanged()
     signal catalogChanged()
     signal activityChanged()
+    signal keyboardChanged()
+
+    UI.KeyboardCollector {
+        id: keyboard
+        clientPath: decodeURIComponent(Qt.resolvedUrl("helper/keyboard_client.py").toString().replace(/^file:\/\//, ""))
+        enabledForPlugin: root.initialized && root.keyboardTracking
+        locked: IdleService.isShellLocked || SessionService.locked || SessionService.lockedHint
+        onSubmit: (request, key) => root.enqueue(request, key)
+        onChanged: root.keyboardChanged()
+        onArchiveUnavailable: (operation, key) => root.actionFailed(operation,
+            I18n.trFor(root.pluginId, "Keyboard counts could not be saved. Try again shortly."), key)
+    }
+    Connections {
+        target: root
+        function onActionCompleted(operation, result, key) { keyboard.finished(key); }
+        function onActionFailed(operation, message, key) { keyboard.finished(key); }
+    }
 
     UI.ActivitySource {
         id: activitySource
@@ -635,6 +669,8 @@ Item {
             if (!root.taskReplied) {
                 root.retryIngest();
                 if (root.activeTask?.key === "activityWrite") activityBatch.failed();
+                if (["keyboardBegin", "keyboardWrite"].includes(root.activeTask?.key))
+                    keyboard.completed(root.activeTask, false, null);
             }
             if (!root.taskReplied && root.activeTask?.key.startsWith("action:"))
                 root.actionFailed(root.activeTask.request.operation, root.errorMessage || I18n.trFor(root.pluginId, "Archive operation failed"), root.activeTask.key);

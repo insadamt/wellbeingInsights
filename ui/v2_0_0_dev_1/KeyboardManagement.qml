@@ -1,0 +1,143 @@
+// Edits physical keyboard labels and reversible group membership through the shared archive queue.
+pragma ComponentBehavior: Bound
+import QtQuick
+import qs.Common
+import qs.DCommon.Widgets
+
+Column {
+    id: root
+    required property var devices
+    required property var connected
+    property string editing: ""
+    property bool selecting: false
+    property var members: []
+    property string pending: ""
+    property string error: ""
+    signal submitted(var request)
+    signal back()
+    spacing: Theme.spacingS
+
+    function reset() {
+        editing = "";
+        selecting = false;
+        members = [];
+        error = "";
+    }
+    function showRename(device) {
+        reset();
+        editing = device.id;
+        label.text = device.name;
+        label.forceActiveFocus();
+    }
+    function toggleMember(id) {
+        members = members.includes(id) ? members.filter(member => member !== id) : [...members, id];
+    }
+    function handleEscape() {
+        if (editing || selecting) reset();
+        else back();
+        return true;
+    }
+
+    Row {
+        width: parent.width
+        spacing: Theme.spacingS
+        DActionButton {
+            iconName: "arrow_back"
+            tooltipText: I18n.trFor("wellbeingInsights", "Back to keyboard statistics")
+            onClicked: root.handleEscape()
+        }
+        DButton {
+            text: I18n.trFor("wellbeingInsights", "Merge keyboards")
+            iconName: "merge"
+            enabled: !root.pending && root.devices.filter(item => !item.members && !item.group).length >= 2
+            visible: !root.selecting && !root.editing
+            onClicked: {
+                root.selecting = true;
+                label.text = "";
+            }
+        }
+    }
+    DTextField {
+        id: label
+        visible: root.editing !== "" || root.selecting
+        width: parent.width
+        maximumLength: 120
+        labelText: root.selecting ? I18n.trFor("wellbeingInsights", "Group name") : I18n.trFor("wellbeingInsights", "Keyboard name")
+    }
+    StyledText {
+        visible: root.error !== ""
+        text: root.error
+        width: parent.width
+        wrapMode: Text.WordWrap
+        color: Theme.error
+    }
+    Row {
+        visible: label.visible
+        spacing: Theme.spacingS
+        DButton { text: I18n.trFor("wellbeingInsights", "Cancel"); enabled: !root.pending; variant: "text"; onClicked: root.reset() }
+        DButton {
+            text: root.selecting ? I18n.trFor("wellbeingInsights", "Merge") : I18n.trFor("wellbeingInsights", "Save")
+            enabled: !root.pending && (root.selecting ? (root.members.length >= 2 && label.text.trim() !== "") : (label.text.trim() !== "" || !root.editing.startsWith("group:")))
+            onClicked: root.selecting
+                ? root.submitted({operation: "keyboard_merge", name: label.text, members: root.members})
+                : root.submitted({operation: "keyboard_rename", name: label.text, device: root.editing})
+        }
+    }
+
+    Repeater {
+        model: root.devices
+        DCard {
+            id: card
+            required property var modelData
+            readonly property bool isGroup: !!modelData.members
+            readonly property bool isConnected: isGroup ? modelData.members.some(id => root.connected.includes(id)) : root.connected.includes(modelData.id)
+            visible: !root.selecting || (!isGroup && !modelData.group)
+            width: parent.width
+            implicitHeight: Math.max(actions.implicitHeight, nameLabel.implicitHeight) + pad * 2
+
+            Item {
+                width: parent.width
+                height: Math.max(actions.implicitHeight, nameLabel.implicitHeight)
+                StyledText {
+                    id: nameLabel
+                    width: Math.max(0, parent.width - actions.width - Theme.spacingS)
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: card.modelData.name
+                    color: card.isConnected ? card.contentColor : card.mutedColor
+                    elide: Text.ElideRight
+                    Accessible.description: card.isConnected ? I18n.trFor("wellbeingInsights", "Connected") : I18n.trFor("wellbeingInsights", "Disconnected")
+                }
+                Row {
+                    id: actions
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.spacingXS
+                    DActionButton {
+                        visible: root.selecting
+                        iconName: root.members.includes(card.modelData.id) ? "check_box" : "check_box_outline_blank"
+                        tooltipText: card.modelData.name
+                        Accessible.role: Accessible.CheckBox
+                        Accessible.checkable: true
+                        Accessible.checked: root.members.includes(card.modelData.id)
+                        onClicked: root.toggleMember(card.modelData.id)
+                    }
+                    DActionButton {
+                        visible: !root.selecting
+                        enabled: !root.pending
+                        iconName: "edit"
+                        tooltipText: I18n.trFor("wellbeingInsights", "Rename %1").arg(card.modelData.name)
+                        onClicked: root.showRename(card.modelData)
+                    }
+                    DActionButton {
+                        visible: !root.selecting && card.isGroup
+                        enabled: !root.pending
+                        iconName: "call_split"
+                        tooltipText: I18n.trFor("wellbeingInsights", "Unmerge %1").arg(card.modelData.name)
+                        onClicked: root.submitted({operation: "keyboard_unmerge", device: card.modelData.id})
+                    }
+                }
+            }
+        }
+    }
+}

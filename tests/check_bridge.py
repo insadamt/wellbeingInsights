@@ -1,5 +1,6 @@
 """Run an isolated offscreen Quickshell bridge check; requires qs and never loads the user's shell."""
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -16,12 +17,14 @@ def check(fixture, pass_marker, timeout):
         (temp / "plugin").mkdir()
         for name in ("InsightsDaemon.qml", "Format.js"):
             shutil.copy2(root / name, temp / "plugin" / name)
-        (temp / "plugin/ui/v1_1_6").mkdir(parents=True)
-        for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml"):
-            shutil.copy2(root / "ui/v1_1_6" / name, temp / "plugin/ui/v1_1_6" / name)
-        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v1_1_6/InsightsWindow.qml")
-        (temp / "plugin/ui/v1_1_6/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
+        (temp / "plugin/ui/v2_0_0_dev_1").mkdir(parents=True)
+        for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml", "KeyboardCollector.qml"):
+            shutil.copy2(root / "ui/v2_0_0_dev_1" / name, temp / "plugin/ui/v2_0_0_dev_1" / name)
+        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_1/InsightsWindow.qml")
+        (temp / "plugin/ui/v2_0_0_dev_1/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
         shutil.copytree(root / "helper", temp / "plugin/helper", ignore=shutil.ignore_patterns("__pycache__"))
+        if fixture == "keyboard_shell":
+            shutil.copy2(root / "tests/fixtures/keyboard_client.py", temp / "plugin/helper/keyboard_client.py")
         template = (root / f"tests/fixtures/{fixture}.qml").read_text()
         (temp / "shell.qml").write_text(template.replace("PLUGIN_DIRECTORY", "./plugin"))
         for name in ("state", "cache", "config", "runtime"):
@@ -29,11 +32,16 @@ def check(fixture, pass_marker, timeout):
         env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QSG_RHI_BACKEND": "software",
                "XDG_STATE_HOME": str(temp / "state"), "XDG_CACHE_HOME": str(temp / "cache"),
                "XDG_CONFIG_HOME": str(temp / "config"), "XDG_RUNTIME_DIR": str(temp / "runtime")}
+        env.pop("WAYLAND_DISPLAY", None)
         result = subprocess.run(["qs", "--no-color", "-p", str(temp)], env=env,
                                 text=True, capture_output=True, timeout=timeout)
         log = result.stdout + result.stderr
         if result.returncode or pass_marker not in log:
             raise RuntimeError(f"Quickshell exited {result.returncode}:\n{log}")
+        if fixture == "keyboard_shell":
+            saved = json.loads((temp / "state/keyboard.json").read_text())
+            if sum(row[-1] for row in saved["keyboard"]["keyboard_counts"]) != 8:
+                raise RuntimeError("Backup did not wait for the last acknowledged keyboard batch")
 
 
 def main():
@@ -42,6 +50,9 @@ def main():
 
     check("sync_shell", "SYNC_PASS", 30)
     print("PASS: changed/duplicate updates, serialized busy helper, reconnect after missed updates, and previous-day catch-up at midnight")
+
+    check("keyboard_shell", "KEYBOARD_PASS", 15)
+    print("PASS: default keyboard lease, duplicate acknowledgment, lock/resume, backup barrier, clear, and opt-out")
 
 
 if __name__ == "__main__":

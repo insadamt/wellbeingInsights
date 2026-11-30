@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added Wellbeing, Devices, and Settings navigation with contextual pages.
+- Added physical Keyboard statistics, period comparisons, device grouping, and an extended heatmap.
+- Added an optional systemd collector companion and version-4 archive backups with hourly keyboard counts.
+
 - Added editable Today total, Top apps, and seven-day activity dashboard widgets, with sort options for Top apps.
 - Added independent Screen time and App switches widgets and an Activity comparison widget; improved compact sizing and app rows.
 - Dashboard widgets use native DMS card styling and theme colors.
