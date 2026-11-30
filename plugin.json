@@ -1,8 +1,8 @@
 {
   "id": "wellbeingInsights",
-  "name": "Digital Wellbeing Insights",
-  "description": "Permanent screen-time history, statistics, and automatic period comparisons using DMS tracking.",
-  "version": "1.0.1",
+  "name": "Digital Activity",
+  "description": "Permanent screen time, app openings, and app switches with period comparisons.",
+  "version": "1.1.0",
   "author": "Wellbeing Insights contributors",
   "type": "composite",
   "icon": "digital_wellbeing",
@@ -24,10 +24,10 @@
   "requires_dms": ">=2.1.2",
   "dependencies": ["python3"],
   "dash": {
-    "title": "Digital Wellbeing",
+    "title": "Digital Activity",
     "icon": "digital_wellbeing",
     "card": {
-      "title": "Screen time",
+      "title": "Digital Activity",
       "w": 2,
       "h": 2,
       "minW": 2,

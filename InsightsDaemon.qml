@@ -5,8 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v1_0_17/TodayCache.js" as TodayCache
-import "ui/v1_0_17" as UI
+import "ui/v1_1_0/TodayCache.js" as TodayCache
+import "ui/v1_1_0/ScreenTime.js" as ScreenTime
+import "ui/v1_1_0" as UI
 
 Item {
     id: root
@@ -49,7 +50,10 @@ Item {
     property int todayRevision: -1
     property var todayWaiters: ({})
     property var queryTokens: ({})
+    property string metric: "screen_time"
     readonly property var todaySnapshot: TodayCache.snapshot(results.today, currentDate)
+    readonly property var dashboardSnapshot: metric === "screen_time" ? todaySnapshot
+        : results.activityDashboard?.metric === metric ? TodayCache.snapshot(results.activityDashboard, currentDate) : null
     readonly property var independentWindow: wellbeingWindow.item
     readonly property bool sourceAvailable: WellbeingService.available
     readonly property bool tracking: WellbeingService.tracking
@@ -78,12 +82,20 @@ Item {
         if (initialized || !pluginService || !pluginId)
             return;
         currentDate = localDate();
+        metric = pluginService.loadPluginData?.(pluginId, "metric", "screen_time") ?? "screen_time";
+        if (!["screen_time", "openings", "switches"].includes(metric)) metric = "screen_time";
         initialized = true;
         pluginService.setGlobalVar(pluginId, "controller", root);
         refreshToday();
         synchronize();
         capture.refresh();
         snapshotPump.restart();
+    }
+
+    function selectMetric(value) {
+        if (value === metric || !["screen_time", "openings", "switches"].includes(value)) return;
+        metric = value;
+        pluginService?.savePluginData?.(pluginId, "metric", value);
     }
 
     function enqueue(request, key, revision) {
@@ -100,8 +112,19 @@ Item {
     function runNext() {
         if (busy)
             return;
-        const action = pending[0]?.request.operation;
-        if (["backup", "export", "app_query"].includes(action) && bufferedToday && !needsHistory) {
+        const request = pending[0]?.request;
+        const action = request?.operation;
+        const archiveAction = ["backup", "restore", "clear"].includes(action);
+        const write = activityBatch.nextWrite(archiveAction || ["openings", "switches"].includes(request?.metric));
+        if (write) {
+            activeTask = {key: "activityWrite", request: write};
+        } else if (archiveAction && activityBatch.waitingToRetry) {
+            const failed = pending[0];
+            pending = pending.slice(1);
+            actionFailed(action, I18n.trFor(pluginId, "Activity has not been saved yet. Try again shortly."), failed.key);
+            launchNext.restart();
+            return;
+        } else if (["backup", "export", "app_query"].includes(action) && bufferedToday && !needsHistory) {
             todayReady = true;
             activeTask = nextSyncTask();
         } else {
@@ -121,27 +144,6 @@ Item {
         helperStarts++;
         worker.running = true;
         helperTimeout.restart();
-    }
-
-    // DMS notifications and history use the same DayUsage shape.
-    // Sort app IDs in the signature so reordered duplicates are free.
-    function daySample(day, date) {
-        if (!day || day.date !== date || !Number.isSafeInteger(day.active) || day.active < 0
-                || !day.apps || typeof day.apps !== "object" || Array.isArray(day.apps))
-            return null;
-        const entries = Object.keys(day.apps).sort().map(id => [id, day.apps[id]]);
-        let used = 0;
-        for (const [id, seconds] of entries) {
-            if (!id || id.length > 4096 || !Number.isSafeInteger(seconds) || seconds < 0)
-                return null;
-            used += seconds;
-            if (used > day.active)
-                return null;
-        }
-        return {
-            day: {date: date, active: day.active, apps: day.apps},
-            signature: JSON.stringify([date, day.active, entries])
-        };
     }
 
     function localDate() { return Format.dateKey(localClock()); }
@@ -187,7 +189,7 @@ Item {
                 return;
             }
             const days = response.result.days;
-            const today = daySample(days.find(day => day?.date === date), date);
+            const today = ScreenTime.daySample(days.find(day => day?.date === date), date);
             if (!today) {
                 errorMessage = I18n.trFor(pluginId, "Could not read DMS usage history");
                 historyRetry.restart();
@@ -221,7 +223,7 @@ Item {
         if (!initialized || !sourceConnected)
             return;
         if (updateLocalDate(localDate())) refreshToday();
-        const sample = daySample(WellbeingService.today, currentDate);
+        const sample = ScreenTime.daySample(WellbeingService.today, currentDate);
         if (!sample || sample.signature === liveSample?.signature)
             return;
         if (!needsHistory && liveSample && liveSample.day.date === currentDate
@@ -272,69 +274,6 @@ Item {
                 checkpoint_batch: checkpoints.length ? currentDate + ":" + Date.now() + ":" + Math.random() : null}};
     }
 
-    // Compose against the last SQLite baseline without reading it on every event.
-    // Replay reset checkpoints exactly as the archive does.
-    function liveReport(saved, basis, samples, nameFor) {
-        if (!saved || !basis) return saved;
-        let raw = basis.counters.active;
-        let rawApps = basis.counters.apps;
-        let offset = basis.counters.offset;
-        const offsets = Object.assign(Object.create(null), basis.counters.offset_apps);
-        for (const sample of samples) {
-            if (sample.active < raw) {
-                offset += raw;
-                for (const id of Object.keys(rawApps)) offsets[id] = (offsets[id] || 0) + rawApps[id];
-            }
-            raw = sample.active;
-            rawApps = sample.apps;
-        }
-
-        const date = saved.current.start;
-        const total = offset + raw;
-        const previous = saved.previous;
-        const available = samples.length ? !!previous?.observed_days : saved.comparison.available;
-        const change = (value, prior) => ({
-            seconds: available ? value - prior : null,
-            percent: available && prior ? (value - prior) / prior * 100 : null
-        });
-        const canonical = Object.create(null);
-        for (const id of new Set(Object.keys(offsets).concat(Object.keys(rawApps)))) {
-            const key = Object.prototype.hasOwnProperty.call(basis.aliases, id) ? basis.aliases[id] : "live:" + id;
-            const info = Object.prototype.hasOwnProperty.call(basis.identities, key) ? basis.identities[key]
-                : {id: id, canonical_id: id, name: nameFor(id) || id, icon: "", source_ids: [id]};
-            if (!canonical[key]) canonical[key] = Object.assign({}, info, {seconds: 0});
-            canonical[key].seconds += (offsets[id] || 0) + (Object.prototype.hasOwnProperty.call(rawApps, id) ? rawApps[id] : 0);
-        }
-        for (const key of Object.keys(basis.previous_apps)) {
-            if (!canonical[key] && Object.prototype.hasOwnProperty.call(basis.identities, key))
-                canonical[key] = Object.assign({}, basis.identities[key], {seconds: 0});
-        }
-        const apps = Object.keys(canonical).map(key => {
-            const app = canonical[key];
-            app.share = total ? app.seconds / total * 100 : 0;
-            app.delta = change(app.seconds, Object.prototype.hasOwnProperty.call(basis.previous_apps, key) ? basis.previous_apps[key] : 0);
-            return app;
-        }).sort((a, b) => b.seconds - a.seconds || String(a.canonical_id).localeCompare(String(b.canonical_id)));
-        // Without a current DMS sample, keep archived stats (including the
-        // distinction between observed zero and no data), but page apps locally.
-        const localApps = {apps: apps.slice(0, 50), apps_total: apps.length, today_apps: apps};
-        if (!samples.length) return Object.assign({}, saved, localApps);
-        const prior = previous?.total ?? 0;
-        const appUsage = apps.reduce((sum, app) => sum + app.seconds, 0);
-        return Object.assign({}, saved, localApps, {
-            current: Object.assign({}, saved.current, {
-                total: total, screen_total: total, app_usage: appUsage, average: total, share: total ? 100 : 0,
-                observed_days: 1, available: true, active_days: total ? 1 : 0, peak: {date: date, active: total}
-            }),
-            comparison: Object.assign({}, saved.comparison, {
-                available: available, current_observed_days: 1,
-                reason: !available ? "no_previous_records" : prior ? "recorded_totals" : "zero_baseline"
-            }),
-            total_delta: change(total, prior), app_usage_delta: change(appUsage, previous?.app_usage ?? 0), average_delta: change(total, previous?.average ?? 0),
-            chart: [{date: date, seconds: total, observed_days: 1}]
-        });
-    }
-
     function publishLiveToday() {
         if (!savedToday || savedToday.current.start !== currentDate)
             return;
@@ -346,7 +285,7 @@ Item {
         samples = samples.concat(todayCheckpoints);
         if (liveSample?.day.date === currentDate) samples.push(liveSample.day);
         const nameFor = id => typeof WellbeingService.appName === "function" ? WellbeingService.appName(id) : id;
-        publishToday(liveReport(savedToday, liveBasis, samples, nameFor));
+        publishToday(ScreenTime.liveReport(savedToday, liveBasis, samples, nameFor));
     }
 
     function requestQuery(selection, key) {
@@ -354,7 +293,7 @@ Item {
         updateLocalDate(date);
         key = key || "selection";
         queryTokens = Object.assign({}, queryTokens, {[key]: selection.request_token});
-        if (TodayCache.isToday(selection, date)) {
+        if ((selection.metric ?? "screen_time") === "screen_time" && TodayCache.isToday(selection, date)) {
             requestToday(key, selection.request_token);
             return;
         }
@@ -381,6 +320,7 @@ Item {
         todayRevision = -1;
         pending = pending.filter(task => task.key !== "today");
         currentDate = date;
+        if (activitySource.observing) activityBatch.observe(date);
         resetSourceSync();
         // DMS can credit the final piece of yesterday on its next minute
         // flush. Reconcile both days after that, even when no view is open.
@@ -412,6 +352,13 @@ Item {
         if ((busy && matches(activeTask)) || pending.some(matches)) return;
         enqueue({operation: "query", kind: "day", anchor: currentDate, today: currentDate,
                  first_day: firstDayOfWeek, live_basis: true}, "today", archiveRevision);
+    }
+
+    function refreshDashboard() {
+        if (metric === "screen_time") { refreshToday(); return; }
+        updateLocalDate(localDate());
+        requestQuery({kind: "day", anchor: currentDate, metric: metric,
+                      request_token: metric + ":" + currentDate}, "activityDashboard");
     }
 
     function refreshToday() {
@@ -454,7 +401,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v1_0_17/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v1_1_0/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -473,9 +420,9 @@ Item {
 
     IpcHandler {
         target: "wellbeing-insights"
-        function open(): string { root.openWindow(); return "Digital Wellbeing window opened"; }
+        function open(): string { root.openWindow(); return "Digital Activity window opened"; }
         function openApp(appId: string): string { root.openWindow(appId); return "App statistics requested"; }
-        function close(): string { root.closeWindow(); return "Digital Wellbeing window closed"; }
+        function close(): string { root.closeWindow(); return "Digital Activity window closed"; }
         function toggle(): string {
             if (root.windowRequested || root.independentWindow?.visible) return close();
             return open();
@@ -516,6 +463,15 @@ Item {
             }
         }
         helperTimeout.stop();
+        if (activeTask.key === "activityWrite") {
+            if (reply.ok) {
+                activityBatch.acknowledged();
+                if (reply.result.new_sources || reply.result.duplicate) { capture.refresh(); catalogChanged(); }
+                if (reply.result.changed_dates?.length) activityChanged();
+            } else {
+                activityBatch.failed();
+            }
+        }
         if (!reply.ok) {
             if (activeTask.key === "today") startupSettled = true;
             errorMessage = reply.error || I18n.trFor(pluginId, "Archive operation failed");
@@ -578,6 +534,10 @@ Item {
             if (activeTask.request.operation === "clear")
                 lastSync = "";
             if (["clear", "restore"].includes(activeTask.request.operation)) {
+                activityBatch.observedDate = "";
+                if (activitySource.observing) activityBatch.observe(localDate());
+            }
+            if (["clear", "restore"].includes(activeTask.request.operation)) {
                 liveSample = null;
                 pastCheckpoints = [];
                 liveBasis = null;
@@ -593,6 +553,19 @@ Item {
     signal actionFailed(string operation, string message, string requestToken)
     signal archiveChanged()
     signal catalogChanged()
+    signal activityChanged()
+
+    UI.ActivitySource {
+        id: activitySource
+        tracking: root.initialized && root.sourceConnected
+        onObservingChanged: if (observing) activityBatch.observe(root.localDate())
+        onCounted: (metric, appId) => activityBatch.count(metric, appId)
+    }
+    UI.ActivityBatch {
+        id: activityBatch
+        dateForEvent: () => root.localDate()
+        onWriteReady: launchNext.restart()
+    }
 
     UI.CatalogCapture { id: capture; controller: root }
     Timer { id: snapshotPump; interval: 200; onTriggered: root.enqueue({operation: "snapshot_work", today: root.currentDate, first_day: root.firstDayOfWeek}, "snapshotWork") }
@@ -659,7 +632,10 @@ Item {
             helperTimeout.stop();
             if (exitCode !== 0 && !root.errorMessage && !root.taskReplied)
                 root.errorMessage = I18n.trFor(root.pluginId, "Python helper could not complete the operation");
-            if (!root.taskReplied) root.retryIngest();
+            if (!root.taskReplied) {
+                root.retryIngest();
+                if (root.activeTask?.key === "activityWrite") activityBatch.failed();
+            }
             if (!root.taskReplied && root.activeTask?.key.startsWith("action:"))
                 root.actionFailed(root.activeTask.request.operation, root.errorMessage || I18n.trFor(root.pluginId, "Archive operation failed"), root.activeTask.key);
             if (root.activeTask?.key === "today") root.startupSettled = true;

@@ -4,17 +4,31 @@
 
 function dateKey(date) { return Shared.dateKey(date); }
 function duration(seconds) { return Shared.duration(seconds); }
-function delta(value) {
+function metricLabel(metric) {
+    if (metric === "openings") return "App openings";
+    if (metric === "switches") return "App switches";
+    return "Screen time";
+}
+function measurement(value, metric) {
+    if (value == null) return "—";
+    return !metric || metric === "screen_time" ? compactDuration(value)
+        : Number(Math.abs(value)).toLocaleString(Qt.locale(), "f", Number.isInteger(value) ? 0 : 1);
+}
+function reportValue(report, key) {
+    if (!report || (report.metric && report.metric !== "screen_time" && !report.current.observed_days)) return "—";
+    return measurement(report.current[key], report.metric);
+}
+function delta(value, metric) {
     if (value?.seconds === null || value?.seconds === undefined)
         return "—";
-    const time = deltaTime(value);
+    const time = deltaTime(value, metric);
     return value.percent == null ? time : time + " (" + deltaPercent(value) + ")";
 }
-function deltaTime(value) {
+function deltaTime(value, metric) {
     if (value?.seconds === null || value?.seconds === undefined)
         return "—";
     const sign = value.seconds > 0 ? "+" : value.seconds < 0 ? "−" : "";
-    return sign + compactDuration(value.seconds);
+    return sign + measurement(value.seconds, metric);
 }
 function deltaPercent(value) {
     if (value?.percent == null) return "—";

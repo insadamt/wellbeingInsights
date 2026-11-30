@@ -263,7 +263,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(metadata(self.db)["ingest_floor"], "2026-11-15")
 
     def test_initial_schema_and_future_version_guard(self):
-        self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 2)
+        self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 3)
         self.db.execute("PRAGMA user_version = 999")
         self.db.close()
         with self.assertRaises(ValueError):

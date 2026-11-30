@@ -1,0 +1,8 @@
+# Changelog
+
+## 1.1.0
+
+- Renamed the plugin and desktop window to **Digital Activity**. The plugin ID, IPC target, and user data location stay the same.
+- Added event-driven app openings and switches, a persistent metric picker, and count-based reports, rankings, charts, and independent coverage.
+- Integrated event history with app identities, group changes, and version-3 SQLite and JSON backups. Upgrades and older backups preserve screen time and keep prior event history unavailable.
+- Changed the installer to use a GitHub checkout so DMS can manage plugin updates. The optional desktop launcher keeps its existing entry ID.

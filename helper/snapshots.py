@@ -2,6 +2,7 @@
 import datetime as dt
 import json
 
+from activity import SCREEN_TIME
 from aggregates import combined, direct, finish, pieces, zero_app
 from periods import DAY, periods
 
@@ -51,12 +52,12 @@ def read_snapshot(db, kind, start, end, today, app_id=None, first_day=1):
     return json.loads(row[0]) if row else zero_app(base)
 
 
-def aggregate(db, start, end, today, app_id=None, kind="day", first_day=1, force_direct=False):
+def aggregate(db, start, end, today, app_id=None, kind="day", first_day=1, force_direct=False, metric=SCREEN_TIME):
     if start is None:
         return None
     monthly = kind == "year" or kind in ("all", "custom") and (end - start).days + 1 > 92
-    if force_direct:
-        return direct(db, start, end, today, app_id, monthly)
+    if force_direct or metric != SCREEN_TIME:
+        return direct(db, start, end, today, app_id, monthly, metric=metric)
     if kind in ("week", "month", "year") and end < today:
         return read_snapshot(db, kind, start, end, today, app_id, first_day)
     if kind in ("year", "all") and monthly:
@@ -65,9 +66,13 @@ def aggregate(db, start, end, today, app_id=None, kind="day", first_day=1, force
     return direct(db, start, end, today, app_id, monthly)
 
 
-def totals_sql(db, kind, start, end, today, first_day, force_direct=False):
+def totals_sql(db, kind, start, end, today, first_day, force_direct=False, metric=SCREEN_TIME):
     if start is None:
         return "SELECT NULL app_id,0 seconds WHERE 0", []
+    if metric != SCREEN_TIME:
+        return (f"SELECT s.identity_id app_id,SUM(a.{metric}) seconds FROM daily_activity a "
+                f"JOIN sources s ON s.raw_id=a.raw_id WHERE a.date BETWEEN ? AND ? AND a.{metric}>0 GROUP BY s.identity_id",
+                [str(start), str(min(end, today))])
     segments = list(pieces(start, end, today)) if kind in ("year", "all") and not force_direct else [(kind, start, min(end, today))]
     expressions, args = [], []
     for part, a, b in segments:

@@ -1,8 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Digital Wellbeing
-Comment=Screen time, trends, and period comparisons
+Name=Digital Activity
+Comment=Screen time, app openings, and app switches
 Exec=@WELLBEING_LAUNCHER@
+TryExec=@WELLBEING_TRY_EXEC@
 Icon=preferences-system-time
 Terminal=false
 Categories=Utility;

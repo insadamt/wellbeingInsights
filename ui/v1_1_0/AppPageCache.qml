@@ -38,7 +38,7 @@ Item {
     }
 
     function reportContext() {
-        return JSON.stringify([report?.period, report?.current?.start, report?.current?.end, searchKey, currentOnly]);
+        return JSON.stringify([report?.metric, report?.period, report?.current?.start, report?.current?.end, searchKey, currentOnly]);
     }
     function refreshReport() {
         if (report?.today_apps || contextKey.endsWith(":live")) { reset(); return; }
@@ -92,7 +92,7 @@ Item {
         if (slots[slot] !== undefined) delete nextPending[slots[slot]];
         nextPending[page] = true; pending = nextPending;
         slots = Object.assign({}, slots, {[slot]: page});
-        controller.requestOperation(Object.assign({}, selection, {operation: "app_list", current_only: currentOnly, search: appliedSearch, offset: page * 50, limit: 50, request_token: generation + page}), resultPrefix + slot);
+        controller.requestOperation(Object.assign({}, selection, {operation: "app_list", metric: report.metric ?? "screen_time", current_only: currentOnly, search: appliedSearch, offset: page * 50, limit: 50, request_token: generation + page}), resultPrefix + slot);
     }
     function accept() {
         if (appliedSearch !== searchKey) return;

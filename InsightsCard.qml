@@ -2,26 +2,37 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import "ui/v1_0_17" as UI
+import "ui/v1_1_0" as UI
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
-import "ui/v1_0_17/Presentation.js" as Format
+import "ui/v1_1_0/Presentation.js" as Format
 
 DashCardComponent {
     id: root
     readonly property var controller: pluginService?.getGlobalVar(pluginId, "controller", null) ?? null
-    readonly property var report: controller?.todaySnapshot ?? null
+    readonly property string metric: controller?.metric ?? "screen_time"
+    readonly property var report: controller?.dashboardSnapshot ?? null
     readonly property real summaryHeight: Theme.fontSizeXXLarge + delta.implicitHeight + Theme.spacingS * 2
     readonly property int visibleAppCount: Math.max(0, Math.min(3, Math.floor((height - pad * 2 - Theme.fontSizeMedium - summaryHeight) / (Theme.iconSize + Theme.spacingS))))
-    title: I18n.trFor(pluginId, "Screen time")
+    title: I18n.trFor(pluginId, Format.metricLabel(metric))
     Accessible.description: I18n.trFor(pluginId, "Open insights")
     color: Theme.surfaceContainerHigh
     clickable: true
     opensTab: false
     onClicked: controller?.openWindow()
     clipContent: true
-    onLiveChanged: { if (live) controller?.refreshToday(); }
+    onLiveChanged: { if (live) controller?.refreshDashboard(); }
+
+    onMetricChanged: if (live) controller?.refreshDashboard()
+    onControllerChanged: if (live) controller?.refreshDashboard()
+    Connections {
+        target: root.controller
+        enabled: root.live && root.metric !== "screen_time"
+        function onActivityChanged() { root.controller.refreshDashboard(); }
+        function onArchiveChanged() { root.controller.refreshDashboard(); }
+        function onCurrentDateChanged() { Qt.callLater(() => { if (root.live) root.controller?.refreshDashboard(); }); }
+    }
 
     Column {
         width: parent.width
@@ -32,7 +43,7 @@ DashCardComponent {
             DIcon { anchors.verticalCenter: parent.verticalCenter; name: "schedule"; size: Theme.iconSizeMedium; color: root.contentColor }
             StyledText {
                 width: Math.max(0, parent.width - Theme.iconSizeMedium * 2 - Theme.spacingS * 2)
-                text: Format.compactDuration(root.report?.current.total)
+                text: Format.reportValue(root.report, "total")
                 font.pixelSize: Theme.fontSizeXXLarge
                 font.weight: Theme.fontWeightMedium
                 color: root.contentColor
@@ -40,7 +51,7 @@ DashCardComponent {
             }
             DIcon { anchors.verticalCenter: parent.verticalCenter; name: "open_in_new"; size: Theme.iconSizeMedium; color: root.mutedColor }
         }
-        UI.DeltaBadge { id: delta; width: Math.min(implicitWidth, parent.width); delta: root.report?.total_delta; comparison: root.report?.comparison }
+        UI.DeltaBadge { id: delta; metric: root.metric; width: Math.min(implicitWidth, parent.width); delta: root.report?.total_delta; comparison: root.report?.comparison }
         Repeater {
             model: root.live ? (root.report?.apps ?? []).filter(app => app.seconds > 0).slice(0, root.visibleAppCount) : []
             Row {
@@ -61,7 +72,7 @@ DashCardComponent {
                 StyledText {
                     id: appDuration
                     anchors.verticalCenter: parent.verticalCenter
-                    text: Format.compactDuration(appRow.modelData.seconds)
+                    text: Format.measurement(appRow.modelData.seconds, root.metric)
                     font.pixelSize: Theme.fontSizeSmall
                     color: root.mutedColor
                 }

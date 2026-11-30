@@ -1,27 +1,27 @@
-# Digital Wellbeing Insights
+# Digital Activity
 
-A DMS plugin for permanent screen-time history, app identities, period statistics, and explicitly approved app combinations. It depends on **DMS 2.1.2+**, its Digital Wellbeing tracking service, and **Python 3.10+ with standard-library SQLite**. DMS hosts the dashboard and desktop window and must remain running. The plugin makes no network requests or telemetry submissions.
+A DMS plugin for permanent screen time, app openings, and app switches, with period comparisons and a shared app catalog. It depends on **DMS 2.1.2+**, its Digital Wellbeing tracking service, and **Python 3.10+ with standard-library SQLite**. DMS hosts the dashboard and desktop window and must remain running. The plugin makes no network requests or telemetry submissions.
 
-Live smoke-tested on **Hyprland and Sway** with DMS 2.1.2 on Arch Linux. The Python archive, Quickshell integration, and offscreen UI suites also passed on Debian 13. There is no Arch-specific runtime requirement: use a Linux distribution with working DMS 2.1.2+ and Python 3.10+ with SQLite. Other compositors have not been verified.
+Previous screen-time releases were smoke-tested on **Hyprland and Sway** with DMS 2.1.2 on Arch Linux. Openings and switches require a compositor that exposes windows through Quickshell. See the manual checklist for v1.1.0 compositor acceptance.
 
 ## Install and enable
 
-Once the plugin is listed in the [DMS plugin directory](https://plugins.duxlabs.dev/), open **DMS Settings → Plugins → Browse**, search for **Digital Wellbeing Insights**, and install it. You can also run `dms plugins install wellbeingInsights`. Python 3.10 or newer with `sqlite3` must be available to DMS as `python3`.
-
-For a manual install, run this from the source checkout:
+Install directly from GitHub. DMS 2.1.2+, Git, and Python 3.10+ with SQLite are required.
 
 ```bash
+git clone https://github.com/insadamt/wellbeingInsights.git
+cd wellbeingInsights
 python3 install.py
 ```
 
-The installer stages runtime files under `$XDG_CONFIG_HOME/dms/plugins/wellbeingInsights` and moves the previous installation into a hidden rollback directory. It installs **Digital Wellbeing** in your app launcher. `--destination /absolute/plugin/path` changes the plugin destination; `--no-launcher` skips the launcher entry.
+The installer creates a Git checkout in `$XDG_CONFIG_HOME/dms/plugins/wellbeingInsights`, normally `~/.config/dms/plugins/wellbeingInsights`. It preserves existing Git installs and moves a previous file-copy install into a sibling rollback directory. The optional **Digital Activity** desktop launcher keeps its original desktop-entry ID and becomes unavailable when the installed launcher executable is removed. Use `--no-launcher` to skip it or `--remove-launcher` to remove only the desktop entry. `--destination /absolute/plugin/path` changes the install destination.
 
-The app launcher entry is only created by the manual installer. A registry install can open the full window from the dashboard tab, the overview card, or `dms ipc call wellbeing-insights open`. Use DMS to update a registry install.
+Use DMS to enable, disable, update, or remove the plugin. The plugin ID, archive location, and `wellbeing-insights` IPC target are stable. The window also opens through the dashboard tab, overview card, or `dms ipc call wellbeing-insights open`.
 
 1. Enable **Track screen time** in DMS Settings → Digital Wellbeing.
-2. Enable **Digital Wellbeing Insights** in Settings → Plugins.
+2. Enable **Digital Activity** in Settings → Plugins.
 3. In Dashboard → Tabs, hide the original `wellbeing` tab and keep `plugin_wellbeingInsights` enabled.
-4. Replace the original overview screen-time card with the plugin's Screen time card.
+4. Replace the original overview screen-time card with the plugin's Digital Activity card.
 
 Tracking, app limits, and notifications remain owned by DMS. Existing built-in shortcuts retain their original targets. The enhanced dashboard can be opened explicitly:
 
@@ -31,9 +31,11 @@ dms ipc call dash open plugin_wellbeingInsights
 
 ## Compact dashboard and full window
 
-The **dashboard tab** shows today's total, the automatic delta against yesterday, and a scrollable list of apps used today. Use **Open insights** to open the full window, or select an app to open its Today statistics.
+The **dashboard tab** shows today's total for the selected metric, the delta against yesterday, and a scrollable app ranking. Use **Open insights** to open the full window, or select an app to open its Today statistics.
 
 In **Insights** or **Apps**, use **Search apps** or Ctrl+F. You can type part of a name or source ID, use several words in any order, and omit accents. Insights searches the selected period. Apps searches the full archive, including original names and IDs of combined apps.
+
+Choose **Screen time**, **App openings**, or **App switches** in the dropdown beside Insights search. The choice persists across DMS restarts and applies to statistics, charts, app rankings and details, and the compact dashboard.
 
 The **overview card** is smaller, adapts its number of app rows to available height, and opens the full window.
 
@@ -69,6 +71,12 @@ Wheel/touchpad scrolling over charts moves the page; horizontal gestures or Shif
 
 App lists fetch 50-row pages and retain at most three pages. Search covers saved names and original IDs, including previous-period-only apps. App details open as a full content page at every window size, with Back to return. Returning preserves search, position, and period during the visit.
 
+## Counting openings and switches
+
+- **App openings** counts each new identifiable application window, including a second window of an already open app.
+- **App switches** credits the destination when focus moves between distinct compositor app IDs. Switching windows of one app, focusing a DMS surface, and lock or unlock transitions do not add events. Existing windows and focus establish a baseline when tracking starts or reconnects.
+- A recorded day can have **0** events. Dates with no observation appear as **—** or gaps, including screen-time dates from before event tracking started. Event averages use observed days and comparisons require observation on both sides.
+
 ## Permanent app identity and combinations
 
 Each distinct DMS app ID gets a stable internal identity. Reusing the same ID after reinstalling continues its history. Different IDs always begin separately, including native, Flatpak, and AppImage variants.
@@ -84,7 +92,7 @@ Open **Apps** and select a catalog row to view its statistics. **Back to apps** 
 3. Choose a display name and select one of the archived icons, where available. Each icon shows its app name and source IDs.
 4. Confirm **Combine apps**.
 
-All historical and future usage for the approved IDs is combined. Original daily records and reset counters remain intact. A new, different ID still needs approval even if related IDs were previously combined. Preview confirmation checks that the selected groups have not changed in the meantime.
+All historical and future totals for the approved IDs are combined. Opening and switch events stay attributed to their original IDs, so unmerging restores each source’s totals. Original daily records and reset counters remain intact. A new, different ID still needs approval even if related IDs were previously combined. Preview confirmation checks that the selected groups have not changed in the meantime.
 
 In **Apps → Merged groups**, select a group to review its members and the names and source IDs that unmerging will restore. Confirm **Unmerge group** to restore those identities and their usage, including usage recorded since merging. Unrelated groups can be unmerged independently; nested combinations are restored one level at a time. Combined peak days and active-day counts are calculated from the combined daily records.
 
@@ -94,9 +102,9 @@ The archive lives at `$XDG_STATE_HOME/dms/plugins/wellbeingInsights/archive.sqli
 
 The plugin reconciles up to 92 days at activation, reconnect, and after local midnight. The Today dashboard and its app list read live DMS totals without starting Python. While usage changes, the archive batches an incremental write at most once every 15 minutes in the background; explicit exports, backups, and app detail queries can flush a pending batch. Completed-period snapshots are updated separately from regular Today writes. The plugin never opens DMS's BoltDB. Daily source counters and reset offsets remain authoritative; indexed app-day records support efficient queries.
 
-Completed weeks, months, and years have persistent overall/per-app snapshots containing totals, coverage, peaks, active days, and trend buckets. Equivalent requests reuse those snapshots. Changed days, merges, undo, and restoration invalidate affected results. Identical imports do not rewrite unchanged daily counters or rebuild analytics. Backfill registers up to 32 dates and builds one period per helper operation, with foreground requests taking priority.
+Completed screen-time weeks, months, and years have persistent overall/per-app snapshots containing totals, coverage, peaks, active days, and trend buckets. Equivalent requests reuse those snapshots. Changed days, merges, undo, and restoration invalidate affected results. Identical imports do not rewrite unchanged daily counters or rebuild analytics. Backfill registers up to 32 dates and builds one period per helper operation, with foreground requests taking priority.
 
-Current weeks/months use bounded daily reads. Current years and longer All Time views compose completed rollups and unfinished portions. Custom ranges are calculated on demand. Snapshot caches are rebuildable and are excluded from backups.
+Current weeks/months use bounded daily reads. Current years and longer All Time views compose completed rollups and unfinished portions. Custom ranges are calculated on demand. Snapshot caches are rebuildable and are excluded from backups. Opening and switch reports read the indexed daily counts directly, including for groups and previous periods.
 
 Open **Archive** in the window, or plugin settings. A compact status row shows connection and last sync. **Backups** groups save and restore actions; **Export CSV** has its own period controls. **Save backup**, **Restore backup**, and **Export CSV** open the DMS file browser with a suggested filename and matching extension filter. Cancelling returns focus to the originating control. **Advanced** contains the archive location, absolute-path entry, and archive deletion.
 
@@ -104,17 +112,18 @@ CSV has its own period/calendar selection inside Archive, initially seeded from 
 
 The available actions are:
 
-- **Save JSON backup:** version-2 JSON includes daily reset bookkeeping, catalog, identity mappings, merge history, dismissed suggestions, and icon assets. An existing destination is replaced atomically.
-- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Version-1 backups remain accepted; their identities are reconstructed and available metadata can be captured again. Derived snapshots rebuild afterward.
-- **Export selected period as CSV:** preserves `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
+- **Save JSON backup:** version-3 JSON includes event counts and observed dates, daily screen-time reset bookkeeping, catalog, identity mappings, merge history, dismissed suggestions, and icon assets. An existing destination is replaced atomically.
+- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Version-1 and version-2 backups remain accepted. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
+- **Export selected period as CSV:** exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
 - **Clear plugin archive:** confirmation deletes usage, catalog, combinations, snapshots, and managed icons. DMS history and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync.
 
-The first helper operation upgrades schema 1 → 2 transactionally after saving a private `before-schema-2-*.sqlite3` recovery copy. A migration failure leaves schema 1 usable. Rolling back to an older plugin after successful migration requires restoring the matching earlier state, while preserving a copy of current state first.
+The first helper operation upgrades schema 1 or 2 to schema 3 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
 
 ## Limits
 
 - Deleted DMS history cannot be recovered without backups; catch-up is limited to the source's 92-day retention.
 - A source reset caught between imports is segmented without losing the last saved contribution. Activity lost before a reset snapshot, or a reset that catches up between imports, cannot be reconstructed exactly.
+- Event metrics are collected while DMS and tracking are running and the session is unlocked. A forced stop can lose a pending in-memory batch.
 - Historical synthetic zeros do not prove tracking occurred. Observed dates do not prove uninterrupted tracking all day.
 - Previously removed apps whose metadata was never captured may show a raw ID/generic icon. App metadata is based on available local desktop/AppStream information and may need manual review.
 - Local PNG/SVG/WebP/JPEG/ICO/XPM icon files up to 1 MiB are preserved. Unresolved provider-only, missing, oversized, or unsupported icon assets use the live/generic fallback. Backups validate checksums and reject external/active SVG resources.
@@ -125,11 +134,11 @@ The first helper operation upgrades schema 1 → 2 transactionally after saving 
 
 ```bash
 python3 -m unittest discover -s tests -v
-QT_QPA_PLATFORM=offscreen qmltestrunner -input tests -o -,txt
+QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v1_0_17/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v1_1_0/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
@@ -139,6 +148,15 @@ Measured offscreen results for 0.7.0: repeated dashboard frame median **13 ms** 
 Version 0.8.1's navigation/resource regression ran 100 open/close cycles and ten imports: warm full-window frames had a **67 ms median**; sampled RSS ranged from **115,028 to 116,160 KiB**. These are short offscreen samples, not proof of a long-term live-shell plateau. UI integration additionally covers Apps-local inspection/back, catalog scroll/state preservation, returning to merge previews, independent Archive/settings export selection, picker routing and local backup feedback. File-picker/confirmation chrome is stubbed in that fixture; actual host dialogs still need the manual checks below.
 
 ## Manual acceptance checklist
+
+- [ ] Upgrade a v1.0.x installation and confirm the original screen-time history, groups, settings, and launcher still work.
+- [ ] Leave existing windows open and restart DMS. Open a second window of an existing app and confirm one opening. Close it, reopen it, and confirm one more.
+- [ ] Focus two windows of one app, then switch to another app and back. Confirm the first move adds no switch and the next two credit their destinations once each.
+- [ ] Lock and unlock with windows open, then resume switching. Confirm unlocking adds no events and new events are recorded afterward.
+- [ ] Switch metrics via the keyboard and pointer. Check today and a longer period, rankings and progress bars, app details, and the compact dashboard. Reopen the window and restart DMS to check persistence.
+- [ ] Compare a tracked zero with a date before the upgrade. Check the chart gap, empty state, and unavailable comparison on the earlier date.
+- [ ] Combine two apps with counts, inspect individual sources, separate or unmerge, and round-trip a v3 backup. Restore a v2 backup in an isolated profile and check that event history is unavailable.
+- [ ] On a fresh profile, test the GitHub install, native DMS update and remove, and launcher visibility after removal.
 
 - [ ] Switch all destinations; inspect an app in Apps and return with search, scroll, and selection preserved.
 - [ ] Save/cancel DMS file dialogs, check local success/failure feedback, and edit CSV periods without changing Insights.

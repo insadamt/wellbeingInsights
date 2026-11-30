@@ -44,14 +44,15 @@ def prepare_imports(root, plugin, dms, common):
     singletons = {
         "Modules/DDash/DashMetrics.qml": 'property int tabMinHeight:600;property int cardRadius:12;function contentWidthFor(value){return 1000;}',
         "Modules/DDash/DashRegistry.qml": 'function resolvedOptions(id){return {};} function storedOptions(id, instance){return {};}',
-        "Services/WellbeingService.qml": 'property bool available:false;property bool tracking:false;property int revision:0;property var today:null;function appName(id){return id;}',
+        "Services/WellbeingService.qml": 'property bool available:false;property bool tracking:false;property int revision:0;property var today:null;property string focusedAppId:"";property var ownAppIds:[];function appName(id){return id;}',
         "Services/PopoutService.qml": 'function closeDankDash(){} function openSettingsWithTab(tab){}',
         "Services/IconThemeService.qml": 'property bool ready:true;property string managedTheme:"hicolor";',
         "Services/AppSearchService.qml": 'function windowIcon(appId, window) { return ""; }',
     }
     for name, body in singletons.items():
         write_file(root, name, prefix + body + "}")
-    shutil.copy2(plugin / "tests/fixtures/qs/Services/DMSService.qml", root / "Services/DMSService.qml")
+    for name in ("DMSService.qml", "IdleService.qml", "SessionService.qml", "CompositorService.qml"):
+        shutil.copy2(plugin / "tests/fixtures/qs/Services" / name, root / "Services" / name)
     shutil.copy2(plugin / "tests/fixtures/startup_ui.qml", root / "shell.qml")
     write_file(root, "Modals/FileBrowser/FileBrowserSurfaceModal.qml", 'import QtQuick\nItem {property string browserTitle;property string browserType;property string mode;property string defaultName;property var filters;property bool opened:false;signal accepted(var paths);signal rejected();function open(){opened=true;} function close(){opened=false;rejected();}}')
     write_file(root, "Modals/Common/ConfirmModal.qml", 'import QtQuick\nItem {property var options:null;function showWithOptions(value){options=value;}}')
@@ -79,6 +80,12 @@ def main():
         subprocess.run(["python3", str(plugin / "helper/main.py")], env=env,
                        input=json.dumps({"operation": "ingest", "today": str(today), "days": days}),
                        text=True, capture_output=True, check=True)
+        subprocess.run(["python3", str(plugin / "helper/main.py")], env=env, text=True,
+                       input=json.dumps({"operation": "record_activity", "session": "test", "sequence": 1,
+                                         "activity": [{"date": str(today), "apps": {
+                                             "app0": {"openings": 2, "switches": 3},
+                                             "app3": {"openings": 1, "switches": 0},
+                                         }}]}), capture_output=True, check=True)
         entries = []
         for app, color in (("app0", "red"), ("app1", "blue")):
             icon = root / f"{app}.svg"
@@ -96,7 +103,7 @@ def main():
         log = result.stdout + result.stderr
         if result.returncode or "STARTUP_UI_PASS" not in log or any(term in log for term in ("TypeError", "ReferenceError", "Binding loop", "Cannot anchor", "Unable to assign", "Cannot assign")):
             raise RuntimeError(f"Startup UI check exited {result.returncode}:\n{log}")
-        print("PASS: header shortcut, responsive period segments, full-page app inspection, catalog state, group editing and individual separation, independent export period, picker routing and backup feedback, Today/calendar, bounded caches/charts, reduced motion and window release")
+        print("PASS: header shortcut, responsive period segments, full-page app inspection, catalog state, group editing and individual separation, independent export period, picker routing and backup feedback, Today/calendar, bounded caches/charts, reduced motion, window release and metric persistence/routing")
 
 
 if __name__ == "__main__":

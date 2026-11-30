@@ -2,3 +2,6 @@ module qs.Services
 singleton WellbeingService 1.0 WellbeingService.qml
 singleton DMSService 1.0 DMSService.qml
 singleton PopoutService 1.0 PopoutService.qml
+singleton IdleService 1.0 IdleService.qml
+singleton SessionService 1.0 SessionService.qml
+singleton CompositorService 1.0 CompositorService.qml

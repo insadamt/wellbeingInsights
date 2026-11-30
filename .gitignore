@@ -11,6 +11,7 @@ GEMINI.md
 .instruction.md
 .instructions.md
 .instrcutions.md
+.protocols/
 __pycache__/
 *.pyc
 *.sqlite3*

@@ -11,6 +11,8 @@ Item {
     objectName: "wellbeingAppsPage"
     required property var controller
     property var selection: ({kind: "day", anchor: Dates.dateKey(new Date())})
+    readonly property string metric: controller?.metric ?? "screen_time"
+    onMetricChanged: refreshDetail()
     property bool live: false
     property bool detailOpen: false
     property string appId: ""
@@ -33,7 +35,7 @@ Item {
         if (!live || !inspecting || !appId || !controller) return;
         loading = true;
         requestToken = "catalogApp:" + Date.now() + ":" + (++serial);
-        controller.requestAppQuery(appId, Object.assign({}, selection, {request_token: requestToken, source_id: detailSourceId}), "managerApp");
+        controller.requestAppQuery(appId, Object.assign({}, selection, {request_token: requestToken, source_id: detailSourceId, metric: metric}), "managerApp");
     }
     function closeDetail() {
         detailOpen = false; requestToken = ""; loading = false;
@@ -53,6 +55,7 @@ Item {
             const result = root.controller.results.managerApp;
             if (ViewState.matches(result, root.requestToken, root.appId)) { root.report = result; root.loading = false; }
         }
+        function onActivityChanged() { if (root.metric !== "screen_time") root.refreshDetail(); }
         function onArchiveChanged() { root.refreshDetail(); }
         function onErrorMessageChanged() { if (root.controller.errorMessage) root.loading = false; }
     }

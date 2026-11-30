@@ -8,6 +8,8 @@ import "Presentation.js" as Format
 DListItem {
     id: root
     property var app: ({id: "", seconds: 0, share: 0, delta: null})
+    property string metric: "screen_time"
+    readonly property string formattedValue: Format.measurement(app.observed === false ? null : app.seconds, metric)
     signal inspectRequested(string appId)
     onClicked: inspectRequested(app.canonical_id ?? app.id)
     Accessible.description: I18n.trFor("wellbeingInsights", "View statistics")
@@ -19,7 +21,7 @@ DListItem {
     readonly property string appName: app.name ?? WellbeingService.appName(app.id)
     height: Math.max(Theme.iconSizeLarge, compact ? nameBlock.implicitHeight : numbers.implicitHeight) + Theme.spacingM * 2
     surfaceColor: Theme.surfaceContainerHigh
-    Accessible.name: appName + ", " + Format.compactDuration(app.seconds) + ", " + Format.delta(app.delta)
+    Accessible.name: appName + ", " + formattedValue + ", " + Format.delta(app.delta, metric)
 
     DIcon { anchors.right: parent.right; anchors.rightMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter; name: "chevron_right"; size: Theme.iconSizeSmall; color: Theme.surfaceVariantText }
     ArchivedAppIcon {
@@ -47,18 +49,18 @@ DListItem {
         Row {
             spacing: Theme.spacingS
             StyledText {
-                text: root.app.share.toLocaleString(Qt.locale(), "f", 1) + "%"
+                text: root.app.observed === false ? "—" : root.app.share.toLocaleString(Qt.locale(), "f", 1) + "%"
                 color: root.supportingContentColor
                 font.pixelSize: Theme.fontSizeSmall
             }
             StyledText {
                 visible: root.compact
-                text: Format.compactDuration(root.app.seconds)
+                text: root.formattedValue
                 color: root.contentColor
                 font.pixelSize: Theme.fontSizeSmall
             }
         }
-        DeltaBadge { width: Math.min(implicitWidth, parent.width); visible: root.compact && !root.omitComparison; delta: root.app.delta; comparison: root.comparison; period: root.period }
+        DeltaBadge { width: Math.min(implicitWidth, parent.width); visible: root.compact && !root.omitComparison; metric: root.metric; delta: root.app.delta; comparison: root.comparison; period: root.period }
         Rectangle {
             visible: root.compact
             width: parent.width
@@ -100,10 +102,10 @@ DListItem {
         width: Math.min(root.width * 0.42, Math.max(root.omitComparison ? 0 : badge.implicitWidth, Theme.fontSizeMedium * 8))
         StyledText {
             anchors.right: parent.right
-            text: Format.compactDuration(root.app.seconds)
+            text: root.formattedValue
             font.weight: Theme.fontWeightMedium
             color: root.contentColor
         }
-        DeltaBadge { id: badge; anchors.right: parent.right; width: Math.min(implicitWidth, parent.width); visible: !root.omitComparison; delta: root.app.delta; comparison: root.comparison; period: root.period }
+        DeltaBadge { id: badge; anchors.right: parent.right; width: Math.min(implicitWidth, parent.width); visible: !root.omitComparison; metric: root.metric; delta: root.app.delta; comparison: root.comparison; period: root.period }
     }
 }

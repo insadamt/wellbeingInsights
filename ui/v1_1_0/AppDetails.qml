@@ -116,6 +116,7 @@ DCard {
                     sourceComponent: UsageChart {
                         live: root.live
                         period: transition.displayed?.period ?? "day"
+                        metric: transition.displayed?.metric ?? "screen_time"
                         buckets: Dates.chartBuckets(transition.displayed)
                         scrollHost: scroll
                         onBucketActivated: next => root.periodRequested(next)

@@ -2,6 +2,7 @@
 import calendar
 import datetime as dt
 
+from activity import SCREEN_TIME
 from periods import DAY, month_start
 
 
@@ -24,21 +25,26 @@ def zero_app(base):
                    "chart": [{**bucket, "seconds": 0} for bucket in base["chart"]]})
 
 
-def direct(db, start, end, today, app_id=None, monthly=False, source_id=None):
+def direct(db, start, end, today, app_id=None, monthly=False, source_id=None, metric=SCREEN_TIME):
     chart = {key: {"date": key, "seconds": 0, "observed_days": 0} for key in bucket_keys(start, end, today, monthly)}
     value = {"start": str(start), "end": str(end), "total": 0, "screen_total": 0,
              "calendar_days": max(1, (min(end, today) - start).days + 1), "observed_days": 0,
              "peak": None, "active_days": 0}
-    selected = "d.active"
+    event = metric != SCREEN_TIME
+    daily, apps = ("activity_days", "daily_activity") if event else ("days", "daily_apps")
+    total = metric if event else "active"
+    counter = metric if event else "seconds"
+    observed = "1" if event else "d.observed"
+    selected = f"d.{total}"
     join, args = "", []
     if app_id is not None:
         selected = "COALESCE(a.seconds,0)"
-        join = "LEFT JOIN (SELECT a.date,SUM(a.seconds) seconds FROM daily_apps a JOIN sources s ON s.raw_id=a.raw_id WHERE s.identity_id=? AND a.date BETWEEN ? AND ? GROUP BY a.date) a ON a.date=d.date"
+        join = f"LEFT JOIN (SELECT a.date,SUM(a.{counter}) seconds FROM {apps} a JOIN sources s ON s.raw_id=a.raw_id WHERE s.identity_id=? AND a.date BETWEEN ? AND ? GROUP BY a.date) a ON a.date=d.date"
         args = [app_id, str(start), str(min(end, today))]
         if source_id is not None:
             join = join.replace("s.identity_id=? AND", "s.identity_id=? AND a.raw_id=? AND")
             args.insert(1, source_id)
-    rows = db.execute(f"SELECT d.date,d.active,d.observed,{selected} seconds FROM days d {join} WHERE d.date BETWEEN ? AND ? ORDER BY d.date", [*args, str(start), str(min(end, today))])
+    rows = db.execute(f"SELECT d.date,d.{total} AS active,{observed} AS observed,{selected} seconds FROM {daily} d {join} WHERE d.date BETWEEN ? AND ? ORDER BY d.date", [*args, str(start), str(min(end, today))])
     for row in rows:
         seconds = row["seconds"]
         value["total"] += seconds
@@ -52,7 +58,11 @@ def direct(db, start, end, today, app_id=None, monthly=False, source_id=None):
         chart[key]["seconds"] += seconds
         chart[key]["observed_days"] += row["observed"]
     value["chart"] = list(chart.values())
-    return finish(value)
+    value = finish(value)
+    if event:
+        # Missing observation days cannot contribute known zeros to the daily average.
+        value["average"] = value["total"] / max(1, value["observed_days"])
+    return value
 
 
 def pieces(start, end, today):

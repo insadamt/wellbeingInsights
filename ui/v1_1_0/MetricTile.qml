@@ -11,6 +11,7 @@ DCard {
     property string iconName: "schedule"
     property var delta: null
     property var comparison: null
+    property string metric: "screen_time"
     property string period: "day"
     property bool omitComparison: false
     property bool showDelta: true
@@ -52,6 +53,7 @@ DCard {
         DeltaBadge {
             width: Math.min(implicitWidth, parent.width)
             visible: root.showDelta && !root.omitComparison
+            metric: root.metric
             delta: root.delta
             comparison: root.comparison
             period: root.period

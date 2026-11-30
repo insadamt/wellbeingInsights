@@ -8,13 +8,14 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
+from activity import activity_rows, add_day
 from store import metadata, parse_date, set_metadata, validate_day, connect
 from schema import ensure_source
 from catalog import app_info
 from icons import asset_directory, decode_asset, encoded_assets, save_icon
 
 FORMAT = "wellbeingInsights"
-BACKUP_VERSION = 2
+BACKUP_VERSION = 3
 CATALOG_TABLES = {
     "identities": ("id", "name", "icon"),
     "sources": ("raw_id", "identity_id", "original_id", "name", "icon", "desktop_id", "component_id", "source", "edition"),
@@ -55,7 +56,8 @@ def backup(db, payload):
     path = destination(payload["path"])
     ensure_external_path(db, path)
     def write(stream):
-        header = {"format": FORMAT, "version": BACKUP_VERSION, "metadata": metadata(db),
+        header = {"format": FORMAT, "version": BACKUP_VERSION, "metadata": {key: value for key, value in metadata(db).items()
+                               if key in ("last_sync", "ingest_floor")},
                   "catalog": {table: [dict(row) for row in db.execute(f"SELECT * FROM {table}")] for table in CATALOG_TABLES}}
         stream.write(json.dumps(header, ensure_ascii=False)[:-1] + ',"icons":{')
         for index, (name, value) in enumerate(encoded_assets(db)):
@@ -66,13 +68,18 @@ def backup(db, payload):
             for key in ("apps", "source_apps", "offset_apps"):
                 row[key] = json.loads(row[key])
             stream.write(("," if index else "") + json.dumps(row, ensure_ascii=False))
+        stream.write('],"activity":[')
+        for index, (date,) in enumerate(db.execute("SELECT date FROM activity_days ORDER BY date")):
+            apps = {row["raw_id"]: {"openings": row["openings"], "switches": row["switches"]}
+                    for row in db.execute("SELECT raw_id,openings,switches FROM daily_activity WHERE date=?", (date,))}
+            stream.write(("," if index else "") + json.dumps({"date": date, "apps": apps}, ensure_ascii=False))
         stream.write("]}")
     atomic_output(path, write)
     return {"path": str(path), "days": db.execute("SELECT COUNT(*) FROM days").fetchone()[0]}
 
 
 def validated_backup(data):
-    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, BACKUP_VERSION):
+    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, BACKUP_VERSION):
         raise ValueError("Unsupported backup format or version")
     rows = data.get("days")
     meta = data.get("metadata")
@@ -95,13 +102,13 @@ def validated_backup(data):
             raise ValueError("Invalid observation marker")
         result.append((day["date"], day["active"], json.dumps(apps), source["active"],
                        json.dumps(source["apps"]), offset["active"], json.dumps(offset["apps"]), row["observed"]))
-    if any(key not in ("last_sync", "ingest_floor") or not isinstance(value, str) for key, value in meta.items()):
+    if any(key not in ("last_sync", "ingest_floor", "checkpoint_batch") or not isinstance(value, str) for key, value in meta.items()):
         raise ValueError("Invalid backup metadata")
     if "ingest_floor" in meta:
         parse_date(meta["ingest_floor"])
     if "last_sync" in meta:
         dt.datetime.fromisoformat(meta["last_sync"])
-    return result, meta
+    return result, {key: value for key, value in meta.items() if key != "checkpoint_batch"}
 
 
 def restore_catalog(candidate, data):
@@ -154,13 +161,16 @@ def restore(db, payload):
         candidate = connect(Path(folder) / "candidate.sqlite3")
         try:
             with candidate:
-                decoded = restore_catalog(candidate, data) if data["version"] == 2 else {}
+                decoded = restore_catalog(candidate, data) if data["version"] >= 2 else {}
                 candidate.executemany("INSERT INTO days VALUES (?,?,?,?,?,?,?,?)", rows)
                 for row in rows:
                     for raw_id, value in json.loads(row[2]).items():
                         if data["version"] == 1:
                             ensure_source(candidate, raw_id)
                         candidate.execute("INSERT INTO daily_apps VALUES (?,?,?)", (row[0], raw_id, value))
+                if data["version"] == BACKUP_VERSION:
+                    for date, apps in activity_rows(data.get("activity")):
+                        add_day(candidate, date, apps, restore=True)
                 for key, value in meta.items():
                     set_metadata(candidate, key, value)
             return install_candidate(db, candidate, decoded, len(rows))
@@ -207,7 +217,7 @@ def export_csv(db, payload):
 
 def clear_archive(db, today):
     with db:
-        for table in ("app_snapshots", "snapshots", "snapshot_cursor", "daily_apps", "merges", "dismissed", "sources", "identities", "days", "metadata"):
+        for table in ("app_snapshots", "snapshots", "snapshot_cursor", "daily_activity", "activity_days", "activity_receipts", "daily_apps", "merges", "dismissed", "sources", "identities", "days", "metadata"):
             db.execute(f"DELETE FROM {table}")
         set_metadata(db, "ingest_floor", parse_date(today))
     for path in asset_directory(db).glob("*"):

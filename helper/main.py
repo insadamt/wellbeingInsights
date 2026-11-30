@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 
+from activity import record
 from analytics import app_query, query, app_page, merge_preview
 from catalog import catalog_page, source_page, update_metadata, merge_apps, undo_merge, suggestions, dismiss_suggestion, merged_groups
 from group_management import update_group, remove_group_member
@@ -18,6 +19,8 @@ def execute(db, request):
     operation = request.get("operation")
     if operation == "ingest":
         return ingest(db, request)
+    if operation == "record_activity":
+        return record(db, request)
     if operation == "query":
         return query(db, request)
     if operation == "app_query":
@@ -60,7 +63,7 @@ def main():
         print(json.dumps({"ok": True, "result": result}, ensure_ascii=False))
         return 0
     except Exception as error:
-        print(f"Wellbeing Insights: {error}", file=sys.stderr)
+        print(f"Digital Activity: {error}", file=sys.stderr)
         print(json.dumps({"ok": False, "error": str(error)}))
         return 1
 

@@ -45,6 +45,8 @@ DashTabComponent {
     implicitHeight: DashMetrics.tabMinHeight
     LayoutMirroring.enabled: I18n.isRtl
     LayoutMirroring.childrenInherit: true
+    readonly property string metric: controller?.metric ?? "screen_time"
+    onMetricChanged: refresh()
     menuActions: [{label: I18n.trFor(pluginId, "Digital Wellbeing settings"), iconName: "settings", action: () => root.openSettings()}]
     onControllerChanged: if (sessionStarted) refresh(true)
     onDashboardEntryChanged: if (completed && dashboardEntry) beginOpening()
@@ -64,6 +66,7 @@ DashTabComponent {
     Connections {
         target: root.controller
         function onArchiveChanged() { root.refresh(); }
+        function onActivityChanged() { if (root.metric !== "screen_time") root.refresh(); }
         function onResultsChanged() { root.acceptResults(); }
     }
 
@@ -95,14 +98,14 @@ DashTabComponent {
         if ((!live && force !== true) || currentSection !== "insights" || !controller || !sessionStarted) return;
         overviewToken = token();
         overviewLoading = true;
-        controller.requestQuery(Object.assign({}, selection, {request_token: overviewToken}), queryKey);
+        controller.requestQuery(Object.assign({}, selection, {request_token: overviewToken, metric: metric}), queryKey);
         if (detailsOpen) refreshDetail();
     }
     function refreshDetail() {
         if (!live || currentSection !== "insights" || !controller || !activeAppId || !detailsOpen) return;
         detailToken = token();
         detailLoading = true;
-        controller.requestAppQuery(activeAppId, Object.assign({}, selection, {request_token: detailToken, source_id: detailSourceId}), queryKey + "App");
+        controller.requestAppQuery(activeAppId, Object.assign({}, selection, {request_token: detailToken, source_id: detailSourceId, metric: metric}), queryKey + "App");
     }
     function acceptResults() {
         const overview = controller?.results[queryKey];
@@ -217,23 +220,45 @@ DashTabComponent {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                AppSearchField {
-                    id: usageSearch
-                    objectName: "wellbeingUsageSearch"
+                Row {
+                    id: searchAndMetric
                     width: parent.width
                     visible: !root.detailsOpen && !navigation.editorOpen
                     height: visible ? implicitHeight : 0
-                    text: overview.searchText
-                    onTextChanged: overview.searchText = text
-                    onAccepted: overview.openFirstMatch()
+                    spacing: Theme.spacingS
+                    AppSearchField {
+                        id: usageSearch
+                        objectName: "wellbeingUsageSearch"
+                        width: Math.max(0, parent.width - metricPicker.width - parent.spacing)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: overview.searchText
+                        onTextChanged: overview.searchText = text
+                        onAccepted: overview.openFirstMatch()
+                    }
+                    DDropdown {
+                        id: metricPicker
+                        objectName: "digitalActivityMetric"
+                        width: Math.min(labelFreeWidth, parent.width * 0.48)
+                        anchors.verticalCenter: parent.verticalCenter
+                        showLabel: false
+                        focusPolicy: Qt.StrongFocus
+                        alignPopupRight: true
+                        dropdownWidth: Math.max(150, width)
+                        Accessible.name: I18n.trFor(root.pluginId, "Activity metric")
+                        optionValues: ["screen_time", "openings", "switches"]
+                        options: optionValues.map(value => I18n.trFor(root.pluginId, Dates.metricLabel(value)))
+                        currentValue: root.metric
+                        onValueChanged: value => root.controller?.selectMetric(value)
+                    }
                 }
                 OverviewPane {
                     id: overview
                     width: workspace.width
-                    anchors.top: usageSearch.bottom
-                    anchors.topMargin: usageSearch.visible ? Theme.spacingM : 0
+                    anchors.top: searchAndMetric.bottom
+                    anchors.topMargin: searchAndMetric.visible ? Theme.spacingM : 0
                     anchors.bottom: parent.bottom
-                    report: root.report
+                    report: (root.report?.metric ?? "screen_time") === root.metric ? root.report : null
+                    metric: root.metric
                     selectionKind: root.selection.kind
                     selection: root.selection
                     controller: root.controller

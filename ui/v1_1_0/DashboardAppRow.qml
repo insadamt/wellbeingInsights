@@ -7,11 +7,13 @@ import "Presentation.js" as Format
 DListItem {
     id: root
     required property var app
+    property string metric: "screen_time"
+    readonly property string formattedValue: Format.measurement(app.observed === false ? null : app.seconds, metric)
     signal inspectRequested(string appId)
     surfaceColor: Theme.surfaceContainerHigh
     implicitHeight: Math.max(appIcon.height, labels.implicitHeight) + Theme.spacingM * 2
     height: implicitHeight
-    Accessible.name: (app.name || app.id) + ", " + Format.compactDuration(app.seconds)
+    Accessible.name: (app.name || app.id) + ", " + formattedValue
     Accessible.description: I18n.trFor("wellbeingInsights", "View statistics")
     onClicked: root.inspectRequested(app.canonical_id ?? app.id)
     ArchivedAppIcon {
@@ -41,7 +43,7 @@ DListItem {
             }
             StyledText {
                 id: durationLabel
-                text: Format.compactDuration(root.app.seconds)
+                text: root.formattedValue
                 font.weight: Theme.fontWeightMedium
             }
         }
@@ -63,7 +65,7 @@ DListItem {
             }
             StyledText {
                 id: shareLabel
-                text: (root.app.share || 0).toLocaleString(Qt.locale(), "f", 1) + "%"
+                text: root.app.observed === false ? "—" : (root.app.share || 0).toLocaleString(Qt.locale(), "f", 1) + "%"
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.surfaceVariantText
             }

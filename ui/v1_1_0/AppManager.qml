@@ -147,7 +147,7 @@ DCard {
             previewBack.forceActiveFocus();
         }
         loading = true; previewToken = token();
-        controller.requestOperation(Object.assign({}, selection, {operation: "merge_preview", app_ids: previewIds, request_token: previewToken}), "managerPreview");
+        controller.requestOperation(Object.assign({}, selection, {operation: "merge_preview", metric: controller?.metric ?? "screen_time", app_ids: previewIds, request_token: previewToken}), "managerPreview");
     }
     function chooseSuggestion(pair) {
         if (!pair?.apps || pair.apps.length !== 2 || pendingAction) return;
@@ -387,8 +387,8 @@ DCard {
             id: previewBody
             width: parent.width
             spacing: Theme.spacingM
-            MetricTile { width: parent.width; label: I18n.trFor("wellbeingInsights", "Combined selected period"); value: root.preview ? Format.compactDuration(root.preview.selected.current.total) : "—"; period: root.preview?.selected.period ?? root.selection.kind; delta: root.preview?.selected.total_delta; comparison: root.preview?.selected.comparison; omitComparison: root.selection.kind === "all" }
-            MetricTile { width: parent.width; label: I18n.trFor("wellbeingInsights", "Combined all time"); value: root.preview ? Format.compactDuration(root.preview.all_time.current.total) : "—"; omitComparison: true }
+            MetricTile { width: parent.width; label: I18n.trFor("wellbeingInsights", "Combined selected period"); value: Format.reportValue(root.preview?.selected, "total"); period: root.preview?.selected.period ?? root.selection.kind; metric: root.preview?.selected.metric ?? "screen_time"; delta: root.preview?.selected.total_delta; comparison: root.preview?.selected.comparison; omitComparison: root.selection.kind === "all" }
+            MetricTile { width: parent.width; label: I18n.trFor("wellbeingInsights", "Combined all time"); value: Format.reportValue(root.preview?.all_time, "total"); omitComparison: true }
             DTextField { id: nameField; objectName: "wellbeingMergeName"; width: parent.width; labelText: I18n.trFor("wellbeingInsights", "Combined display name") }
             StyledText {
                 visible: root.iconApps.length > 0

@@ -9,11 +9,20 @@ import "Presentation.js" as Format
 DashTabComponent {
     id: root
     readonly property var controller: pluginService?.getGlobalVar(pluginId, "controller", null) ?? null
-    readonly property var report: controller?.todaySnapshot ?? null
+    readonly property string metric: controller?.metric ?? "screen_time"
+    readonly property var report: controller?.dashboardSnapshot ?? null
     implicitHeight: content.implicitHeight
     focusTarget: openButton
-    onLiveChanged: if (live) controller?.refreshToday()
-    onControllerChanged: if (live) controller?.refreshToday()
+    onLiveChanged: if (live) controller?.refreshDashboard()
+    onControllerChanged: if (live) controller?.refreshDashboard()
+    onMetricChanged: if (live) controller?.refreshDashboard()
+    Connections {
+        target: root.controller
+        enabled: root.live && root.metric !== "screen_time"
+        function onActivityChanged() { root.controller.refreshDashboard(); }
+        function onArchiveChanged() { root.controller.refreshDashboard(); }
+        function onCurrentDateChanged() { Qt.callLater(() => { if (root.live) root.controller?.refreshDashboard(); }); }
+    }
     Column {
         id: content
         width: Math.min(parent.width, Theme.fontSizeMedium * 54)
@@ -43,18 +52,18 @@ DashTabComponent {
                 id: totalBody
                 width: parent.width
                 spacing: Theme.spacingS
-                StyledText { text: I18n.trFor(root.pluginId, "Screen time"); color: Theme.surfaceVariantText }
+                StyledText { text: I18n.trFor(root.pluginId, Format.metricLabel(root.metric)); color: Theme.surfaceVariantText }
                 Flow {
                     width: parent.width; spacing: Theme.spacingM
-                    StyledText { text: root.report ? Format.compactDuration(root.report.current.total) : "—"; color: Theme.surfaceText; font.pixelSize: Theme.fontSizeXXLarge; font.weight: Theme.fontWeightMedium }
-                    DeltaBadge { delta: root.report?.total_delta; comparison: root.report?.comparison }
+                    StyledText { text: Format.reportValue(root.report, "total"); color: Theme.surfaceText; font.pixelSize: Theme.fontSizeXXLarge; font.weight: Theme.fontWeightMedium }
+                    DeltaBadge { metric: root.metric; delta: root.report?.total_delta; comparison: root.report?.comparison }
                 }
             }
         }
         Row {
             width: parent.width
             spacing: Theme.spacingS
-            StyledText { text: I18n.trFor(root.pluginId, "Apps used today"); font.weight: Theme.fontWeightMedium }
+            StyledText { text: I18n.trFor(root.pluginId, root.metric === "screen_time" ? "Apps used today" : "Apps today"); font.weight: Theme.fontWeightMedium }
             StyledText { text: String(cache.total); color: Theme.surfaceVariantText }
         }
         DListView {
@@ -74,6 +83,7 @@ DashTabComponent {
                 property bool pooled: false
                 width: appList.width
                 app: cache.row(index) ?? ({id: "", name: I18n.trFor(root.pluginId, "Loading…"), seconds: 0, share: 0})
+                metric: root.metric
                 enabled: !!cache.row(index)
                 firstInGroup: index === 0
                 lastInGroup: index === cache.total - 1
@@ -90,7 +100,7 @@ DashTabComponent {
                 onInspectRequested: appId => root.controller?.openWindow(appId)
             }
         }
-        StyledText { width: parent.width; visible: !root.report || cache.total === 0; text: root.report ? I18n.trFor(root.pluginId, "No app usage recorded today") : I18n.trFor(root.pluginId, "Loading saved history…"); color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
+        StyledText { width: parent.width; visible: !root.report || cache.total === 0; text: root.report ? I18n.trFor(root.pluginId, root.metric === "screen_time" ? "No app usage recorded today" : root.report.current.observed_days ? "No activity recorded today" : "No tracking data for today") : I18n.trFor(root.pluginId, "Loading saved history…"); color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
     }
     AppPageCache {
         id: cache

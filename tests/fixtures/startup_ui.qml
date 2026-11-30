@@ -5,7 +5,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v1_0_17" as UI
+import "Plugin/ui/v1_1_0" as UI
 
 ShellRoot {
     id: root
@@ -28,6 +28,9 @@ ShellRoot {
     QtObject {
         id: service
         property var controller: null
+        property string savedMetric: "screen_time"
+        function loadPluginData(id, key, fallback) { return key === "metric" ? savedMetric : fallback; }
+        function savePluginData(id, key, value) { if (key === "metric") savedMetric = value; }
         signal pluginDataChanged(string pluginId)
         function setGlobalVar(id, name, value) { controller = value; }
         function getGlobalVar(id, name, fallback) { return controller ?? fallback; }
@@ -331,6 +334,46 @@ ShellRoot {
                     const panel = root.locate(root.view, item => item.objectName === "wellbeingAppDetails");
                     const scroll = root.locate(panel, item => item.objectName === "wellbeingDetailScroll");
                     if (panel !== root.continuityPanel || Math.abs(scroll.contentY - root.retainedDetailY) > 1) throw new Error("Reopening the same app lost detail state");
+                    root.view.closeApp();
+                    const picker = root.locate(root.view, item => item.objectName === "digitalActivityMetric");
+                    if (!picker || picker.optionValues.join(",") !== "screen_time,openings,switches") throw new Error("Native metric picker missing its choices");
+                    picker.selectedIndex = 1;
+                    picker.selectCurrent();
+                    root.stage = 35;
+                } else if (root.stage === 35) {
+                    if (root.view.overviewLoading || dashboard.report?.metric !== "openings") return;
+                    if (root.view.report?.metric !== "openings" || root.view.report.current.total !== 3 || service.savedMetric !== "openings" || dashboard.report.current.total !== 3)
+                        throw new Error("Openings did not reach the overview/dashboard or persist");
+                    const picker = root.locate(root.view, item => item.objectName === "digitalActivityMetric");
+                    picker.selectedIndex = 2;
+                    picker.selectCurrent();
+                    root.view.openApp("app0");
+                    root.stage = 36;
+                } else if (root.stage === 36) {
+                    if (root.view.detailLoading || root.view.overviewLoading) return;
+                    if (root.view.detailReport?.metric !== "switches" || root.view.detailReport.current.total !== 3 || service.savedMetric !== "switches")
+                        throw new Error("App details did not follow the selected metric");
+                    root.view.closeApp();
+                    const yesterday = new Date();
+                    yesterday.setDate(yesterday.getDate() - 1);
+                    root.view.select({kind: "day", anchor: Qt.formatDateTime(yesterday, "yyyy-MM-dd")});
+                    root.stage = 37;
+                } else if (root.stage === 37) {
+                    if (root.view.overviewLoading) return;
+                    if (root.view.report?.metric !== "switches" || root.view.report.current.observed_days !== 0)
+                        throw new Error("Legacy history gained event coverage");
+                    daemon.closeWindow();
+                    root.stage = 38;
+                } else if (root.stage === 38) {
+                    if (daemon.independentWindow || daemon.windowCreated) return;
+                    daemon.openWindow();
+                    root.stage = 39;
+                } else if (root.stage === 39) {
+                    root.view = root.findView();
+                    if (!root.view?.report || root.view.overviewLoading) return;
+                    const picker = root.locate(root.view, item => item.objectName === "digitalActivityMetric");
+                    if (picker.currentValue !== "switches" || root.view.report.current.start !== root.today)
+                        throw new Error("Reopening did not keep the selected metric and reset the period");
                     console.warn("STARTUP_UI_PASS", "compact dashboard; Today/app routing; calendar; minimize/restore; 150-row cache; merge preview/confirm/individual separation; bounded long chart; narrow/reduced motion; data controls; window release");
                     Qt.quit();
                 }

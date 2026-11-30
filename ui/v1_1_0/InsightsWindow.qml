@@ -9,7 +9,7 @@ DFloatingWindow {
     id: root
     property string pluginId: "wellbeingInsights"
     property var pluginService: null
-    title: I18n.trFor(pluginId, "Digital Wellbeing")
+    title: I18n.trFor(pluginId, "Digital Activity")
     readonly property real minimumExtent: Theme.fontSizeMedium * 30
     function widthWithin(preferred) {
         const available = (screen?.width ?? 0) - 2 * Theme.spacingL;

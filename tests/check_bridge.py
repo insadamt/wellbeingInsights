@@ -16,10 +16,11 @@ def check(fixture, pass_marker, timeout):
         (temp / "plugin").mkdir()
         for name in ("InsightsDaemon.qml", "Format.js"):
             shutil.copy2(root / name, temp / "plugin" / name)
-        (temp / "plugin/ui/v1_0_17").mkdir(parents=True)
-        shutil.copy2(root / "ui/v1_0_17/TodayCache.js", temp / "plugin/ui/v1_0_17/TodayCache.js")
-        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v1_0_17/InsightsWindow.qml")
-        (temp / "plugin/ui/v1_0_17/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
+        (temp / "plugin/ui/v1_1_0").mkdir(parents=True)
+        for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml"):
+            shutil.copy2(root / "ui/v1_1_0" / name, temp / "plugin/ui/v1_1_0" / name)
+        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v1_1_0/InsightsWindow.qml")
+        (temp / "plugin/ui/v1_1_0/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
         shutil.copytree(root / "helper", temp / "plugin/helper", ignore=shutil.ignore_patterns("__pycache__"))
         template = (root / f"tests/fixtures/{fixture}.qml").read_text()
         (temp / "shell.qml").write_text(template.replace("PLUGIN_DIRECTORY", "./plugin"))

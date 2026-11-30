@@ -11,6 +11,7 @@ DCard {
     id: root
     objectName: "wellbeingUsageChart"
     property string pluginId: "wellbeingInsights"
+    property string metric: "screen_time"
     property var buckets: []
     property string period: "week"
     property bool live: false
@@ -19,7 +20,11 @@ DCard {
     property var targetPoint: null
     property bool animateMovement: false
     property real animatedX: targetPoint?.x ?? 0
-    readonly property real scaleMaximum: Math.max(3600, Math.ceil(buckets.reduce((maximum, bucket) => Math.max(maximum, bucket.seconds), 0) / 3600) * 3600)
+    readonly property real scaleMaximum: {
+        const maximum = buckets.reduce((highest, bucket) => Math.max(highest, bucket.seconds), 0);
+        const step = metric === "screen_time" ? 3600 : 2 * Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, maximum))) - 1));
+        return Math.max(step, Math.ceil(maximum / step) * step);
+    }
     readonly property bool scrollable: (period === "custom" || period === "all") && buckets.length > 24
     readonly property real plotHeight: Theme.fontSizeMedium * 9
     readonly property real pointPadding: Theme.spacingS
@@ -35,7 +40,7 @@ DCard {
     readonly property color strokeColor: Theme.primary
     readonly property color fillColor: Theme.withAlpha(strokeColor, 0.08)
     signal bucketActivated(var selection)
-    title: I18n.trFor(pluginId, "Usage over time")
+    title: I18n.trFor(pluginId, metric === "screen_time" ? "Usage over time" : Format.metricLabel(metric))
     implicitHeight: plotHeight + Theme.fontSizeSmall * 2 + Theme.buttonHeightXS + pad * 2 + Theme.fontSizeMedium + Theme.spacingL * 2
     border.width: Theme.outlineWidth
     border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
@@ -90,7 +95,7 @@ DCard {
             width: parent.width
             height: Theme.buttonHeightXS
             verticalAlignment: Text.AlignVCenter
-            text: root.inspectedBucket ? Format.periodLabel({start: Format.bucketSelection(root.inspectedBucket).anchor, end: Format.bucketSelection(root.inspectedBucket).anchor}, root.inspectedBucket.date.length === 7 ? "month" : "day", Qt.locale()) + " · " + Format.compactDuration(root.inspectedBucket.seconds) : root.points.length ? I18n.trFor(root.pluginId, "Select a point to open its period") : I18n.trFor(root.pluginId, "No usage recorded for this period")
+            text: root.inspectedBucket ? Format.periodLabel({start: Format.bucketSelection(root.inspectedBucket).anchor, end: Format.bucketSelection(root.inspectedBucket).anchor}, root.inspectedBucket.date.length === 7 ? "month" : "day", Qt.locale()) + " · " + Format.measurement(root.inspectedBucket.seconds, root.metric) : root.points.length ? I18n.trFor(root.pluginId, "Select a point to open its period") : I18n.trFor(root.pluginId, "No tracking data for this period")
             color: root.mutedColor
             font.pixelSize: Theme.fontSizeSmall
             elide: Text.ElideRight
@@ -104,7 +109,7 @@ DCard {
                     required property int index
                     y: root.pointPadding + index * (root.plotHeight - root.pointPadding * 2) / 2 - height / 2
                     width: Theme.fontSizeSmall * 4
-                    text: Format.compactDuration(root.scaleMaximum * (1 - index / 2))
+                    text: Format.measurement(root.scaleMaximum * (1 - index / 2), root.metric)
                     font.pixelSize: Theme.fontSizeSmall
                     color: root.mutedColor
                 }

@@ -11,6 +11,7 @@ DListView {
     property var report: null
     property bool live: false
     property bool loading: false
+    property string metric: "screen_time"
     property string selectionKind: "day"
     property bool immediate: false
     property string searchText: ""
@@ -50,7 +51,7 @@ DListView {
             DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && root.searching }
             StyledText { text: root.filtering ? I18n.trFor("wellbeingInsights", "Searching…") : I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.surfaceVariantText }
         }
-        StatisticsCards { width: parent.width; visible: !root.filtering; report: root.shown; period: root.selectionKind }
+        StatisticsCards { width: parent.width; visible: !root.filtering; report: root.shown; period: root.selectionKind; selectedMetric: root.metric }
         Loader {
             readonly property bool hasChart: !!root.shown && root.shown.period !== "day"
             width: parent.width
@@ -60,6 +61,7 @@ DListView {
             sourceComponent: UsageChart {
                 live: root.live && !root.filtering
                 period: root.shown?.period ?? "day"
+                metric: root.shown?.metric ?? "screen_time"
                 buckets: Dates.chartBuckets(root.shown)
                 scrollHost: root
                 onBucketActivated: next => root.periodRequested(next)
@@ -70,7 +72,7 @@ DListView {
             spacing: Theme.spacingS
             visible: !root.filtering || !root.searching && !cache.searchFailed && cache.total > 0
             DIcon { name: "apps"; size: Theme.iconSizeMedium; color: Theme.primary }
-            StyledText { text: root.filtering ? I18n.trFor("wellbeingInsights", "Matching apps") : I18n.trFor("wellbeingInsights", "App usage"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
+            StyledText { text: root.filtering ? I18n.trFor("wellbeingInsights", "Matching apps") : I18n.trFor("wellbeingInsights", root.shown?.metric && root.shown.metric !== "screen_time" ? "Apps" : "App usage"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
             StyledText { anchors.verticalCenter: parent.verticalCenter; visible: cache.total > 0; text: String(cache.total); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall }
         }
         StyledText {
@@ -78,6 +80,8 @@ DListView {
             visible: !root.searching && (cache.searchFailed || cache.total === 0)
             text: cache.searchFailed ? I18n.trFor("wellbeingInsights", "Search failed. Press Enter to retry.")
                 : root.filtering ? I18n.trFor("wellbeingInsights", "No matching apps in this period")
+                : root.shown?.metric && root.shown.metric !== "screen_time"
+                ? I18n.trFor("wellbeingInsights", root.shown.current.observed_days ? "No activity recorded" : "No tracking data for this period")
                 : I18n.trFor("wellbeingInsights", "No app usage recorded")
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap
@@ -91,6 +95,7 @@ DListView {
         width: root.width
         app: cache.row(index) ?? ({id: "", name: I18n.trFor("wellbeingInsights", "Loading…"), seconds: 0, share: 0})
         enabled: !!cache.row(index)
+        metric: root.shown?.metric ?? "screen_time"
         comparison: root.shown?.comparison
         period: root.shown?.period ?? root.selectionKind
         omitComparison: root.shown?.period === "all"

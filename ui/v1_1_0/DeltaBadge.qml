@@ -11,21 +11,22 @@ Rectangle {
     property var comparison: null
     property string period: "day"
     property color foreground: Theme.surfaceVariantText
+    property string metric: "screen_time"
     readonly property bool available: delta?.seconds !== null && delta?.seconds !== undefined
     readonly property bool changed: available && delta.seconds !== 0
     readonly property color ink: changed ? foreground : Theme.surfaceVariantText
     readonly property real horizontalPadding: Theme.spacingS
     readonly property real verticalPadding: Theme.spacingXS
-    readonly property string timeText: available ? Format.deltaTime(delta) : I18n.trFor("wellbeingInsights", "No comparison")
+    readonly property string timeText: available ? Format.deltaTime(delta, metric) : I18n.trFor("wellbeingInsights", "No comparison")
     readonly property bool hasPercentage: available && delta.percent != null
     readonly property string percentageText: hasPercentage ? Format.deltaPercent(delta) : ""
-    readonly property string labelText: available ? Format.delta(delta) : timeText
+    readonly property string labelText: available ? Format.delta(delta, metric) : timeText
     readonly property string tooltipText: {
         let reason = "";
         if (comparison?.reason === "all_time")
             reason = I18n.trFor("wellbeingInsights", "All time has no previous period.");
         else if (comparison?.reason === "no_current_records")
-            reason = I18n.trFor("wellbeingInsights", "No recorded usage in the selected period.");
+            reason = I18n.trFor("wellbeingInsights", "No tracking data in the selected period.");
         else if (!available)
             reason = I18n.trFor("wellbeingInsights", "No records for the previous period.");
         else if (delta.percent === null || delta.percent === undefined)
@@ -39,7 +40,7 @@ Rectangle {
             default: reason = I18n.trFor("wellbeingInsights", "Compared with the previous period.");
             }
         }
-        const explanation = (available ? Format.delta(delta) + "\n" : "") + reason;
+        const explanation = (available ? Format.delta(delta, metric) + "\n" : "") + reason;
         if (!comparison) return explanation;
         return explanation + "\n" + I18n.trFor("wellbeingInsights", "Recorded days: %1/%2 selected, %3/%4 previous.").arg(comparison.current_observed_days).arg(comparison.current_calendar_days).arg(comparison.previous_observed_days).arg(comparison.previous_calendar_days);
     }
