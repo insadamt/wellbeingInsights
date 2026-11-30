@@ -5,7 +5,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v1_1_3" as UI
+import "Plugin/ui/v1_1_4" as UI
 
 ShellRoot {
     id: root
@@ -98,10 +98,14 @@ ShellRoot {
                 } else if (root.stage === 100) {
                     const screenTime = root.locate(dashboard, item => item.objectName === "wellbeingMetricWidget_screen_time");
                     const switches = root.locate(dashboard, item => item.objectName === "wellbeingMetricWidget_switches");
+                    const openings = root.locate(dashboard, item => item.objectName === "wellbeingMetricWidget_openings");
                     const comparison = root.locate(dashboard, item => item.objectName === "wellbeingComparisonWidget");
-                    if (!screenTime?.report || !switches?.report || !comparison) return;
+                    if (!screenTime?.report || !switches?.report || !openings?.report || !comparison) return;
                     if (screenTime.report.metric !== "screen_time" || switches.report.metric !== "switches" || switches.report.current.total !== 3)
                         throw new Error("Independent metric widgets show the wrong report");
+                    if (openings.report.metric !== "openings" || openings.report.current.total !== 3 || openings.showComparison)
+                        throw new Error("Today total is not the independent openings count");
+                    if (dashboardCard.report?.metric !== "screen_time" || dashboardCard.title !== "Screen time") throw new Error("Overview card did not use screen time");
                     const widgetGrid = root.locate(dashboard, item => item.objectName === "wellbeingDashboardGrid");
                     if (widgetGrid.widgets.length !== 6 || widgetGrid.addable.length !== 0) throw new Error("Additional widgets were not added");
                     widgetGrid.save(widgetGrid.widgets.map(item => item.id === "screenTime" ? Object.assign({}, item, {w: 1, h: 1}) : item));
@@ -373,7 +377,7 @@ ShellRoot {
                     root.stage = 35;
                 } else if (root.stage === 35) {
                     if (root.view.overviewLoading || dashboard.report?.metric !== "openings") return;
-                    if (root.view.report?.metric !== "openings" || root.view.report.current.total !== 3 || service.savedMetric !== "openings" || dashboard.report.current.total !== 3)
+                    if (root.view.report?.metric !== "openings" || root.view.report.current.total !== 3 || service.savedMetric !== "openings" || dashboard.report.current.total !== 3 || dashboardCard.report?.metric !== "screen_time")
                         throw new Error("Openings did not reach the overview/dashboard or persist");
                     const picker = root.locate(root.view, item => item.objectName === "digitalActivityMetric");
                     picker.selectedIndex = 2;
@@ -384,6 +388,9 @@ ShellRoot {
                     if (root.view.detailLoading || root.view.overviewLoading) return;
                     if (root.view.detailReport?.metric !== "switches" || root.view.detailReport.current.total !== 3 || service.savedMetric !== "switches")
                         throw new Error("App details did not follow the selected metric");
+                    const openings = root.locate(dashboard, item => item.objectName === "wellbeingMetricWidget_openings");
+                    if (openings?.report?.metric !== "openings" || openings.report.current.total !== 3 || dashboardCard.report?.metric !== "screen_time")
+                        throw new Error("Fixed dashboard totals changed with the Insights metric");
                     root.view.closeApp();
                     const yesterday = new Date();
                     yesterday.setDate(yesterday.getDate() - 1);

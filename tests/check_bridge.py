@@ -16,11 +16,11 @@ def check(fixture, pass_marker, timeout):
         (temp / "plugin").mkdir()
         for name in ("InsightsDaemon.qml", "Format.js"):
             shutil.copy2(root / name, temp / "plugin" / name)
-        (temp / "plugin/ui/v1_1_3").mkdir(parents=True)
+        (temp / "plugin/ui/v1_1_4").mkdir(parents=True)
         for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml"):
-            shutil.copy2(root / "ui/v1_1_3" / name, temp / "plugin/ui/v1_1_3" / name)
-        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v1_1_3/InsightsWindow.qml")
-        (temp / "plugin/ui/v1_1_3/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
+            shutil.copy2(root / "ui/v1_1_4" / name, temp / "plugin/ui/v1_1_4" / name)
+        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v1_1_4/InsightsWindow.qml")
+        (temp / "plugin/ui/v1_1_4/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
         shutil.copytree(root / "helper", temp / "plugin/helper", ignore=shutil.ignore_patterns("__pycache__"))
         template = (root / f"tests/fixtures/{fixture}.qml").read_text()
         (temp / "shell.qml").write_text(template.replace("PLUGIN_DIRECTORY", "./plugin"))
