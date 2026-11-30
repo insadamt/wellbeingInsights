@@ -31,7 +31,7 @@ dms ipc call dash open plugin_wellbeingInsights
 
 ## Compact dashboard and full window
 
-The **dashboard tab** shows today's total for the selected metric, the delta against yesterday, and a scrollable app ranking. Use **Open insights** to open the full window, or select an app to open its Today statistics.
+The **dashboard tab** has three configurable widgets: Today's total, Top apps, and Weekly activity (the last seven days). Enter dashboard edit mode to add, remove, rearrange, or resize them. Use the Top apps options to sort by most activity, least activity, or name. Use **Open insights** to open the full window, or select an app to open its Today statistics.
 
 In **Insights** or **Apps**, use **Search apps** or Ctrl+F. You can type part of a name or source ID, use several words in any order, and omit accents. Insights searches the selected period. Apps searches the full archive, including original names and IDs of combined apps.
 
@@ -100,7 +100,7 @@ In **Apps → Merged groups**, select a group to review its members and the name
 
 The archive lives at `$XDG_STATE_HOME/dms/plugins/wellbeingInsights/archive.sqlite3`, normally `~/.local/state/dms/plugins/wellbeingInsights/archive.sqlite3`. Catalog icons live in the adjacent `icons/` directory. Plugin updates preserve this state. No records expire automatically.
 
-The plugin reconciles up to 92 days at activation, reconnect, and after local midnight. The Today dashboard and its app list read live DMS totals without starting Python. While usage changes, the archive batches an incremental write at most once every 15 minutes in the background; explicit exports, backups, and app detail queries can flush a pending batch. Completed-period snapshots are updated separately from regular Today writes. The plugin never opens DMS's BoltDB. Daily source counters and reset offsets remain authoritative; indexed app-day records support efficient queries.
+The plugin reconciles up to 92 days at activation, reconnect, and after local midnight. The Today screen-time total and app list read live DMS totals without starting Python; the weekly widget queries the archive and overlays today's live total. While usage changes, the archive batches an incremental write at most once every 15 minutes in the background; explicit exports, backups, and app detail queries can flush a pending batch. Completed-period snapshots are updated separately from regular Today writes. The plugin never opens DMS's BoltDB. Daily source counters and reset offsets remain authoritative; indexed app-day records support efficient queries.
 
 Completed screen-time weeks, months, and years have persistent overall/per-app snapshots containing totals, coverage, peaks, active days, and trend buckets. Equivalent requests reuse those snapshots. Changed days, merges, undo, and restoration invalidate affected results. Identical imports do not rewrite unchanged daily counters or rebuild analytics. Backfill registers up to 32 dates and builds one period per helper operation, with foreground requests taking priority.
 
@@ -154,6 +154,7 @@ Version 0.8.1's navigation/resource regression ran 100 open/close cycles and ten
 - [ ] Focus two windows of one app, then switch to another app and back. Confirm the first move adds no switch and the next two credit their destinations once each.
 - [ ] Lock and unlock with windows open, then resume switching. Confirm unlocking adds no events and new events are recorded afterward.
 - [ ] Switch metrics via the keyboard and pointer. Check today and a longer period, rankings and progress bars, app details, and the compact dashboard. Reopen the window and restart DMS to check persistence.
+- [ ] In the dashboard tab, enter edit mode; add, remove, rearrange, and resize the three activity widgets. Change Top apps sorting and verify the layout and sort survive a DMS restart. Check the weekly bars for missing and zero-activity days.
 - [ ] Compare a tracked zero with a date before the upgrade. Check the chart gap, empty state, and unavailable comparison on the earlier date.
 - [ ] Combine two apps with counts, inspect individual sources, separate or unmerge, and round-trip a v3 backup. Restore a v2 backup in an isolated profile and check that event history is unavailable.
 - [ ] On a fresh profile, test the GitHub install, native DMS update and remove, and launcher visibility after removal.

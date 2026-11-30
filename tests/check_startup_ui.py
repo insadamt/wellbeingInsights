@@ -12,12 +12,22 @@ import tempfile
 def write_file(root, name, text):
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.chmod(0o600)
     path.write_text(text)
 
 
 def prepare_imports(root, plugin, dms, common):
     for name in ("Common", "DCommon"):
         shutil.copytree(common / name, root / name)
+    shutil.copytree(dms / "Modules", root / "Modules")
+    shutil.copytree(dms / "Widgets", root / "Widgets")
+    shutil.copytree(dms / "Services", root / "Services")
+    shutil.copytree(dms / "Modals", root / "Modals")
+    for path in root.rglob("*"):
+        if path.is_file():
+            path.chmod(0o600)
+    shutil.copyfile(dms / "Common/GridLayout.js", root / "Common/GridLayout.js")
     shutil.copytree(plugin, root / "Plugin", ignore=shutil.ignore_patterns(".*", "__pycache__", "tests", "docs"))
     for name in ("Modules/Plugins/DashTabComponent.qml", "Modules/Plugins/DashCardComponent.qml",
                  "Modules/DDash/Overview/Card.qml", "Modules/ControlCenter/Widgets/CcAppIcon.qml"):
@@ -38,19 +48,27 @@ def prepare_imports(root, plugin, dms, common):
         path = root / "Common" / name
         text = path.read_text()
         # These contracts extend the shared library's fallback singletons, not the user's settings.
-        text = text.replace("Singleton {", "Singleton {\n" + addition, 1)
+        for line in addition.splitlines():
+            marker = line.split("(")[0].split()[-1].rstrip(":")
+            if marker not in text:
+                text = text.replace("Singleton {", "Singleton {\n" + line, 1)
+        if name == "Paths.qml" and "function getAppIcon(appId: string, desktopEntry: var): string {" in text:
+            text = text.replace("function getAppIcon(appId: string, desktopEntry: var): string {", 'function getAppIcon(appId: string, desktopEntry: var): string {\nif (appId === "test-live") return "image://icon/example-icon";', 1)
         path.write_text(text)
     prefix = 'pragma Singleton\nimport QtQuick\nimport Quickshell\nSingleton {'
     singletons = {
-        "Modules/DDash/DashMetrics.qml": 'property int tabMinHeight:600;property int cardRadius:12;function contentWidthFor(value){return 1000;}',
-        "Modules/DDash/DashRegistry.qml": 'function resolvedOptions(id){return {};} function storedOptions(id, instance){return {};}',
+        "Modules/DDash/DashMetrics.qml": 'property int tabMinHeight:600;property int cardRadius:12;property int gridGap:8;property int gridRowUnit:96;property int optionSheetWidth:400;function contentWidthFor(value){return 1000;}',
+        "Modules/DDash/DashRegistry.qml": 'property var layouts:({});function resolvedOptions(id){return {};} function storedOptions(id, instance){return {};} function widgetLayout(id){return layouts[id] ?? null;} function setWidgetLayout(id, value){layouts=Object.assign({},layouts,{[id]:value});} function choice(key,text,def,choices){return {key:key,text:text,type:"choice",def:def,choices:choices};}',
         "Services/WellbeingService.qml": 'property bool available:false;property bool tracking:false;property int revision:0;property var today:null;property string focusedAppId:"";property var ownAppIds:[];function appName(id){return id;}',
         "Services/PopoutService.qml": 'function closeDankDash(){} function openSettingsWithTab(tab){}',
         "Services/IconThemeService.qml": 'property bool ready:true;property string managedTheme:"hicolor";',
         "Services/AppSearchService.qml": 'function windowIcon(appId, window) { return ""; }',
+        "Services/BluetoothService.qml": 'property bool available:false;property bool enabled:false;property bool scanning:false;function deviceForNodeName(name){return null;}',
     }
     for name, body in singletons.items():
         write_file(root, name, prefix + body + "}")
+    write_file(root, "Modules/ControlCenter/Widgets/CcMenu.qml", 'import QtQuick\nItem {property bool open:false;property var items:[];property var transientSurfaceTracker:null;function openAt(anchor){open=true;} function close(){open=false;}}')
+    write_file(root, "Modules/ControlCenter/Widgets/CcSheetDialog.qml", 'import QtQuick\nItem {default property alias content:body.data;property bool shown:false;property var transientSurfaceTracker:null;property var backdrop:null;property int panelWidth:400;property string iconName:"";property string title:"";property string subtitle:"";property bool showScrollBar:false;function present(){shown=true;} function dismiss(){shown=false;} Item{id:body}}')
     for name in ("DMSService.qml", "IdleService.qml", "SessionService.qml", "CompositorService.qml"):
         shutil.copy2(plugin / "tests/fixtures/qs/Services" / name, root / "Services" / name)
     shutil.copy2(plugin / "tests/fixtures/startup_ui.qml", root / "shell.qml")

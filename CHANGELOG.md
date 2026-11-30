@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added editable Today total, Top apps, and seven-day activity dashboard widgets, with sort options for Top apps.
+
 ## 1.1.0
 
 - Renamed the plugin and desktop window to **Digital Activity**. The plugin ID, IPC target, and user data location stay the same.

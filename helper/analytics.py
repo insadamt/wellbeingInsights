@@ -48,7 +48,12 @@ def app_page(db, payload, available=None, total=None, observed=None):
         report = query(db, {**payload, "_omit_apps": True})
         available, total = report["comparison"]["available"], report["current"]["total"]
         observed = report["current"]["observed_days"] > 0
-    rows = db.execute(prefix + "SELECT ids.app_id,COALESCE(c.seconds,0) seconds,COALESCE(p.seconds,0) prior " + selection + " ORDER BY seconds DESC,ids.app_id LIMIT ? OFFSET ?", [*args, limit, offset])
+    sort = payload.get("sort", "most")
+    ordering = {"most": "seconds DESC,ids.app_id", "least": "seconds ASC,ids.app_id",
+                "name": "i.name COLLATE NOCASE,ids.app_id"}.get(sort)
+    if ordering is None:
+        raise ValueError("Invalid app sort order")
+    rows = db.execute(prefix + "SELECT ids.app_id,COALESCE(c.seconds,0) seconds,COALESCE(p.seconds,0) prior " + selection + " ORDER BY " + ordering + " LIMIT ? OFFSET ?", [*args, limit, offset])
     apps = []
     for row in rows:
         apps.append({**app_info(db, row["app_id"]), "seconds": row["seconds"], "observed": observed or metric == SCREEN_TIME,

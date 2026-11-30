@@ -21,8 +21,21 @@ TestCase {
     function init() {
         controller.results = {}; controller.requests = [];
         cache.search = "";
+        cache.sort = "most";
         cache.report = {apps: [{id: "seed"}], apps_total: 500};
         cache.reset(); controller.requests = [];
+    }
+    function test_todaySortAndArchivedSortRequest() {
+        cache.currentOnly = true;
+        cache.report = {today_apps: [{id: "b", name: "Beta", seconds: 2}, {id: "a", name: "Alpha", seconds: 5}]};
+        cache.sort = "least";
+        compare(cache.row(0).id, "b");
+        cache.sort = "name";
+        compare(cache.row(0).id, "a");
+        controller.requests = [];
+        cache.report = {metric: "switches", apps: [], apps_total: 2};
+        compare(controller.requests[controller.requests.length - 1].request.sort, "name");
+        cache.currentOnly = false;
     }
     function test_cacheNeverRetainsMoreThanThreePages() {
         for (let page = 1; page <= 6; page++) {

@@ -47,6 +47,12 @@ class AppAnalyticsTests(unittest.TestCase):
         self.assertTrue(all(app["seconds"] > 0 for app in rows))
         self.assertEqual([app["seconds"] for app in rows], list(range(65, 0, -1)))
         self.assertEqual(execute(self.db, {**payload, "search": "yesterday-only"})["total"], 0)
+        least = execute(self.db, {**payload, "sort": "least", "limit": 3})
+        self.assertEqual([app["seconds"] for app in least["apps"]], [1, 2, 3])
+        named = execute(self.db, {**payload, "sort": "name", "limit": 3})
+        self.assertEqual([app["name"] for app in named["apps"]], ["today-0", "today-1", "today-10"])
+        with self.assertRaises(ValueError):
+            execute(self.db, {**payload, "sort": "seconds; DROP TABLE identities"})
 
     def test_app_totals_share_active_days_and_peak(self):
         result = execute(self.db, self.request())

@@ -7,6 +7,7 @@ Item {
     objectName: "wellbeingAppPages"
     property string resultPrefix: "windowPage"
     property bool currentOnly: false
+    property string sort: "most"
     property var controller: null
     property var selection: ({kind: "day"})
     property var report: null
@@ -26,6 +27,7 @@ Item {
     property var order: []
     property int total: 0
     onReportChanged: refreshReport()
+    onSortChanged: reset()
     onSearchKeyChanged: {
         searchFailed = false;
         if (report?.today_apps || !searchKey) reset();
@@ -76,8 +78,11 @@ Item {
     readonly property var liveRows: report?.today_apps ? localRows() : null
     function localRows() {
         const terms = searchKey ? searchKey.split(" ") : [];
-        return (report?.today_apps ?? []).filter(app => (!currentOnly || app.seconds > 0)
+        const rows = (report?.today_apps ?? []).filter(app => (!currentOnly || app.seconds > 0)
             && Search.matches(app, terms));
+        if (sort === "name") rows.sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
+        else if (sort === "least") rows.sort((a, b) => a.seconds - b.seconds);
+        return rows;
     }
     function row(index) {
         if (liveRows) return liveRows[index] ?? null;
@@ -92,7 +97,7 @@ Item {
         if (slots[slot] !== undefined) delete nextPending[slots[slot]];
         nextPending[page] = true; pending = nextPending;
         slots = Object.assign({}, slots, {[slot]: page});
-        controller.requestOperation(Object.assign({}, selection, {operation: "app_list", metric: report.metric ?? "screen_time", current_only: currentOnly, search: appliedSearch, offset: page * 50, limit: 50, request_token: generation + page}), resultPrefix + slot);
+        controller.requestOperation(Object.assign({}, selection, {operation: "app_list", metric: report.metric ?? "screen_time", current_only: currentOnly, search: appliedSearch, sort: sort, offset: page * 50, limit: 50, request_token: generation + page}), resultPrefix + slot);
     }
     function accept() {
         if (appliedSearch !== searchKey) return;
