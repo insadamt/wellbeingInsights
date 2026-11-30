@@ -7,6 +7,7 @@
 - Dashboard widgets use native DMS card styling and theme colors.
 - Fixed the App openings widget and the screen-time overview card to their own metrics and balanced dashboard spacing.
 - Improved dashboard value and list readability at compact and expanded widget sizes.
+- Added an independent screen-time, openings, or switches selector to the Top apps widget.
 
 ## 1.1.0
 

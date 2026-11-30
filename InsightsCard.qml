@@ -4,7 +4,7 @@ import qs.Common
 import qs.DCommon.Widgets
 import qs.Modules.DDash
 import qs.Modules.Plugins
-import "ui/v1_1_5/Presentation.js" as Format
+import "ui/v1_1_6/Presentation.js" as Format
 
 DashCardComponent {
     id: root

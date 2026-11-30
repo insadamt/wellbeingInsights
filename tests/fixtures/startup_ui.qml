@@ -5,7 +5,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v1_1_5" as UI
+import "Plugin/ui/v1_1_6" as UI
 
 ShellRoot {
     id: root
@@ -114,7 +114,28 @@ ShellRoot {
                     if (metricValue.font.pixelSize <= Theme.fontSizeLarge) throw new Error("Compact metric value is too small");
                     const previewPath = Quickshell.env("WELLBEING_DASHBOARD_PREVIEW");
                     if (previewPath) dashboard.grabToImage(result => result.saveToFile(previewPath));
+                    widgetGrid.save(widgetGrid.widgets.map(item => item.id === "topApps" ? Object.assign({}, item, {metric: "openings"}) : item));
+                    root.stage = 101;
+                } else if (root.stage === 101) {
+                    const top = root.locate(dashboard, item => item.objectName === "wellbeingTopAppsWidget");
+                    const cache = root.locate(top, item => item.objectName === "wellbeingAppPages");
+                    if (top.metric !== "openings" || top.report?.metric !== "openings" || cache.total !== 2 || !cache.row(0)) return;
+                    if (cache.row(0).seconds !== 2 || daemon.metric !== "screen_time") throw new Error("Top apps openings are not independent");
+                    const widgetGrid = root.locate(dashboard, item => item.objectName === "wellbeingDashboardGrid");
+                    widgetGrid.save(widgetGrid.widgets.map(item => item.id === "topApps" ? Object.assign({}, item, {metric: "switches"}) : item));
+                    root.stage = 102;
+                } else if (root.stage === 102) {
+                    const top = root.locate(dashboard, item => item.objectName === "wellbeingTopAppsWidget");
+                    const cache = root.locate(top, item => item.objectName === "wellbeingAppPages");
+                    if (top.metric !== "switches" || top.report?.metric !== "switches" || cache.total !== 1 || !cache.row(0)) return;
+                    if (cache.row(0).seconds !== 3 || daemon.metric !== "screen_time") throw new Error("Top apps switches are not independent");
+                    const widgetGrid = root.locate(dashboard, item => item.objectName === "wellbeingDashboardGrid");
                     widgetGrid.resetWidgets();
+                    root.stage = 103;
+                } else if (root.stage === 103) {
+                    const top = root.locate(dashboard, item => item.objectName === "wellbeingTopAppsWidget");
+                    const cache = root.locate(top, item => item.objectName === "wellbeingAppPages");
+                    if (top.metric !== "screen_time" || cache.total !== 160) return;
                     daemon.openWindow("app0"); root.stage = 1;
                 } else if (root.stage === 1) {
                     root.view = root.findView();

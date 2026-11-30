@@ -31,11 +31,11 @@ dms ipc call dash open plugin_wellbeingInsights
 
 ## Compact dashboard and full window
 
-The **dashboard tab** includes App openings, Top apps, Weekly activity (the last seven days), Screen time, App switches, and Activity comparison. Enter dashboard edit mode to add, remove, rearrange, or resize widgets; the last three are available from Add widget. App openings, Screen time, and App switches show their own metrics independently. Use the Top apps options to sort by most activity, least activity, or name. Use **Open insights** to open the full window, or select an app to open its Today statistics. The overview card always shows today's screen time.
+The **dashboard tab** includes App openings, Top apps, Weekly activity (the last seven days), Screen time, App switches, and Activity comparison. Enter dashboard edit mode to add, remove, rearrange, or resize widgets; the last three are available from Add widget. App openings, Screen time, and App switches show their own metrics independently. In Top apps options, choose screen time, openings, or switches, and sort by most activity, least activity, or name. Use **Open insights** to open the full window, or select an app to open its Today statistics. The overview card always shows today's screen time.
 
 In **Insights** or **Apps**, use **Search apps** or Ctrl+F. You can type part of a name or source ID, use several words in any order, and omit accents. Insights searches the selected period. Apps searches the full archive, including original names and IDs of combined apps.
 
-Choose **Screen time**, **App openings**, or **App switches** in the dropdown beside Insights search. The choice persists across DMS restarts and applies to statistics, charts, app rankings and details, and the compact dashboard.
+Choose **Screen time**, **App openings**, or **App switches** in the dropdown beside Insights search. The choice persists across DMS restarts and applies to statistics, charts, app rankings and details, and dashboard widgets that follow the Insights metric. Top apps has its own metric setting.
 
 The **overview card** is smaller, adapts its number of app rows to available height, and opens the full window.
 
@@ -138,7 +138,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v1_1_5/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v1_1_6/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
