@@ -3,9 +3,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import qs.Modules.DDash.Overview
 import "Presentation.js" as Format
 
-DashboardWidgetCard {
+Card {
     id: root
     objectName: "wellbeingTopAppsWidget"
     property var controller: null

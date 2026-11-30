@@ -2,10 +2,11 @@
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import qs.Modules.DDash.Overview
 import "Presentation.js" as Format
 import "TodayCache.js" as TodayCache
 
-DashboardWidgetCard {
+Card {
     id: root
     objectName: "wellbeingMetricWidget_" + metric
     property var controller: null
@@ -33,9 +34,8 @@ DashboardWidgetCard {
     }
     Column {
         width: parent.width
-        anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.spacingXS
-        StyledText { objectName: "wellbeingMetricValue"; width: parent.width; text: Format.reportValue(root.report, "total"); color: root.contentColor; font.pixelSize: Math.min(Theme.fontSizeXXLarge, Math.max(Theme.fontSizeLarge, parent.parent.height * 0.7)); font.weight: Theme.fontWeightMedium; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+        StyledText { objectName: "wellbeingMetricValue"; width: parent.width; text: Format.reportValue(root.report, "total"); color: root.contentColor; font.pixelSize: parent.parent.height < 60 ? Theme.fontSizeLarge : Theme.fontSizeXXLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
         DeltaBadge { visible: parent.parent.height >= implicitHeight + Theme.fontSizeXXLarge + Theme.spacingXS; metric: root.metric; delta: root.report?.total_delta; comparison: root.report?.comparison }
     }
 }
