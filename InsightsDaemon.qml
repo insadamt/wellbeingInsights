@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v1_1_1/TodayCache.js" as TodayCache
-import "ui/v1_1_1/ScreenTime.js" as ScreenTime
-import "ui/v1_1_1" as UI
+import "ui/v1_1_2/TodayCache.js" as TodayCache
+import "ui/v1_1_2/ScreenTime.js" as ScreenTime
+import "ui/v1_1_2" as UI
 
 Item {
     id: root
@@ -401,7 +401,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v1_1_1/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v1_1_2/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;

@@ -2,10 +2,9 @@
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Modules.DDash.Overview
 import "Presentation.js" as Format
 
-Card {
+DashboardWidgetCard {
     id: root
     objectName: "wellbeingComparisonWidget"
     property var controller: null
@@ -16,6 +15,7 @@ Card {
     onClicked: controller?.openWindow()
     Column {
         width: parent.width
+        anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.spacingXS
         Row {
             width: parent.width
