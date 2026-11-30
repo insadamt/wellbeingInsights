@@ -20,6 +20,7 @@ Column {
         iconName: "open_in_new"
         onClicked: root.wellbeingSettingsRequested()
     }
+    KeyboardSetup { width: parent.width; controller: root.controller }
     DButton {
         readonly property bool tracking: root.controller?.keyboardTracking ?? false
         text: tracking ? I18n.trFor("wellbeingInsights", "Pause keyboard tracking")
