@@ -24,14 +24,16 @@ def batch(sequence, count):
     ]})
 
 
-emit({"type": "hello", "version": 1, "session": ("a" if original else "c") * 32})
+emit({"type": "hello", "version": 2, "session": ("a" if original else "c") * 32})
 emit({"type": "status", "state": "tracking", "connected": ["b" * 64]})
 if original:
     batch(1, count)
 
 for line in sys.stdin:
     request = json.loads(line)
-    if request["type"] == "ack":
+    if request["type"] == "set_interval":
+        (Path(os.environ["XDG_CACHE_HOME"]) / "collector-interval").write_text(str(request["seconds"]))
+    elif request["type"] == "ack":
         if request["sequence"] == 1 and count == 5:
             count = 0
             batch(1, 5)

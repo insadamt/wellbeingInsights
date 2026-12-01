@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a configurable keyboard statistics refresh interval.
+
 - Added Wellbeing, Devices, and Settings navigation with contextual pages.
 - Added physical Keyboard statistics, period comparisons, device grouping, and an extended heatmap.
 - Added an optional systemd collector companion and version-4 archive backups with hourly keyboard counts.

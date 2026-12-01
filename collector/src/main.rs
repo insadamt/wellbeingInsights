@@ -32,7 +32,7 @@ use tokio::{
 use zbus::Connection;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const PROTOCOL: u32 = 1;
+const PROTOCOL: u32 = 2;
 const TIMEOUT: Duration = Duration::from_secs(2);
 const BATCH_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -122,6 +122,11 @@ async fn collect(
                 command_buffer.clear();
                 match request {
                     Request::Ack { sequence } => delivery.ack(sequence),
+                    Request::SetInterval { seconds } => {
+                        if !(5..=3600).contains(&seconds) { return Err("Invalid interval".into()); }
+                        batch_clock = time::interval_at(time::Instant::now() + Duration::from_secs(seconds), Duration::from_secs(seconds));
+                        batch_clock.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+                    },
                     Request::Suspend | Request::Barrier => {
                         keyboards.close();
                         suspended = true;

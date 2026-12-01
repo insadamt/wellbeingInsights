@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_2/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_2/ScreenTime.js" as ScreenTime
-import "ui/v2_0_0_dev_2" as UI
+import "ui/v2_0_0_dev_3/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_3/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_3" as UI
 
 Item {
     id: root
@@ -63,6 +63,7 @@ Item {
     readonly property string keyboardState: keyboard.state
     readonly property var keyboardConnected: keyboard.connected
     property bool keyboardTracking: true
+    property int keyboardInterval: 60
     readonly property string helperPath: decodeURIComponent(Qt.resolvedUrl("helper/main.py").toString().replace(/^file:\/\//, ""))
 
     onPluginServiceChanged: initialize()
@@ -88,6 +89,8 @@ Item {
         metric = pluginService.loadPluginData?.(pluginId, "metric", "screen_time") ?? "screen_time";
         if (!["screen_time", "openings", "switches"].includes(metric)) metric = "screen_time";
         keyboardTracking = pluginService.loadPluginData?.(pluginId, "keyboardTracking", true) !== false;
+        const savedInterval = Number(pluginService.loadPluginData?.(pluginId, "keyboardInterval", 60) ?? 60);
+        keyboardInterval = Number.isInteger(savedInterval) && savedInterval >= 5 && savedInterval <= 3600 ? savedInterval : 60;
         initialized = true;
         pluginService.setGlobalVar(pluginId, "controller", root);
         refreshToday();
@@ -99,6 +102,12 @@ Item {
     function setKeyboardTracking(value) {
         keyboardTracking = value;
         pluginService?.savePluginData?.(pluginId, "keyboardTracking", value);
+    }
+
+    function setKeyboardInterval(value) {
+        if (!Number.isInteger(value) || value < 5 || value > 3600) return;
+        keyboardInterval = value;
+        pluginService?.savePluginData?.(pluginId, "keyboardInterval", value);
     }
 
     function retryKeyboard() { keyboard.retry(); }
@@ -412,7 +421,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_2/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_3/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -575,6 +584,7 @@ Item {
 
     UI.KeyboardCollector {
         id: keyboard
+        intervalSeconds: root.keyboardInterval
         clientPath: decodeURIComponent(Qt.resolvedUrl("helper/keyboard_client.py").toString().replace(/^file:\/\//, ""))
         enabledForPlugin: root.initialized && root.keyboardTracking
         locked: IdleService.isShellLocked || SessionService.locked || SessionService.lockedHint

@@ -27,9 +27,9 @@ def handshake(binary, frame, expected, status=0):
 
 def main():
     binary = str(Path(sys.argv[1]).resolve())
-    handshake(binary, b'{"type":"hello","version":2,"session":""}\n',
+    handshake(binary, b'{"type":"hello","version":99,"session":""}\n',
               {"type": "status", "state": "incompatible"})
-    handshake(binary, b'{"type":"hello","version":1,"session":""}\n',
+    handshake(binary, b'{"type":"hello","version":2,"session":""}\n',
               {"type": "status", "state": "session_unavailable"})
     handshake(binary, b'{"type":"resume"}\n', None, status=1)
     print("PASS: incompatible protocol, unavailable logind, and unauthenticated commands fail closed")

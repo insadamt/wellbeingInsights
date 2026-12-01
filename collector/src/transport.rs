@@ -14,6 +14,7 @@ use tokio::{
 pub enum Request {
     Hello { version: u32, session: String },
     Ack { sequence: u64 },
+    SetInterval { seconds: u64 },
     Suspend,
     Resume,
     Barrier,

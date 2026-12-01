@@ -6,6 +6,7 @@ import Quickshell.Io
 Item {
     id: root
     visible: false
+    property int intervalSeconds: 60
     property string clientPath
     property bool enabledForPlugin: false
     property bool locked: false
@@ -24,6 +25,10 @@ Item {
     signal archiveUnavailable(string operation, string key)
     signal changed()
 
+    onIntervalSecondsChanged: {
+        if (session && transport.running)
+            transport.write(JSON.stringify({type: "set_interval", seconds: intervalSeconds}) + "\n");
+    }
     onEnabledForPluginChanged: {
         if (enabledForPlugin) start();
         else {
@@ -62,9 +67,10 @@ Item {
             collectorState = message.state;
             if (enabledForPlugin && state !== "archive_error") state = collectorState;
             connected = message.connected ?? [];
-        } else if (message.type === "hello" && message.version === 1) {
+        } else if (message.type === "hello" && message.version === 2) {
             if (!transport.running || (archiveKey && !waitingBarrier)) return;
             session = message.session;
+            transport.write(JSON.stringify({type: "set_interval", seconds: intervalSeconds}) + "\n");
             lastSequence = 0;
             writing = true;
             submit({operation: "keyboard_begin", session: session}, "keyboardBegin");
@@ -167,7 +173,7 @@ Item {
     }
     Timer {
         id: barrierTimeout
-        interval: 95000
+        interval: root.intervalSeconds * 1000 + 35000
         onTriggered: {
             const item = root.archiveQueue[0];
             root.archiveQueue = root.archiveQueue.slice(1);

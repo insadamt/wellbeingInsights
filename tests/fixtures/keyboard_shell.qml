@@ -35,6 +35,7 @@ ShellRoot {
         onTriggered: {
             const report = daemon.results.fixtureKeyboard;
             if (fixture.stage === 0 && fixture.writes === 1) {
+                daemon.setKeyboardInterval(5);
                 fixture.query("first");
                 fixture.stage = 1;
             } else if (fixture.stage === 1 && report?.request_token === "first") {

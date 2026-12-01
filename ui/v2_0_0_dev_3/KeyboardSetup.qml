@@ -31,6 +31,26 @@ Column {
         text: I18n.trFor("wellbeingInsights", root.labels[root.state] ?? "Not connected")
         color: Theme.surfaceText
     }
+    Row {
+        width: parent.width
+        spacing: Theme.spacingS
+        DTextField {
+            id: intervalField
+            objectName: "keyboardRefreshInterval"
+            width: Math.max(0, parent.width - saveInterval.width - parent.spacing)
+            labelText: I18n.trFor("wellbeingInsights", "Refresh interval (seconds)")
+            text: String(root.controller?.keyboardInterval ?? 60)
+            validator: IntValidator { bottom: 5; top: 3600 }
+            onAccepted: saveInterval.clicked()
+        }
+        DButton {
+            id: saveInterval
+            anchors.verticalCenter: parent.verticalCenter
+            text: I18n.trFor("wellbeingInsights", "Save")
+            enabled: !!root.controller && Number(intervalField.text) >= 5 && Number(intervalField.text) <= 3600 && /^\d+$/.test(intervalField.text)
+            onClicked: root.controller.setKeyboardInterval(Number(intervalField.text))
+        }
+    }
     DButton {
         objectName: "keyboardSetupButton"
         text: build.running || install.running ? I18n.trFor("wellbeingInsights", "Setting up…") : I18n.trFor("wellbeingInsights", "Set up keyboard tracking")

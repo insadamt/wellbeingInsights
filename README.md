@@ -98,7 +98,7 @@ In **Apps → Merged groups**, select a group to review its members and the name
 
 ## Keyboard tracking
 
-**Devices → Keyboard** shows key presses by period for all keyboards, one keyboard, or a merged group. The heatmap uses physical key positions. Presses are assigned to an hour in the system time zone at collection, including an offset to distinguish repeated daylight-saving hours. The report uses hourly totals only. A backup may wait for the next one-minute delivery if counts are pending. Names and groups can change without altering counts.
+**Devices → Keyboard** shows key presses by period for all keyboards, one keyboard, or a merged group. The heatmap uses physical key positions. Presses are assigned to an hour in the system time zone at collection, including an offset to distinguish repeated daylight-saving hours. The report uses hourly totals only. Choose a refresh interval from 5 to 3600 seconds in keyboard settings. A backup may wait for the next delivery if counts are pending. Names and groups can change without altering counts.
 
 On Linux with systemd and logind, build the companion as your ordinary user and install it for the desktop account. Build verification used Rust 1.94. The setup requires `getfacl` and `setfacl` (typically provided by the `acl` package).
 
@@ -155,7 +155,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_2/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_3/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
