@@ -127,8 +127,8 @@ class KeyboardArchiveTests(unittest.TestCase):
         self.collector()
         self.batch(count=6)
         self.batch(2, source=self.SECOND, count=4)
-        self.db.execute("UPDATE keyboard_sources SET name=? WHERE id=?",
-                        ("AT Translated Set 2 keyboard", self.FIRST))
+        self.db.execute("UPDATE keyboard_sources SET name=?,alias=? WHERE id=?",
+                        ("Built-in Keyboard", "AT Translated Set 2 keyboard", self.FIRST))
         self.db.commit()
         excluded = {"excluded_devices": [self.SECOND]}
         result = self.report(**excluded)

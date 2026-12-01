@@ -11,8 +11,10 @@ def device_catalog(db, excluded):
     devices = []
     groups = {}
     for row in db.execute("""SELECT keyboard_sources.id,
-       COALESCE(NULLIF(alias,''), CASE WHEN lower(keyboard_sources.name) = 'at translated set 2 keyboard'
-           THEN 'Built-in Keyboard' ELSE keyboard_sources.name END) label, group_id, keyboard_groups.name group_name
+       CASE WHEN lower(keyboard_sources.name) IN ('at translated set 2 keyboard', 'built-in keyboard')
+                 AND lower(alias) IN ('', 'at translated set 2 keyboard')
+            THEN 'Built-in Keyboard' ELSE COALESCE(NULLIF(alias,''),keyboard_sources.name)
+       END label, group_id, keyboard_groups.name group_name
        FROM keyboard_sources LEFT JOIN keyboard_groups ON group_id=keyboard_groups.id
        ORDER BY label COLLATE NOCASE,keyboard_sources.id"""):
         if row["id"] in excluded:
