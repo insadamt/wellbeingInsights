@@ -1,9 +1,11 @@
 // Aggregates evdev presses and repeats by device and local hour.
 
 mod key_state;
+mod volume;
 
 pub use key_state::KeyActivity;
 use key_state::KeyState;
+use volume::VolumeKeys;
 
 use crate::discovery::Interface;
 use crate::identity::device_id;
@@ -147,6 +149,7 @@ struct Reader {
     device: AsyncFd<ReadOnlyDevice>,
     resync: bool,
     keys: KeyState,
+    volume: VolumeKeys,
 }
 
 impl Reader {
@@ -172,12 +175,14 @@ impl Reader {
             device,
             resync: false,
             keys,
+            volume: VolumeKeys::default(),
         })
     }
 
     fn read(&mut self, totals: &mut Aggregates) -> io::Result<()> {
         let resync = &mut self.resync;
         let keys = &mut self.keys;
+        let volume = &mut self.volume;
         self.device.try_io(tokio::io::Interest::READABLE, |device| {
             let mut raw = device.0.borrow_mut();
             let mut events = raw.fetch_events()?.peekable();
@@ -201,6 +206,13 @@ impl Reader {
                     && event.code() == SynchronizationCode::SYN_DROPPED.0
                 {
                     *resync = true;
+                    for (at, activity) in volume.settle(event.timestamp(), true) {
+                        totals.observe(&self.id, &self.interface.name, at, Some(activity));
+                    }
+                } else if let Some(events) = volume.activity(event) {
+                    for (at, activity) in events.into_iter().flatten() {
+                        totals.observe(&self.id, &self.interface.name, at, Some(activity));
+                    }
                 } else if let Some(activity) = keys.activity(event, event.timestamp()) {
                     let _ = totals.observe(
                         &self.id,
@@ -216,6 +228,11 @@ impl Reader {
             }
             Ok(())
         })
+    }
+    fn settle_volume(&mut self, totals: &mut Aggregates, now: SystemTime, closing: bool) {
+        for (at, activity) in self.volume.settle(now, closing) {
+            totals.observe(&self.id, &self.interface.name, at, Some(activity));
+        }
     }
 }
 
@@ -235,6 +252,7 @@ impl Keyboards {
         excluded: &[Interface],
         seat: &str,
         salt: &[u8],
+        totals: &mut Aggregates,
     ) {
         self.excluded = excluded
             .iter()
@@ -245,12 +263,16 @@ impl Keyboards {
             .into_iter()
             .filter(|item| item.seat == seat)
             .collect();
-        self.readers.retain(|reader| {
-            candidates.iter().any(|item| {
+        self.readers.retain_mut(|reader| {
+            let present = candidates.iter().any(|item| {
                 item.node == reader.interface.node
                     && item.dev == reader.interface.dev
                     && item.fingerprint == reader.interface.fingerprint
-            })
+            });
+            if !present {
+                reader.settle_volume(totals, SystemTime::now(), true);
+            }
+            present
         });
         self.denied = false;
         for item in candidates {
@@ -269,7 +291,10 @@ impl Keyboards {
         }
     }
 
-    pub fn close(&mut self) {
+    pub fn close(&mut self, totals: &mut Aggregates) {
+        for reader in &mut self.readers {
+            reader.settle_volume(totals, SystemTime::now(), true);
+        }
         self.readers.clear();
     }
 
@@ -280,7 +305,8 @@ impl Keyboards {
             self.observed_hour = Some(hour);
             self.observed_sources.clear();
         }
-        for reader in &self.readers {
+        for reader in &mut self.readers {
+            reader.settle_volume(totals, now, false);
             if !self.observed_sources.contains(&reader.id)
                 && totals.observe(&reader.id, &reader.interface.name, now, None)
             {
@@ -325,7 +351,9 @@ impl Keyboards {
             Ok(()) => true,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => true,
             Err(_) => {
-                self.readers.remove(index);
+                self.readers
+                    .remove(index)
+                    .settle_volume(totals, SystemTime::now(), true);
                 false
             }
         }

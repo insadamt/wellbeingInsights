@@ -116,13 +116,19 @@ async fn collect(
                     devices = Some(inventory.pointing);
                     let candidates =
                         devices::approved_readers(inventory.keyboards, &approved, &salt);
-                    keyboards.refresh(candidates, &inventory.excluded, &session.seat, &salt);
+                    keyboards.refresh(
+                        candidates,
+                        &inventory.excluded,
+                        &session.seat,
+                        &salt,
+                        &mut totals,
+                    );
                 } else {
-                    keyboards.close();
+                    keyboards.close(&mut totals);
                 }
                 keyboards.observe(&mut totals);
             } else {
-                keyboards.close();
+                keyboards.close(&mut totals);
             }
             let pointing = devices
                 .as_ref()
@@ -144,7 +150,7 @@ async fn collect(
                 let update = update.ok_or("Session service disappeared")??;
                 if session.signal(&update)? {
                     // Close before checking a changed session so unread events cannot cross a lock boundary.
-                    keyboards.close();
+                    keyboards.close(&mut totals);
                     refresh = true;
                 }
             }
@@ -161,7 +167,7 @@ async fn collect(
                             return Err("Invalid device approval".into());
                         }
                         // Close removed readers before any more queued input can be consumed.
-                        keyboards.close();
+                        keyboards.close(&mut totals);
                         approved = sources.into_iter().collect();
                         refresh = true;
                     }
@@ -171,7 +177,7 @@ async fn collect(
                         batch_clock.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
                     },
                     Request::Suspend | Request::Barrier => {
-                        keyboards.close();
+                        keyboards.close(&mut totals);
                         suspended = true;
                         barrier |= matches!(request, Request::Barrier);
                         refresh = true;
