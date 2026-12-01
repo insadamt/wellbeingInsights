@@ -17,11 +17,11 @@ def check(fixture, pass_marker, timeout):
         (temp / "plugin").mkdir()
         for name in ("InsightsDaemon.qml", "Format.js"):
             shutil.copy2(root / name, temp / "plugin" / name)
-        (temp / "plugin/ui/v2_0_0_dev_7").mkdir(parents=True)
+        (temp / "plugin/ui/v2_0_0_dev_8").mkdir(parents=True)
         for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml", "KeyboardCollector.qml"):
-            shutil.copy2(root / "ui/v2_0_0_dev_7" / name, temp / "plugin/ui/v2_0_0_dev_7" / name)
-        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_7/InsightsWindow.qml")
-        (temp / "plugin/ui/v2_0_0_dev_7/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
+            shutil.copy2(root / "ui/v2_0_0_dev_8" / name, temp / "plugin/ui/v2_0_0_dev_8" / name)
+        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_8/InsightsWindow.qml")
+        (temp / "plugin/ui/v2_0_0_dev_8/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
         shutil.copytree(root / "helper", temp / "plugin/helper", ignore=shutil.ignore_patterns("__pycache__"))
         if fixture == "keyboard_shell":
             shutil.copy2(root / "tests/fixtures/keyboard_client.py", temp / "plugin/helper/keyboard_client.py")
@@ -54,7 +54,7 @@ def main():
     print("PASS: changed/duplicate updates, serialized busy helper, reconnect after missed updates, and previous-day catch-up at midnight")
 
     check("keyboard_shell", "KEYBOARD_PASS", 15)
-    print("PASS: default keyboard lease, duplicate acknowledgment, lock/resume, backup barrier, clear, and opt-out")
+    print("PASS: default keyboard lease, duplicate acknowledgment, lock/resume, backup barrier, clear, opt-out, and pointing hotplug/status")
 
 
 if __name__ == "__main__":

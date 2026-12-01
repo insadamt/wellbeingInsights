@@ -1,7 +1,7 @@
 {
   "id": "wellbeingInsights",
   "name": "Digital Activity",
-  "description": "Historical screen time, app activity, and physical keyboard statistics.",
+  "description": "Historical screen time, app activity, keyboard statistics, and pointing device detection.",
   "version": "2.0.0-dev.1",
   "author": "Wellbeing Insights contributors",
   "type": "composite",

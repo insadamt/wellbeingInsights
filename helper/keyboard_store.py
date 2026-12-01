@@ -2,9 +2,9 @@
 
 import datetime as dt
 import json
-import re
 
-OPAQUE_ID = re.compile("[a-f0-9]{32,64}")
+from device_store import integer, manage as manage_devices, name, opaque
+
 PRESS_TABLES = ("keyboard_groups", "keyboard_sources", "keyboard_hours", "keyboard_counts")
 REPEAT_TABLES = ("keyboard_repeat_hours", "keyboard_repeats")
 TABLES = PRESS_TABLES + REPEAT_TABLES
@@ -34,27 +34,6 @@ REPEAT_SCHEMA = (
     "CREATE INDEX keyboard_repeat_hours_date ON keyboard_repeat_hours(date,source,hour)",
     "CREATE INDEX keyboard_repeats_date ON keyboard_repeats(date,source,hour)",
 )
-
-
-def opaque(value):
-    if not isinstance(value, str) or not OPAQUE_ID.fullmatch(value):
-        raise ValueError("Invalid keyboard identity")
-    return value
-
-
-def name(value, optional=False):
-    if not isinstance(value, str):
-        raise ValueError("Enter a keyboard name")
-    value = value.strip()
-    if len(value) > 120 or (not optional and not value) or any(not char.isprintable() for char in value):
-        raise ValueError("Enter a keyboard name of up to 120 printable characters")
-    return value
-
-
-def integer(value, low, high):
-    if type(value) is not int or not low <= value <= high:
-        raise ValueError("Invalid keyboard counter")
-    return value
 
 
 def key_code(value):
@@ -160,36 +139,7 @@ def delete_device(db, request):
 
 
 def manage(db, request):
-    operation = request["operation"]
-    with db:
-        db.execute("BEGIN IMMEDIATE")
-        if operation == "keyboard_merge":
-            members = request["members"]
-            if not isinstance(members, list) or not 2 <= len(members) <= 64 or len(set(members)) != len(members):
-                raise ValueError("Choose at least two separate keyboards")
-            for member in members:
-                row = db.execute("SELECT group_id FROM keyboard_sources WHERE id=?", (opaque(member),)).fetchone()
-                if row is None or row["group_id"] is not None:
-                    raise ValueError("The keyboard selection changed")
-            group = db.execute("INSERT INTO keyboard_groups(name) VALUES(?)", (name(request["name"]),)).lastrowid
-            db.executemany("UPDATE keyboard_sources SET group_id=? WHERE id=?", ((group, member) for member in members))
-            return {"selection": "group:" + str(group)}
-        target = request["device"]
-        if target.startswith("group:"):
-            group = integer(int(target.removeprefix("group:")), 1, 2**53 - 1)
-            if operation == "keyboard_unmerge":
-                db.execute("UPDATE keyboard_sources SET group_id=NULL WHERE group_id=?", (group,))
-                changed = db.execute("DELETE FROM keyboard_groups WHERE id=?", (group,))
-            else:
-                changed = db.execute("UPDATE keyboard_groups SET name=? WHERE id=?", (name(request["name"]), group))
-        elif operation == "keyboard_rename":
-            changed = db.execute("UPDATE keyboard_sources SET alias=? WHERE id=?",
-                                 (name(request["name"], optional=True), opaque(target)))
-        else:
-            raise ValueError("Choose a merged keyboard")
-        if changed.rowcount != 1:
-            raise ValueError("Keyboard no longer available")
-    return {"selection": "" if operation == "keyboard_unmerge" else target}
+    return manage_devices(db, request, "keyboard")
 
 
 def write_backup(db, stream):

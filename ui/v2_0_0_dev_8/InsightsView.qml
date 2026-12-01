@@ -31,9 +31,11 @@ DashTabComponent {
     property bool resetting: false
     property int sectionDirection: 1
     property string currentSection: "insights"
-    readonly property string currentArea: currentSection === "keyboard" ? "devices"
+    readonly property string currentArea: ["keyboard", "pointing"].includes(currentSection) ? "devices"
         : ["archive", "tracking"].includes(currentSection) ? "settings" : "wellbeing"
     property string wellbeingSection: "insights"
+    property string devicesSection: "keyboard"
+    property bool pointingVisited: false
     property string settingsSection: "archive"
     property bool keyboardVisited: false
     property bool appsVisited: false
@@ -86,6 +88,7 @@ DashTabComponent {
         currentSection = "insights";
         wellbeingSection = "insights";
         settingsSection = "archive";
+        devicesSection = "keyboard";
         appsPage.page?.resetForOpening();
         detailsOpen = false;
         clearApp();
@@ -142,16 +145,18 @@ DashTabComponent {
     }
     function switchArea(area) {
         if (currentArea === area) return;
-        navigate(area === "wellbeing" ? wellbeingSection : area === "devices" ? "keyboard" : settingsSection);
+        navigate(area === "wellbeing" ? wellbeingSection : area === "devices" ? devicesSection : settingsSection);
     }
     function navigate(section) {
-        const sections = ["insights", "apps", "keyboard", "archive", "tracking"];
+        const sections = ["insights", "apps", "keyboard", "pointing", "archive", "tracking"];
         if (section === currentSection || !sections.includes(section)) return;
         sectionDirection = sections.indexOf(section) > sections.indexOf(currentSection) ? 1 : -1;
         navigation.cancelEditor();
         currentSection = section;
         if (currentArea === "wellbeing") wellbeingSection = section;
         if (currentArea === "settings") settingsSection = section;
+        if (currentArea === "devices") devicesSection = section;
+        if (section === "pointing") pointingVisited = true;
         if (section === "keyboard") keyboardVisited = true;
         if (section === "apps") appsVisited = true;
         if (section === "archive") archiveVisited = true;
@@ -168,6 +173,7 @@ DashTabComponent {
         if (event.key !== Qt.Key_Escape) return false;
         if (navigation.editorOpen) { navigation.cancelEditor(); return true; }
         if (currentSection === "keyboard") return keyboardPage.page?.handleEscape() ?? false;
+        if (currentSection === "pointing") return pointingPage.page?.handleEscape() ?? false;
         if (currentSection === "tracking") return false;
         if (currentSection === "apps") return appsPage.page?.handleEscape() ?? false;
         if (currentSection === "archive") return archivePage.page?.handleEscape() ?? false;
@@ -348,6 +354,17 @@ DashTabComponent {
             sourceComponent: KeyboardPage {
                 controller: root.controller
                 live: root.live && root.currentSection === "keyboard"
+            }
+        }
+        Loader {
+            id: pointingPage
+            readonly property PointingPage page: item as PointingPage
+            anchors.fill: parent
+            active: root.pointingVisited
+            visible: root.currentSection === "pointing"
+            sourceComponent: PointingPage {
+                controller: root.controller
+                live: root.live && root.currentSection === "pointing"
             }
         }
         Loader {

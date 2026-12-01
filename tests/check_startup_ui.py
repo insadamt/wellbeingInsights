@@ -118,6 +118,10 @@ def main():
         keyboard_session = "a" * 32
         keyboard_device = "b" * 64
         for request in (
+            {"operation": "pointing_record", "devices": [
+                {"id": "d" * 64, "name": "Fixture USB mouse", "kind": "mouse"},
+                {"id": "e" * 64, "name": "Fixture touchpad", "kind": "touchpad"},
+            ]},
             {"operation": "keyboard_begin", "session": keyboard_session},
             {"operation": "keyboard_record", "session": keyboard_session, "sequence": 1,
              "devices": [{"id": keyboard_device, "name": "Fixture keyboard", "hours":
@@ -144,7 +148,7 @@ def main():
         plugin_logs = "\n".join(line for line in log.splitlines() if "@Plugin/" in line or "@shell.qml" in line)
         if result.returncode or "STARTUP_UI_PASS" not in log or any(term in plugin_logs for term in ("TypeError", "ReferenceError", "Binding loop", "Cannot anchor", "Unable to assign", "Cannot assign")):
             raise RuntimeError(f"Startup UI check exited {result.returncode}:\n{log}")
-        print("PASS: header shortcut, responsive period segments, full-page app inspection, catalog state, group editing and individual separation, independent export period, picker routing and backup feedback, Today/calendar, bounded caches/charts, reduced motion, window release and metric persistence/routing")
+        print("PASS: header shortcut, responsive period segments, full-page app inspection, catalog state, group editing and individual separation, independent export period, picker routing and backup feedback, Today/calendar, bounded caches/charts, reduced motion, window release, metric persistence/routing, and native Pointing Devices controls")
 
 
 if __name__ == "__main__":

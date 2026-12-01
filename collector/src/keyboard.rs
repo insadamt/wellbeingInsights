@@ -1,16 +1,15 @@
 // Converts key-down events into hourly per-device counters before they can cross the socket.
 
-use crate::discovery::{self, Interface};
+use crate::discovery::Interface;
+use crate::identity::device_id;
 use chrono::{DateTime, Local, Timelike};
 use evdev::{EventType, InputEvent, KeyCode, SynchronizationCode, raw_stream::RawDevice};
 use futures_util::future::select_all;
-use hmac::{Hmac, Mac};
 use serde::Serialize;
-use sha2::Sha256;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
-    fs::{File, OpenOptions},
+    fs::OpenOptions,
     io,
     os::fd::{AsRawFd, RawFd},
     os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt},
@@ -18,16 +17,6 @@ use std::{
     time::SystemTime,
 };
 use tokio::io::unix::AsyncFd;
-
-fn device_id(salt: &[u8], fingerprint: &str) -> String {
-    let mut hash = Hmac::<Sha256>::new_from_slice(salt).expect("valid HMAC key");
-    hash.update(fingerprint.as_bytes());
-    hash.finalize()
-        .into_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
 
 #[derive(Clone, Ord, PartialOrd, Eq, PartialEq)]
 struct Hour {
@@ -264,8 +253,13 @@ pub struct Keyboards {
 }
 
 impl Keyboards {
-    pub fn refresh(&mut self, seat: &str, salt: &[u8]) {
-        let (candidates, excluded) = discovery::interfaces().unwrap_or_default();
+    pub fn refresh(
+        &mut self,
+        candidates: Vec<Interface>,
+        excluded: &[Interface],
+        seat: &str,
+        salt: &[u8],
+    ) {
         self.excluded = excluded
             .iter()
             .filter(|item| item.seat == seat)
@@ -360,21 +354,6 @@ impl Keyboards {
             }
         }
     }
-}
-
-pub fn host_salt() -> io::Result<Vec<u8>> {
-    use std::io::Read;
-    let mut salt = Vec::new();
-    File::open("/var/lib/digital-activity-collector/identity-key")?
-        .take(33)
-        .read_to_end(&mut salt)?;
-    if salt.len() != 32 {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Invalid identity key",
-        ));
-    }
-    Ok(salt)
 }
 
 #[cfg(test)]

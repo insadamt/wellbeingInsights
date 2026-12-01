@@ -34,19 +34,24 @@ ShellRoot {
         running: true
         onTriggered: {
             const report = daemon.results.fixtureKeyboard;
-            if (fixture.stage === 0 && fixture.writes === 1) {
+            if (fixture.stage === 0 && fixture.writes === 1 && daemon.pointingConnected?.length === 2) {
                 daemon.setKeyboardInterval(1);
                 fixture.query("first");
+                daemon.requestOperation({operation:"pointing_catalog", request_token:"inventory"}, "fixturePointing");
                 fixture.stage = 1;
-            } else if (fixture.stage === 1 && report?.request_token === "first") {
+            } else if (fixture.stage === 1 && report?.request_token === "first"
+                    && daemon.pointingConnected?.length === 1 && daemon.results.fixturePointing?.request_token === "inventory") {
                 if (report.current.total !== 5 || daemon.keyboardState !== "tracking") { Qt.exit(1); return; }
+                const devices = daemon.results.fixturePointing.devices;
+                if (devices.length !== 2 || !daemon.pointingConnected.includes("e".repeat(64))
+                        || !devices.some(device => device.kind === "mouse")) { Qt.exit(1); return; }
                 SessionService.locked = true;
                 fixture.stage = 2;
             } else if (fixture.stage === 2 && daemon.keyboardState === "suspended") {
-                if (daemon.keyboardConnected.length !== 0 || fixture.writes !== 1) { Qt.exit(1); return; }
+                if (daemon.keyboardConnected.length !== 0 || daemon.pointingConnected !== null || fixture.writes !== 1) { Qt.exit(1); return; }
                 SessionService.locked = false;
                 fixture.stage = 3;
-            } else if (fixture.stage === 3 && daemon.keyboardState === "tracking") {
+            } else if (fixture.stage === 3 && daemon.keyboardState === "tracking" && daemon.pointingConnected?.length === 2) {
                 fixture.action = daemon.runAction("backup", Qt.resolvedUrl("state/keyboard.json").toString().replace("file://", ""), false);
                 fixture.stage = 4;
             } else if (fixture.stage === 4 && fixture.finished === fixture.action) {
@@ -62,7 +67,7 @@ ShellRoot {
             } else if (fixture.stage === 7 && report?.request_token === "clear") {
                 if (report.current.total !== null || report.devices.length !== 0) { Qt.exit(1); return; }
                 daemon.setKeyboardTracking(false);
-                if (daemon.keyboardState !== "disabled") { Qt.exit(1); return; }
+                if (daemon.keyboardState !== "disabled" || daemon.pointingConnected !== null) { Qt.exit(1); return; }
                 console.warn("KEYBOARD_PASS");
                 Qt.quit();
             }

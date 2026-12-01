@@ -14,6 +14,7 @@ from snapshots import background_work
 from store import archive_path, connect, ingest, metadata, parse_date, set_metadata
 from keyboard_store import begin as keyboard_begin, delete_device as keyboard_delete, manage as keyboard_manage, record as keyboard_record
 from keyboard_reports import query as keyboard_query
+from pointing_store import catalog as pointing_catalog, manage as pointing_manage, record as pointing_record
 from transfer import backup, export_csv, restore, clear_archive
 
 
@@ -33,7 +34,9 @@ def execute(db, request):
                   "update_group": update_group, "remove_group_member": remove_group_member,
                   "snapshot_work": background_work, "keyboard_begin": keyboard_begin,
                   "keyboard_record": keyboard_record, "keyboard_query": keyboard_query,
-                  "keyboard_delete": keyboard_delete, "keyboard_rename": keyboard_manage, "keyboard_merge": keyboard_manage, "keyboard_unmerge": keyboard_manage}
+                  "keyboard_delete": keyboard_delete, "keyboard_rename": keyboard_manage, "keyboard_merge": keyboard_manage, "keyboard_unmerge": keyboard_manage,
+                  "pointing_catalog": pointing_catalog, "pointing_record": pointing_record,
+                  "pointing_rename": pointing_manage, "pointing_merge": pointing_manage, "pointing_unmerge": pointing_manage}
     if operation in operations:
         return operations[operation](db, request)
     if operation == "backup":

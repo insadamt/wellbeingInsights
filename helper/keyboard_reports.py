@@ -2,7 +2,7 @@
 
 import datetime as dt
 
-from keyboard_store import opaque
+from device_store import opaque
 from periods import periods
 from store import parse_date
 

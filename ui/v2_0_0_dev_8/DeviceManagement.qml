@@ -1,4 +1,4 @@
-// Manages physical keyboard labels, deletion, and reversible group membership through the shared archive queue.
+// Shares DMS device renaming and grouping controls. Keyboard mode also exposes history deletion.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -9,6 +9,8 @@ Column {
     id: root
     required property var devices
     required property var connected
+    property bool pointing: false
+    readonly property string operationPrefix: pointing ? "pointing_" : "keyboard_"
     property string editing: ""
     property bool selecting: false
     property var members: []
@@ -35,7 +37,8 @@ Column {
     }
     function handleEscape() {
         if (editing || selecting) reset();
-        else back();
+        else if (!pointing) back();
+        else return false;
         return true;
     }
 
@@ -54,15 +57,18 @@ Column {
     }
 
     Row {
+        visible: !root.pointing || (!root.selecting && !root.editing && root.devices.length > 0)
         width: parent.width
         spacing: Theme.spacingS
         DActionButton {
+            visible: !root.pointing
             iconName: "arrow_back"
             tooltipText: I18n.trFor("wellbeingInsights", "Back to keyboard statistics")
             onClicked: root.handleEscape()
         }
         DButton {
-            text: I18n.trFor("wellbeingInsights", "Merge keyboards")
+            text: root.pointing ? I18n.trFor("wellbeingInsights", "Merge devices")
+                : I18n.trFor("wellbeingInsights", "Merge keyboards")
             iconName: "merge"
             enabled: !root.pending && root.devices.filter(item => !item.members && !item.group).length >= 2
             visible: !root.selecting && !root.editing
@@ -77,7 +83,8 @@ Column {
         visible: root.editing !== "" || root.selecting
         width: parent.width
         maximumLength: 120
-        labelText: root.selecting ? I18n.trFor("wellbeingInsights", "Group name") : I18n.trFor("wellbeingInsights", "Keyboard name")
+        labelText: root.selecting ? I18n.trFor("wellbeingInsights", "Group name")
+            : root.pointing ? I18n.trFor("wellbeingInsights", "Device name") : I18n.trFor("wellbeingInsights", "Keyboard name")
     }
     StyledText {
         visible: root.error !== ""
@@ -94,8 +101,8 @@ Column {
             text: root.selecting ? I18n.trFor("wellbeingInsights", "Merge") : I18n.trFor("wellbeingInsights", "Save")
             enabled: !root.pending && (root.selecting ? (root.members.length >= 2 && label.text.trim() !== "") : (label.text.trim() !== "" || !root.editing.startsWith("group:")))
             onClicked: root.selecting
-                ? root.submitted({operation: "keyboard_merge", name: label.text, members: root.members})
-                : root.submitted({operation: "keyboard_rename", name: label.text, device: root.editing})
+                ? root.submitted({operation: root.operationPrefix + "merge", name: label.text, members: root.members})
+                : root.submitted({operation: root.operationPrefix + "rename", name: label.text, device: root.editing})
         }
     }
 
@@ -105,23 +112,43 @@ Column {
             id: card
             required property var modelData
             readonly property bool isGroup: !!modelData.members
-            readonly property bool isConnected: isGroup ? modelData.members.some(id => root.connected.includes(id)) : root.connected.includes(modelData.id)
+            readonly property bool isConnected: isGroup
+                ? modelData.members.some(id => root.connected?.includes(id))
+                : !!root.connected?.includes(modelData.id)
+            readonly property string connectionLabel: root.connected === null
+                ? I18n.trFor("wellbeingInsights", "Status unavailable")
+                : isConnected ? I18n.trFor("wellbeingInsights", "Connected")
+                    : I18n.trFor("wellbeingInsights", "Disconnected")
+            readonly property string typeLabel: isGroup ? I18n.trFor("wellbeingInsights", "Group")
+                : modelData.kind === "touchpad" ? I18n.trFor("wellbeingInsights", "Touchpad")
+                    : I18n.trFor("wellbeingInsights", "Mouse")
             visible: !root.selecting || (!isGroup && !modelData.group)
             width: parent.width
-            implicitHeight: Math.max(actions.implicitHeight, nameLabel.implicitHeight) + pad * 2
+            implicitHeight: Math.max(actions.implicitHeight, deviceLabel.implicitHeight) + pad * 2
 
             Item {
                 width: parent.width
-                height: Math.max(actions.implicitHeight, nameLabel.implicitHeight)
-                StyledText {
-                    id: nameLabel
+                height: Math.max(actions.implicitHeight, deviceLabel.implicitHeight)
+                Column {
+                    id: deviceLabel
                     width: Math.max(0, parent.width - actions.width - Theme.spacingS)
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    text: card.modelData.name
-                    color: card.isConnected ? card.contentColor : card.mutedColor
-                    elide: Text.ElideRight
-                    Accessible.description: card.isConnected ? I18n.trFor("wellbeingInsights", "Connected") : I18n.trFor("wellbeingInsights", "Disconnected")
+                    StyledText {
+                        width: parent.width
+                        text: card.modelData.name
+                        color: root.pointing || card.isConnected ? card.contentColor : card.mutedColor
+                        elide: Text.ElideRight
+                        Accessible.description: root.pointing ? "" : card.connectionLabel
+                    }
+                    StyledText {
+                        visible: root.pointing
+                        width: parent.width
+                        text: I18n.trFor("wellbeingInsights", "%1 · %2").arg(card.typeLabel).arg(card.connectionLabel)
+                        color: card.mutedColor
+                        font.pixelSize: Theme.fontSizeSmall
+                        wrapMode: Text.WordWrap
+                    }
                 }
                 Row {
                     id: actions
@@ -145,7 +172,7 @@ Column {
                         onClicked: root.showRename(card.modelData)
                     }
                     DActionButton {
-                        visible: !root.selecting && !card.isGroup
+                        visible: !root.pointing && !root.selecting && !card.isGroup
                         enabled: !root.pending
                         objectName: "keyboardDeleteDevice"
                         iconName: "delete"
@@ -157,7 +184,7 @@ Column {
                         enabled: !root.pending
                         iconName: "call_split"
                         tooltipText: I18n.trFor("wellbeingInsights", "Unmerge %1").arg(card.modelData.name)
-                        onClicked: root.submitted({operation: "keyboard_unmerge", device: card.modelData.id})
+                        onClicked: root.submitted({operation: root.operationPrefix + "unmerge", device: card.modelData.id})
                     }
                 }
             }

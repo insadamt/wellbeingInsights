@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added the Pointing Devices page with mouse and touchpad detection, live connection status, persistent names, and reversible groups.
+
 - Added confirmed deletion of individual keyboard devices and their history.
 
 - Exclude mouse keyboard interfaces from keyboard statistics and clarify the built-in keyboard label.

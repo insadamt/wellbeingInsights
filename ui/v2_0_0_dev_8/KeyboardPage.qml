@@ -221,7 +221,7 @@ Item {
         visible: root.managing
         clip: true
 
-        KeyboardManagement {
+        DeviceManagement {
             id: management
             width: parent.width
             devices: root.catalog

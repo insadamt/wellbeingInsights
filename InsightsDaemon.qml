@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_7/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_7/ScreenTime.js" as ScreenTime
-import "ui/v2_0_0_dev_7" as UI
+import "ui/v2_0_0_dev_8/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_8/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_8" as UI
 
 Item {
     id: root
@@ -62,6 +62,9 @@ Item {
     readonly property string archiveLocation: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/dms/plugins/wellbeingInsights/archive.sqlite3"
     readonly property string keyboardState: keyboard.state
     readonly property var keyboardConnected: keyboard.connected
+    readonly property var pointingConnected: keyboard.pointing?.map(device => device.id) ?? null
+    readonly property string pointingState: keyboard.pointingState
+    property int pointingWriteSerial: 0
     property var excludedKeyboardDevices: []
     property bool keyboardTracking: true
     property int keyboardInterval: 60
@@ -436,7 +439,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_7/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_8/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -483,6 +486,11 @@ Item {
 
     function receive(reply) {
         taskReplied = true;
+        if (activeTask.request.operation === "pointing_record") {
+            if (reply.ok && reply.result.changed) pointingCatalogChanged();
+            if (!reply.ok) errorMessage = reply.error;
+            return;
+        }
         if (["keyboardBegin", "keyboardWrite"].includes(activeTask.key)) {
             keyboard.completed(activeTask, reply.ok, reply.result);
             return;
@@ -536,7 +544,7 @@ Item {
         }
         if (activeTask.key === "ingest" || activeTask.key === "status")
             if (result.last_sync) lastSync = result.last_sync;
-        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups", "keyboard_query"].includes(activeTask.request.operation)) {
+        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups", "keyboard_query", "pointing_catalog"].includes(activeTask.request.operation)) {
             if (result.last_sync) lastSync = result.last_sync;
             if (activeTask.key === "today") {
                 startupSettled = true;
@@ -597,6 +605,7 @@ Item {
     signal catalogChanged()
     signal activityChanged()
     signal keyboardChanged()
+    signal pointingCatalogChanged()
 
     UI.KeyboardCollector {
         id: keyboard
@@ -607,6 +616,8 @@ Item {
         onSubmit: (request, key) => root.enqueue(request, key)
         onChanged: root.keyboardChanged()
         onDevicesExcluded: devices => root.excludeKeyboardDevices(devices)
+        onPointingObserved: devices => root.enqueue(
+            {operation: "pointing_record", devices: devices}, "pointingWrite:" + (++root.pointingWriteSerial))
         onArchiveUnavailable: (operation, key) => root.actionFailed(operation,
             I18n.trFor(root.pluginId, "Keyboard counts could not be saved. Try again shortly."), key)
     }

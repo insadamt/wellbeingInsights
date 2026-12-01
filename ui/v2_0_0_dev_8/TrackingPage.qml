@@ -1,4 +1,4 @@
-// Hosts keyboard opt-out and the existing DMS Wellbeing settings entry.
+// Hosts the shared device collector opt-out and the existing DMS Wellbeing settings entry.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -23,8 +23,8 @@ Column {
     KeyboardSetup { width: parent.width; controller: root.controller }
     DButton {
         readonly property bool tracking: root.controller?.keyboardTracking ?? false
-        text: tracking ? I18n.trFor("wellbeingInsights", "Pause keyboard tracking")
-                       : I18n.trFor("wellbeingInsights", "Enable keyboard tracking")
+        text: tracking ? I18n.trFor("wellbeingInsights", "Pause device tracking")
+                       : I18n.trFor("wellbeingInsights", "Enable device tracking")
         iconName: tracking ? "pause" : "play_arrow"
         enabled: !!root.controller
         onClicked: root.controller.setKeyboardTracking(!tracking)

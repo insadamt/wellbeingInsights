@@ -1,4 +1,4 @@
-// Owns the unprivileged collector lease and serializes its acknowledged batches with archive actions.
+// Owns the input collector lease, pointing snapshots, and keyboard archive barriers.
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Io
@@ -13,6 +13,12 @@ Item {
     property string state: enabledForPlugin ? "connecting" : "disabled"
     property string collectorState: ""
     property var connected: []
+    property var pointing: null
+    property bool pointingSupported: true
+    readonly property string pointingState: pointing !== null ? "ready"
+        : !enabledForPlugin ? "disabled" : locked ? "suspended"
+        : !pointingSupported ? "incompatible"
+        : ["tracking", "no_keyboard"].includes(state) ? "unavailable" : state
     property string session: ""
     property bool registered: false
     property var batch: null
@@ -25,6 +31,7 @@ Item {
     signal archiveUnavailable(string operation, string key)
     signal changed()
     signal devicesExcluded(var devices)
+    signal pointingObserved(var devices)
 
     onIntervalSecondsChanged: {
         if (session && transport.running)
@@ -36,10 +43,12 @@ Item {
             restart.stop();
             transport.running = false;
             state = "disabled";
+            pointing = null;
         }
     }
     onLockedChanged: {
         if (locked) {
+            pointing = null;
             send("suspend");
         } else if (archiveKey === "") {
             if (transport.running && session) send("resume");
@@ -68,6 +77,14 @@ Item {
             collectorState = message.state;
             if (enabledForPlugin && state !== "archive_error") state = collectorState;
             connected = message.connected ?? [];
+            if (session && enabledForPlugin && !locked) {
+                pointingSupported = message.pointing !== undefined;
+                const devices = Array.isArray(message.pointing) ? message.pointing : null;
+                if (JSON.stringify(devices) !== JSON.stringify(pointing)) {
+                    pointing = devices;
+                    if (devices?.length) pointingObserved(devices);
+                }
+            }
             if (session && message.excluded?.length) devicesExcluded(message.excluded);
         } else if (message.type === "hello" && message.version === 2) {
             if (!transport.running || (archiveKey && !waitingBarrier)) return;
@@ -153,6 +170,7 @@ Item {
         if (["clear", "restore", "keyboard_delete"].includes(item.request.operation)) {
             // Retire the session so its queued data cannot restore deleted history.
             session = "";
+            pointing = null;
             registered = false;
             transport.running = false;
         }
@@ -190,6 +208,8 @@ Item {
         stdout: SplitParser { onRead: line => root.handle(line) }
         onExited: {
             root.connected = [];
+            root.pointing = null;
+            root.pointingSupported = true;
             root.session = "";
             root.collectorState = "";
             if (!root.writing && !root.batch) {

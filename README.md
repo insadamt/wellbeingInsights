@@ -39,7 +39,7 @@ Choose **Screen time**, **App openings**, or **App switches** in the dropdown be
 
 The **overview card** is smaller, adapts its number of app rows to available height, and opens the full window.
 
-The **desktop window** has **Wellbeing**, **Devices**, and a **Settings** gear. A contextual rail gives access to Insights and Apps, Keyboard, or Archive and Tracking & limits. Each destination keeps its state during the visit, and the window title is shown once. Period/calendar controls appear only in their relevant context. General opening starts on **Today**, resetting calendar drafts, search, scroll position, and detail selection. An app-specific opening also selects Today and that app. Minimize/restore retains the current view.
+The **desktop window** has **Wellbeing**, **Devices**, and a **Settings** gear. A contextual rail gives access to Insights and Apps, Keyboard and Pointing Devices, or Archive and Tracking & limits. Each destination keeps its state during the visit, and the window title is shown once. Period/calendar controls appear only in their relevant context. General opening starts on **Today**, resetting calendar drafts, search, scroll position, and detail selection. An app-specific opening also selects Today and that app. Minimize/restore retains the current view.
 
 Only Today data is kept warm. The full window is created on demand and its UI is released after closing, trading some opening speed for lower retained resources. Minimized windows retain their state with chart rendering inactive. Closing any view leaves background archiving running.
 
@@ -109,9 +109,15 @@ sudo sh collector/setup.sh install "$USER"
 
 Sign out and back in after the first setup so DMS inherits access to the aggregate socket. Tracking starts automatically when DMS loads the plugin in a supported session. Use **Settings → Tracking & limits** to pause it. On a setup or permission error, check the companion installation and group membership, then use **Retry** on the Keyboard page. Wellbeing remains available wherever the DMS requirements are met.
 
-Updating the DMS plugin uses DMS's normal Git update. If Keyboard reports an incompatible companion, rebuild and rerun the setup command. Native disable and removal close the collector lease. Admin cleanup uses `sudo sh collector/setup.sh remove`. Cleanup preserves the archive and the host identity key so existing hardware IDs can survive a reinstall.
+Updating the DMS plugin uses DMS's normal Git update. If a Devices page reports that the companion needs an update, rebuild and rerun the setup command. Native disable and removal close the collector lease. Admin cleanup uses `sudo sh collector/setup.sh remove`. Cleanup preserves the archive and the host identity key so existing hardware IDs can survive a reinstall.
 
 See the [technical report and manual checklist](docs/keyboard-v2-validation.md) for live acceptance.
+
+## Pointing Devices
+
+**Devices → Pointing Devices** lists detected mice and touchpads with their connection status. Connect a device and it appears automatically. The catalog retains disconnected devices, names, and groups across DMS restarts. Rename an individual device or group, merge two or more devices, and unmerge to recover each device and its saved name. A group shows as connected when any member is connected.
+
+Pointing detection uses the same Rust companion and **Settings → Tracking & limits** pause control as Keyboard. The updated companion reads Linux device metadata for this inventory. Serial-less USB hardware uses its physical connection path, so moving such a device to another port can create a new identity. See the [validation report and manual checklist](docs/pointing-v2-validation.md).
 
 ## Archive, snapshots, and data controls
 
@@ -129,8 +135,8 @@ CSV has its own period/calendar selection inside Archive, initially seeded from 
 
 The available actions are:
 
-- **Save JSON backup:** version-5 JSON includes hourly keyboard counters and coverage, keyboard names and groups, and the existing Wellbeing data and icon assets. An existing destination is replaced atomically.
-- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–4 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires a version 5 backup. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
+- **Save JSON backup:** version-6 JSON includes pointing device identities, names and groups alongside the existing Keyboard and Wellbeing data and icon assets. An existing destination is replaced atomically.
+- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–5 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Pointing identities require version 6. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
 - **Export selected period as CSV:** exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
 - **Clear plugin archive:** confirmation deletes usage, catalog, combinations, snapshots, and managed icons. DMS history and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync.
 
@@ -155,7 +161,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_7/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_8/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
@@ -173,7 +179,7 @@ Version 0.8.1's navigation/resource regression ran 100 open/close cycles and ten
 - [ ] Switch metrics via the keyboard and pointer. Check today and a longer period, rankings and progress bars, app details, and the compact dashboard. Reopen the window and restart DMS to check persistence.
 - [ ] In the dashboard tab, enter edit mode; add, remove, rearrange, and resize the activity widgets. Check Screen time and App switches together, change Top apps sorting, and verify the layout and sort survive a DMS restart. Check the weekly bars for missing and zero-activity days.
 - [ ] Compare a tracked zero with a date before the upgrade. Check the chart gap, empty state, and unavailable comparison on the earlier date.
-- [ ] Combine two apps with counts, inspect individual sources, separate or unmerge, and round-trip a v5 backup. Restore a v2 backup in an isolated profile and check that event history is unavailable.
+- [ ] Combine two apps with counts, inspect individual sources, separate or unmerge, and round-trip a v6 backup. Restore a v2 backup in an isolated profile and check that event history is unavailable.
 - [ ] On a fresh profile, test the GitHub install, native DMS update and remove, and launcher visibility after removal.
 
 - [ ] Switch all destinations; inspect an app in Apps and return with search, scroll, and selection preserved.

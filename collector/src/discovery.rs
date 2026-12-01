@@ -1,11 +1,28 @@
-// Finds physical Linux input interfaces and supplies stable hardware evidence to the keyboard module.
+// Finds physical input interfaces and stable hardware evidence using Linux sysfs and udev.
 
+use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PointingKind {
+    Mouse,
+    Touchpad,
+}
+
+impl PointingKind {
+    fn fallback_name(self) -> &'static str {
+        match self {
+            Self::Mouse => "Mouse",
+            Self::Touchpad => "Touchpad",
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Interface {
@@ -15,6 +32,8 @@ pub struct Interface {
     pub anchor: bool,
     pub keys: bool,
     pub pointer: bool,
+    pub pointing_kind: Option<PointingKind>,
+    pub pointing_fingerprint: String,
     pub owner: PathBuf,
     pub parent: PathBuf,
     pub fingerprint: String,
@@ -116,6 +135,43 @@ fn numeric_keypad(input: &Path) -> bool {
         >= 6
 }
 
+fn pointing_kind(values: &BTreeMap<&str, &str>) -> Option<PointingKind> {
+    let tagged = |key| values.get(key) == Some(&"1");
+    if tagged("ID_INPUT_TOUCHPAD") {
+        Some(PointingKind::Touchpad)
+    } else if tagged("ID_INPUT_MOUSE")
+        && ![
+            "ID_INPUT_POINTINGSTICK",
+            "ID_INPUT_TOUCHSCREEN",
+            "ID_INPUT_TABLET",
+            "ID_INPUT_JOYSTICK",
+        ]
+        .into_iter()
+        .any(tagged)
+    {
+        Some(PointingKind::Mouse)
+    } else {
+        None
+    }
+}
+
+fn pointing_fingerprint(input: &Path, fingerprint: &str, kind: PointingKind) -> String {
+    let vendor = text(input.join("id/vendor"));
+    let product = text(input.join("id/product"));
+    let unique = if fingerprint.starts_with("bluetooth:") {
+        // The base fingerprint already normalizes both sources of the Bluetooth address.
+        String::new()
+    } else {
+        text(input.join("uniq"))
+    };
+    // HID receiver children can supply their own product and unique ID, independent of the receiver.
+    let namespace = match kind {
+        PointingKind::Mouse => "mouse",
+        PointingKind::Touchpad => "touchpad",
+    };
+    format!("pointing:{namespace}:{fingerprint}:{vendor}:{product}:{unique}")
+}
+
 fn inspect(entry: fs::DirEntry) -> Option<Interface> {
     let filename = entry.file_name();
     let number = filename
@@ -144,7 +200,8 @@ fn inspect(entry: fs::DirEntry) -> Option<Interface> {
             && numeric_keypad(&input));
     let keys = values.get("ID_INPUT_KEY") == Some(&"1");
     let pointer = values.get("ID_INPUT_MOUSE") == Some(&"1");
-    if !anchor && !keys && !pointer {
+    let pointing_kind = pointing_kind(&values);
+    if !anchor && !keys && !pointer && pointing_kind.is_none() {
         return None;
     }
     let name: String = text(input.join("name"))
@@ -159,11 +216,17 @@ fn inspect(entry: fs::DirEntry) -> Option<Interface> {
         anchor,
         keys,
         pointer,
+        pointing_kind,
+        pointing_fingerprint: pointing_kind.map_or_else(String::new, |kind| {
+            pointing_fingerprint(&input, &fingerprint, kind)
+        }),
         owner,
         parent,
         fingerprint,
         name: if name.is_empty() {
-            "Keyboard".into()
+            pointing_kind
+                .map_or("Keyboard", PointingKind::fallback_name)
+                .into()
         } else if values.get("ID_BUS") == Some(&"i8042")
             && name.eq_ignore_ascii_case("AT Translated Set 2 keyboard")
         {
@@ -220,13 +283,17 @@ fn keyboard_inventory(candidates: Vec<Interface>) -> (Vec<Interface>, Vec<Interf
     let keyboards = eligible_from(
         candidates
             .into_iter()
-            .filter(|item| !pointers.contains(&(item.seat.clone(), item.owner.clone())))
+            .filter(|item| {
+                item.pointing_kind != Some(PointingKind::Touchpad)
+                    && !pointers.contains(&(item.seat.clone(), item.owner.clone()))
+            })
             .collect(),
     );
     let excluded = previous
         .into_iter()
         .filter(|item| {
-            pointers.contains(&(item.seat.clone(), item.owner.clone()))
+            (item.pointing_kind == Some(PointingKind::Touchpad)
+                || pointers.contains(&(item.seat.clone(), item.owner.clone())))
                 && !keyboards.iter().any(|keyboard| {
                     keyboard.seat == item.seat && keyboard.fingerprint == item.fingerprint
                 })
@@ -235,13 +302,44 @@ fn keyboard_inventory(candidates: Vec<Interface>) -> (Vec<Interface>, Vec<Interf
     (keyboards, excluded)
 }
 
-pub fn interfaces() -> io::Result<(Vec<Interface>, Vec<Interface>)> {
+#[derive(Default)]
+pub struct Inventory {
+    pub keyboards: Vec<Interface>,
+    pub excluded: Vec<Interface>,
+    pub pointing: Vec<Interface>,
+}
+
+fn pointing_inventory(candidates: &[Interface]) -> Vec<Interface> {
+    let touchpads: BTreeSet<_> = candidates
+        .iter()
+        .filter(|item| item.pointing_kind == Some(PointingKind::Touchpad))
+        .map(|item| (&item.seat, &item.owner))
+        .collect();
+    candidates
+        .iter()
+        .filter(|item| match item.pointing_kind {
+            Some(PointingKind::Touchpad) => true,
+            // A touchpad can expose a compatibility mouse interface on the same HID owner.
+            Some(PointingKind::Mouse) => !touchpads.contains(&(&item.seat, &item.owner)),
+            None => false,
+        })
+        .cloned()
+        .collect()
+}
+
+pub fn interfaces() -> io::Result<Inventory> {
     let mut candidates = fs::read_dir("/sys/class/input")?
         .filter_map(Result::ok)
         .filter_map(inspect)
         .collect::<Vec<_>>();
     candidates.sort_by_key(|item| (!item.anchor, item.node.clone()));
-    Ok(keyboard_inventory(candidates))
+    let pointing = pointing_inventory(&candidates);
+    let (keyboards, excluded) = keyboard_inventory(candidates);
+    Ok(Inventory {
+        keyboards,
+        excluded,
+        pointing,
+    })
 }
 
 #[cfg(test)]
@@ -256,6 +354,8 @@ mod tests {
             anchor: true,
             keys: true,
             pointer: false,
+            pointing_kind: None,
+            pointing_fingerprint: String::new(),
             owner: "/physical/usb1/keyboard".into(),
             parent: "/physical/usb1".into(),
             fingerprint: "device".into(),
@@ -277,6 +377,21 @@ mod tests {
         assert_eq!(combined[0].fingerprint, combined[1].fingerprint);
     }
     #[test]
+    fn classifies_pointing_tags_and_ignores_unrelated_input_types() {
+        let mut tags = BTreeMap::from([("ID_INPUT_MOUSE", "1")]);
+        assert_eq!(pointing_kind(&tags), Some(PointingKind::Mouse));
+        tags.insert("ID_INPUT_TOUCHPAD", "1");
+        assert_eq!(pointing_kind(&tags), Some(PointingKind::Touchpad));
+        tags.remove("ID_INPUT_TOUCHPAD");
+        tags.insert("ID_INPUT_POINTINGSTICK", "1");
+        assert_eq!(pointing_kind(&tags), None);
+        assert_eq!(
+            pointing_kind(&BTreeMap::from([("ID_INPUT_TOUCHSCREEN", "1")])),
+            None
+        );
+    }
+
+    #[test]
     fn rejects_mouse_keyboard_on_same_hid_owner() {
         let receiver: PathBuf = "/physical/receiver".into();
         let keyboard = Interface {
@@ -286,6 +401,8 @@ mod tests {
             anchor: true,
             keys: true,
             pointer: false,
+            pointing_kind: None,
+            pointing_fingerprint: String::new(),
             owner: receiver.join("keyboard"),
             parent: receiver.clone(),
             fingerprint: "receiver".into(),

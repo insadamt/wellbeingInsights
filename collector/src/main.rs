@@ -2,7 +2,9 @@
 
 mod discovery;
 mod hotplug;
+mod identity;
 mod keyboard;
+mod pointing;
 mod session;
 mod transport;
 
@@ -46,10 +48,11 @@ async fn report(
     output: &mut OwnedWriteHalf,
     keyboards: &Keyboards,
     allowed: bool,
+    pointing: Option<Vec<pointing::PointingDevice<'_>>>,
     last: &mut Value,
 ) -> Result<()> {
     let (state, connected) = keyboards.status();
-    let next = json!({"type": "status", "state": if allowed { state } else { "suspended" }, "connected": connected, "excluded": keyboards.excluded});
+    let next = json!({"type": "status", "state": if allowed { state } else { "suspended" }, "connected": connected, "excluded": keyboards.excluded, "pointing": pointing});
     if next != *last {
         send(output, &next).await?;
         *last = next;
@@ -77,7 +80,7 @@ async fn collect(
     mut input: BufReader<tokio::net::unix::OwnedReadHalf>,
     mut output: OwnedWriteHalf,
 ) -> Result<()> {
-    let salt = keyboard::host_salt()?;
+    let salt = identity::host_salt()?;
     let watch = Watch::open()?;
     let mut batch_clock = time::interval_at(time::Instant::now() + BATCH_INTERVAL, BATCH_INTERVAL);
     batch_clock.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
@@ -96,13 +99,28 @@ async fn collect(
     loop {
         if refresh {
             authorized = time::timeout(TIMEOUT, session.active()).await?? && !suspended;
+            let mut devices = None;
             if authorized {
-                keyboards.refresh(&session.seat, &salt);
+                let inventory = discovery::interfaces().ok();
+                if let Some(inventory) = inventory {
+                    devices = Some(inventory.pointing);
+                    keyboards.refresh(
+                        inventory.keyboards,
+                        &inventory.excluded,
+                        &session.seat,
+                        &salt,
+                    );
+                } else {
+                    keyboards.close();
+                }
                 keyboards.observe(&mut totals);
             } else {
                 keyboards.close();
             }
-            report(&mut output, &keyboards, authorized, &mut status).await?;
+            let pointing = devices
+                .as_ref()
+                .map(|interfaces| pointing::inventory(interfaces, &session.seat, &salt));
+            report(&mut output, &keyboards, authorized, pointing, &mut status).await?;
             refresh = false;
         }
         let mut control = (&mut input).take(4096 - command_buffer.len() as u64);
@@ -203,7 +221,7 @@ fn acl(grant: bool) -> Result<()> {
     if unsafe { libc::geteuid() } != 0 {
         return Err("Device ACL management needs an administrator".into());
     }
-    let (candidates, _) = discovery::interfaces()?;
+    let candidates = discovery::interfaces()?.keyboards;
     for item in std::fs::read_dir("/dev/input")?.filter_map(std::result::Result::ok) {
         let node = item.path();
         let filename = item.file_name();

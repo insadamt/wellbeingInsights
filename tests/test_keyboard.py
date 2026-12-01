@@ -102,15 +102,15 @@ class KeyboardArchiveTests(unittest.TestCase):
         self.assertEqual(self.report()["devices"], [])
         self.assertTrue(self.batch()["changed"])
 
-    def test_v5_roundtrip_and_v3_backup_compatibility(self):
+    def test_v6_roundtrip_and_v3_backup_compatibility(self):
         self.collector()
         self.batch()
         self.request("record_activity", session="wellbeing-test", sequence=1,
                      activity=[{"date": self.TODAY, "apps": {"editor": {"openings": 3, "switches": 1}}}])
-        path = self.folder / "v5.json"
+        path = self.folder / "v6.json"
         self.request("backup", path=str(path))
         payload = json.loads(path.read_text())
-        self.assertEqual(payload["version"], 5)
+        self.assertEqual(payload["version"], 6)
         self.request("clear", confirm=True)
         self.request("restore", path=str(path), confirm=True)
         self.assertEqual(self.report()["current"]["total"], 5)
@@ -195,7 +195,7 @@ class KeyboardArchiveTests(unittest.TestCase):
         legacy = self.folder / "legacy.sqlite3"
         with closing(sqlite3.connect(legacy)) as old:
             self.db.backup(old)
-            for table in ("keyboard_receipt", *reversed(TABLES)):
+            for table in ("pointing_sources", "pointing_groups", "keyboard_receipt", *reversed(TABLES)):
                 old.execute(f"DROP TABLE {table}")
             old.execute("PRAGMA user_version=3")
         with patch.object(schema, "KEYBOARD_SCHEMA", (*schema.KEYBOARD_SCHEMA, "invalid ddl")):
@@ -207,4 +207,4 @@ class KeyboardArchiveTests(unittest.TestCase):
         with closing(connect(legacy)) as upgraded:
             self.assertEqual(upgraded.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(upgraded.execute("SELECT active FROM days").fetchone()[0], 80)
-        self.assertEqual({path.stat().st_mode & 0o777 for path in self.folder.glob("before-schema-5-*.sqlite3")}, {0o600})
+        self.assertEqual({path.stat().st_mode & 0o777 for path in self.folder.glob("before-schema-6-*.sqlite3")}, {0o600})
