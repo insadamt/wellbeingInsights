@@ -1,9 +1,14 @@
-// Converts key-down events into hourly per-device counters before they can cross the socket.
+// Aggregates evdev presses, repeats, and completed holds by device and local hour.
+
+mod key_state;
+
+pub use key_state::KeyActivity;
+use key_state::KeyState;
 
 use crate::discovery::Interface;
 use crate::identity::device_id;
 use chrono::{DateTime, Local, Timelike};
-use evdev::{EventType, InputEvent, KeyCode, SynchronizationCode, raw_stream::RawDevice};
+use evdev::{EventType, SynchronizationCode, raw_stream::RawDevice};
 use futures_util::future::select_all;
 use serde::Serialize;
 use std::{
@@ -13,7 +18,6 @@ use std::{
     io,
     os::fd::{AsRawFd, RawFd},
     os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt},
-    sync::LazyLock,
     time::SystemTime,
 };
 use tokio::io::unix::AsyncFd;
@@ -43,6 +47,7 @@ pub struct HourCounts {
     utc_offset: i32,
     counts: BTreeMap<u16, u64>,
     repeats: BTreeMap<u16, u64>,
+    holds: BTreeMap<u16, u64>,
 }
 
 #[derive(Serialize)]
@@ -64,12 +69,7 @@ struct DeviceTotals {
 struct KeyTotals {
     presses: BTreeMap<u16, u64>,
     repeats: BTreeMap<u16, u64>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeyActivity {
-    Press(u16),
-    Repeat(u16),
+    holds: BTreeMap<u16, u64>,
 }
 
 impl Aggregates {
@@ -101,6 +101,7 @@ impl Aggregates {
             let counter = match activity {
                 KeyActivity::Press(code) => counts.presses.entry(code).or_default(),
                 KeyActivity::Repeat(code) => counts.repeats.entry(code).or_default(),
+                KeyActivity::Hold(code) => counts.holds.entry(code).or_default(),
             };
             *counter = (*counter + 1).min(i64::MAX as u64);
         }
@@ -126,35 +127,11 @@ impl Aggregates {
                         utc_offset: hour.utc_offset,
                         counts: counts.presses,
                         repeats: counts.repeats,
+                        holds: counts.holds,
                     })
                     .collect(),
             })
             .collect()
-    }
-}
-
-static KEY_CODES: LazyLock<[bool; 768]> = LazyLock::new(|| {
-    std::array::from_fn(|code| format!("{:?}", KeyCode(code as u16)).starts_with("KEY_"))
-});
-
-fn key_activity(held: &mut BTreeSet<KeyCode>, event: InputEvent) -> Option<KeyActivity> {
-    if event.event_type() != EventType::KEY || event.code() == 0 {
-        return None;
-    }
-    // The evdev catalog includes separate KEY_* and BTN_* namespaces.
-    let code = event.code();
-    if !KEY_CODES.get(usize::from(code)).copied().unwrap_or(false) {
-        return None;
-    }
-    let key = KeyCode(code);
-    match event.value() {
-        0 => {
-            held.remove(&key);
-            None
-        }
-        1 => held.insert(key).then_some(KeyActivity::Press(code)),
-        2 => Some(KeyActivity::Repeat(code)),
-        _ => None,
     }
 }
 
@@ -171,7 +148,7 @@ struct Reader {
     id: String,
     device: AsyncFd<ReadOnlyDevice>,
     resync: bool,
-    held: BTreeSet<KeyCode>,
+    keys: KeyState,
 }
 
 impl Reader {
@@ -188,20 +165,21 @@ impl Reader {
             ));
         }
         let raw = RawDevice::from_fd(file.into())?;
-        let held = raw.get_key_state()?.iter().collect();
+        let mut keys = KeyState::default();
+        keys.recover(raw.get_key_state()?.iter().collect());
         let device = AsyncFd::new(ReadOnlyDevice(RefCell::new(raw)))?;
         Ok(Self {
             interface: input,
             id,
             device,
             resync: false,
-            held,
+            keys,
         })
     }
 
     fn read(&mut self, totals: &mut Aggregates) -> io::Result<()> {
         let resync = &mut self.resync;
-        let held = &mut self.held;
+        let keys = &mut self.keys;
         self.device.try_io(tokio::io::Interest::READABLE, |device| {
             let mut raw = device.0.borrow_mut();
             let mut events = raw.fetch_events()?.peekable();
@@ -225,7 +203,7 @@ impl Reader {
                     && event.code() == SynchronizationCode::SYN_DROPPED.0
                 {
                     *resync = true;
-                } else if let Some(activity) = key_activity(held, event) {
+                } else if let Some(activity) = keys.activity(event, event.timestamp()) {
                     let _ = totals.observe(
                         &self.id,
                         &self.interface.name,
@@ -235,7 +213,7 @@ impl Reader {
                 }
             }
             if refresh_key_state {
-                *held = raw.get_key_state()?.iter().collect();
+                keys.recover(raw.get_key_state()?.iter().collect());
                 *resync = false;
             }
             Ok(())
@@ -359,40 +337,7 @@ impl Keyboards {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn held_keys_and_repeat_events_are_counted_separately() {
-        let mut held = BTreeSet::new();
-        for key in [
-            KeyCode::KEY_LEFTSHIFT,
-            KeyCode::KEY_A,
-            KeyCode::KEY_F12,
-            KeyCode::KEY_PLAYPAUSE,
-        ] {
-            let counts: Vec<_> = [1, 2, 1, 2, 0, 1, 0]
-                .into_iter()
-                .filter_map(|value| {
-                    key_activity(&mut held, InputEvent::new(EventType::KEY.0, key.0, value))
-                })
-                .collect();
-            assert_eq!(
-                counts,
-                [
-                    KeyActivity::Press(key.0),
-                    KeyActivity::Repeat(key.0),
-                    KeyActivity::Repeat(key.0),
-                    KeyActivity::Press(key.0)
-                ]
-            );
-        }
-        assert_eq!(
-            key_activity(
-                &mut held,
-                InputEvent::new(EventType::KEY.0, KeyCode::BTN_LEFT.0, 1)
-            ),
-            None
-        );
-    }
-
+    use evdev::InputEvent;
     #[test]
     fn aggregates_discard_order_and_leave_no_partial_after_take() {
         let mut counts = Aggregates::default();
@@ -412,11 +357,11 @@ mod tests {
         let started = std::time::Instant::now();
         let now = SystemTime::now();
         let mut totals = Aggregates::default();
-        let mut held = BTreeSet::new();
+        let mut keys = KeyState::default();
         for index in 0..1_000_000 {
             let key = [30, 48, 46, 42, 88, 164][index / 3 % 6];
             let event = InputEvent::new(EventType::KEY.0, key, [1, 2, 0][index % 3]);
-            if let Some(activity) = key_activity(&mut held, event) {
+            if let Some(activity) = keys.activity(event, now) {
                 assert!(totals.observe("source", "Keyboard", now, Some(activity)));
             }
         }

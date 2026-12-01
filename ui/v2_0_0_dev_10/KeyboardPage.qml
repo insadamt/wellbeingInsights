@@ -14,6 +14,12 @@ Item {
     property bool managing: false
     property var selection: ({kind: "day", anchor: Dates.dateKey(new Date())})
     property string keyboardMetric: "presses"
+    readonly property var metricValues: ["presses", "repeats", "holds"]
+    readonly property var metricLabels: [
+        I18n.trFor("wellbeingInsights", "Key presses"),
+        I18n.trFor("wellbeingInsights", "Key repeats"),
+        I18n.trFor("wellbeingInsights", "Key holds")
+    ]
     property string deviceId: ""
     property string token: ""
     property var report: null
@@ -157,8 +163,8 @@ Item {
             DDropdown {
                 objectName: "keyboardMetricSelector"
                 width: parent.width
-                options: [I18n.trFor("wellbeingInsights", "Key presses"), I18n.trFor("wellbeingInsights", "Key repeats")]
-                optionValues: ["presses", "repeats"]
+                options: root.metricLabels
+                optionValues: root.metricValues
                 currentValue: root.keyboardMetric
                 onValueChanged: value => {
                     if (value === root.keyboardMetric) return;
@@ -183,7 +189,7 @@ Item {
                 spacing: Theme.spacingS
                 MetricTile {
                     width: Math.max(1, (parent.width - parent.spacing) / 2)
-                    label: root.keyboardMetric === "repeats" ? I18n.trFor("wellbeingInsights", "Key repeats") : I18n.trFor("wellbeingInsights", "Key presses")
+                    label: root.metricLabels[root.metricValues.indexOf(root.keyboardMetric)]
                     iconName: "keyboard"
                     value: root.number(root.report?.current?.total)
                     showDelta: false

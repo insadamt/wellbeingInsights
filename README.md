@@ -98,7 +98,7 @@ In **Apps → Merged groups**, select a group to review its members and the name
 
 ## Keyboard tracking
 
-**Devices → Keyboard** shows key presses and auto-repeat events separately by period for all keyboards, one keyboard, or a merged group. The heatmap uses physical key positions. Presses are assigned to an hour in the system time zone at collection, including an offset to distinguish repeated daylight-saving hours. The report uses hourly totals only. Choose a refresh interval from 1 to 3600 seconds in keyboard settings. A backup may wait for the next delivery if counts are pending. Names and groups can change without altering counts.
+**Devices → Keyboard** shows key presses, auto-repeat events, and completed holds separately by period for all keyboards, one keyboard, or a merged group. A key held for at least 500 ms counts once on release, even if it does not auto-repeat. Holds require the updated collector and appear from that point forward. The heatmap uses physical key positions. Presses are assigned to an hour in the system time zone at collection, including an offset to distinguish repeated daylight-saving hours. The report uses hourly totals only. Choose a refresh interval from 1 to 3600 seconds in keyboard settings. A backup may wait for the next delivery if counts are pending. Names and groups can change without altering counts.
 
 On Linux with systemd and logind, build the companion as your ordinary user and install it for the desktop account. Build verification used Rust 1.94. The setup requires `getfacl` and `setfacl` (typically provided by the `acl` package).
 
@@ -139,8 +139,8 @@ CSV has its own period/calendar selection inside Archive, initially seeded from 
 
 The available actions are:
 
-- **Save JSON backup:** version-7 JSON includes approved devices, source assignments, and connection timing alongside the existing Keyboard and Wellbeing data and icon assets. An existing destination is replaced atomically.
-- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–6 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Legacy pointing identities require version 6. User-confirmed assignments and connection timing require version 7. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
+- **Save JSON backup:** version-8 JSON includes approved devices, source assignments, and connection timing alongside the existing Keyboard and Wellbeing data and icon assets. An existing destination is replaced atomically.
+- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–7 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Hold history requires version 8. Legacy pointing identities require version 6. User-confirmed assignments and connection timing require version 7. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
 - **Export selected period as CSV:** exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
 - **Clear plugin archive:** confirmation deletes usage, catalog, combinations, snapshots, and managed icons. DMS history and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync.
 

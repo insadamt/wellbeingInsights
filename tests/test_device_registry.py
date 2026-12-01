@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from test_archive import connect, execute
+from keyboard_store import HOLD_TABLES
 from device_registry import TABLES
 import schema
 
@@ -96,7 +97,7 @@ class DeviceRegistryTests(unittest.TestCase):
         path = self.path.with_suffix(".json")
         self.request("backup", path=str(path))
         payload = json.loads(path.read_text())
-        self.assertEqual(payload["version"], 7)
+        self.assertEqual(payload["version"], 8)
         self.request("clear", confirm=True, today="2026-12-01")
         self.request("restore", confirm=True, path=str(path))
         self.assertEqual(self.catalog()["devices"][0]["name"], "Mouse")
@@ -123,7 +124,7 @@ class DeviceRegistryTests(unittest.TestCase):
         legacy = self.path.with_name("legacy.sqlite3")
         with closing(sqlite3.connect(legacy)) as old:
             self.db.backup(old)
-            for table in reversed(TABLES):
+            for table in reversed(TABLES + HOLD_TABLES):
                 old.execute(f"DROP TABLE {table}")
             old.execute("PRAGMA user_version=6")
         with patch.object(schema, "DEVICE_SCHEMA", (*schema.DEVICE_SCHEMA, "invalid ddl")):
@@ -146,4 +147,4 @@ class DeviceRegistryTests(unittest.TestCase):
             reply = execute(upgraded, dict(operation="device_observe",session=self.SESSION,sequence=2,
                 observed_at="2026-12-01T12:01:00+00:00",connections=[connection]))
             self.assertNotIn("3"*64, reply["approved"])
-        self.assertTrue(list(legacy.parent.glob("before-schema-7-*.sqlite3")))
+        self.assertTrue(list(legacy.parent.glob("before-schema-8-*.sqlite3")))

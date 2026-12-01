@@ -9,6 +9,7 @@ from device_registry import TABLES as DEVICE_TABLES
 import unittest
 
 from test_archive import connect, execute
+from keyboard_store import HOLD_TABLES
 
 
 class PointingArchiveTests(unittest.TestCase):
@@ -58,6 +59,8 @@ class PointingArchiveTests(unittest.TestCase):
         payload = json.loads(file.read_text())
         payload["version"] = 5
         del payload["pointing"]
+        del payload["keyboard"]["keyboard_hold_hours"]
+        del payload["keyboard"]["keyboard_holds"]
         file.write_text(json.dumps(payload))
         self.request("restore", path=str(file), confirm=True)
         self.assertEqual(self.catalog(), [])
@@ -69,10 +72,10 @@ class PointingArchiveTests(unittest.TestCase):
         legacy = self.path.with_name("legacy.sqlite3")
         with closing(sqlite3.connect(legacy)) as old:
             self.db.backup(old)
-            for table in reversed(DEVICE_TABLES):
+            for table in reversed(DEVICE_TABLES + HOLD_TABLES):
                 old.execute(f"DROP TABLE {table}")
             old.executescript("DROP TABLE pointing_sources; DROP TABLE pointing_groups; PRAGMA user_version=5;")
         with closing(connect(legacy)) as upgraded:
-            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 7)
+            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 8)
             self.assertEqual(upgraded.execute("SELECT id FROM keyboard_sources").fetchone()[0], "d" * 64)
             self.assertEqual(execute(upgraded, {"operation": "pointing_catalog"})["devices"], [])

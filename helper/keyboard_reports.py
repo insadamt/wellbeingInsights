@@ -94,6 +94,8 @@ def query(db, request):
         tables = ("keyboard_hours", "keyboard_counts", "presses")
     elif metric == "repeats":
         tables = ("keyboard_repeat_hours", "keyboard_repeats", "repeats")
+    elif metric == "holds":
+        tables = ("keyboard_hold_hours", "keyboard_holds", "holds")
     else:
         raise ValueError("Invalid keyboard metric")
     earliest = db.execute(f"SELECT MIN(date) FROM {tables[0]} WHERE 1" + selected[0], selected[1]).fetchone()[0]

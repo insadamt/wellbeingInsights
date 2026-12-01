@@ -19,7 +19,7 @@ from device_backup import backup_data as device_backup, restore as restore_devic
 from icons import asset_directory, decode_asset, encoded_assets, save_icon
 
 FORMAT = "wellbeingInsights"
-BACKUP_VERSION = 7
+BACKUP_VERSION = 8
 CATALOG_TABLES = {
     "identities": ("id", "name", "icon"),
     "sources": ("raw_id", "identity_id", "original_id", "name", "icon", "desktop_id", "component_id", "source", "edition"),
@@ -85,7 +85,7 @@ def backup(db, payload):
 
 
 def validated_backup(data):
-    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, 4, 5, 6, BACKUP_VERSION):
+    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, 4, 5, 6, 7, BACKUP_VERSION):
         raise ValueError("Unsupported backup format or version")
     rows = data.get("days")
     meta = data.get("metadata")

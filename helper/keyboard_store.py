@@ -7,7 +7,9 @@ from device_store import integer, manage as manage_devices, name, opaque
 
 PRESS_TABLES = ("keyboard_groups", "keyboard_sources", "keyboard_hours", "keyboard_counts")
 REPEAT_TABLES = ("keyboard_repeat_hours", "keyboard_repeats")
-TABLES = PRESS_TABLES + REPEAT_TABLES
+HOLD_TABLES = ("keyboard_hold_hours", "keyboard_holds")
+ADDITIONAL_METRICS = (("repeats", *REPEAT_TABLES), ("holds", *HOLD_TABLES))
+TABLES = PRESS_TABLES + REPEAT_TABLES + HOLD_TABLES
 SCHEMA = (
     "CREATE TABLE keyboard_groups(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)",
     """CREATE TABLE keyboard_sources(source_key INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
@@ -33,6 +35,12 @@ REPEAT_SCHEMA = (
         REFERENCES keyboard_repeat_hours(source,date,hour,utc_offset) ON DELETE CASCADE) WITHOUT ROWID""",
     "CREATE INDEX keyboard_repeat_hours_date ON keyboard_repeat_hours(date,source,hour)",
     "CREATE INDEX keyboard_repeats_date ON keyboard_repeats(date,source,hour)",
+)
+
+
+HOLD_SCHEMA = tuple(
+    statement.replace("keyboard_repeat_hours", "keyboard_hold_hours").replace("repeats", "holds")
+    for statement in REPEAT_SCHEMA
 )
 
 
@@ -66,9 +74,10 @@ def counters(source, entries):
             raise ValueError("Invalid keyboard hour")
         seen.add(key)
         presses = list(key_counts(key, entry["counts"]))
-        # Older collectors omit repeats, so their coverage stays unknown.
-        repeats = list(key_counts(key, entry["repeats"])) if "repeats" in entry else None
-        yield key, presses, repeats
+        # Missing fields from older collectors leave those metrics unobserved.
+        extra = [(metric, hour_table, count_table, list(key_counts(key, entry[metric])))
+                 for metric, hour_table, count_table in ADDITIONAL_METRICS if metric in entry]
+        yield key, presses, extra
 
 
 def begin(db, request):
@@ -106,16 +115,16 @@ def record(db, request):
             changed |= bool(db.execute("""INSERT INTO keyboard_sources(id,name) VALUES (?,?)
                 ON CONFLICT(id) DO UPDATE SET name=excluded.name WHERE name<>excluded.name""", (source, display)).rowcount)
             source_key = db.execute("SELECT source_key FROM keyboard_sources WHERE id=?", (source,)).fetchone()[0]
-            for key, values, repeats in counters(source_key, hours):
+            for key, values, extra in counters(source_key, hours):
                 changed |= bool(db.execute("INSERT OR IGNORE INTO keyboard_hours VALUES(?,?,?,?)", key).rowcount or values)
                 db.executemany("""INSERT INTO keyboard_counts VALUES(?,?,?,?,?,?)
                     ON CONFLICT(source,date,hour,utc_offset,code) DO UPDATE
                     SET presses=presses+excluded.presses""", values)
-                if repeats is not None:
-                    changed |= bool(db.execute("INSERT OR IGNORE INTO keyboard_repeat_hours VALUES(?,?,?,?)", key).rowcount or repeats)
-                    db.executemany("""INSERT INTO keyboard_repeats VALUES(?,?,?,?,?,?)
+                for metric, hour_table, count_table, counts in extra:
+                    changed |= bool(db.execute(f"INSERT OR IGNORE INTO {hour_table} VALUES(?,?,?,?)", key).rowcount or counts)
+                    db.executemany(f"""INSERT INTO {count_table} VALUES(?,?,?,?,?,?)
                         ON CONFLICT(source,date,hour,utc_offset,code) DO UPDATE
-                        SET repeats=repeats+excluded.repeats""", repeats)
+                        SET {metric}={metric}+excluded.{metric}""", counts)
         db.execute("UPDATE keyboard_receipt SET sequence=? WHERE slot=1", (sequence,))
     return {"changed": changed}
 
@@ -151,8 +160,9 @@ def write_backup(db, stream):
         "keyboard_counts": """SELECT id,date,hour,utc_offset,code,presses FROM keyboard_counts
                               JOIN keyboard_sources ON source=source_key ORDER BY id,date,hour,utc_offset,code""",
     }
-    queries["keyboard_repeat_hours"] = queries["keyboard_hours"].replace("keyboard_hours", "keyboard_repeat_hours")
-    queries["keyboard_repeats"] = queries["keyboard_counts"].replace("keyboard_counts", "keyboard_repeats").replace("presses", "repeats")
+    for metric, hour_table, count_table in ADDITIONAL_METRICS:
+        queries[hour_table] = queries["keyboard_hours"].replace("keyboard_hours", hour_table)
+        queries[count_table] = queries["keyboard_counts"].replace("keyboard_counts", count_table).replace("presses", metric)
     for table_index, (table, query) in enumerate(queries.items()):
         stream.write(("," if table_index else "") + json.dumps(table) + ":[")
         for index, row in enumerate(db.execute(query)):
@@ -163,7 +173,7 @@ def write_backup(db, stream):
 def restore_backup(db, data, version):
     from itertools import groupby
 
-    expected = TABLES if version >= 5 else PRESS_TABLES
+    expected = TABLES if version >= 8 else PRESS_TABLES + (REPEAT_TABLES if version >= 5 else ())
     if not isinstance(data, dict) or set(data) != set(expected) or any(not isinstance(rows, list) for rows in data.values()):
         raise ValueError("Invalid keyboard backup")
     db.executemany("INSERT INTO keyboard_groups VALUES(?,?)",
@@ -173,7 +183,7 @@ def restore_backup(db, data, version):
                      None if group is None else integer(group, 1, 2**53 - 1))
                     for source, label, alias, group in data["keyboard_sources"]))
     source_keys = dict(db.execute("SELECT id,source_key FROM keyboard_sources"))
-    for hour_table, count_table in (("keyboard_hours", "keyboard_counts"), REPEAT_TABLES):
+    for hour_table, count_table in (("keyboard_hours", "keyboard_counts"), REPEAT_TABLES, HOLD_TABLES):
         if hour_table not in data:
             continue
         for source, hours in groupby(data[hour_table], key=lambda row: row[0]):

@@ -298,7 +298,7 @@ class CatalogSnapshotTests(unittest.TestCase):
         legacy.execute("PRAGMA user_version=1");legacy.commit();legacy.close()
         migrated=connect(old)
         self.assertEqual(query(migrated,self.selection)["current"]["total"],5)
-        migrated.close();self.assertTrue(list(self.root.glob("before-schema-7-*")))
+        migrated.close();self.assertTrue(list(self.root.glob("before-schema-8-*")))
 
     def test_failed_migration_is_atomic(self):
         old=self.root/"broken.sqlite3";legacy=sqlite3.connect(old)
