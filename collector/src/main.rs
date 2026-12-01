@@ -277,9 +277,19 @@ mod tests {
         let mut delivery = Delivery::default();
         let mut counts = Aggregates::default();
         let now = SystemTime::now();
-        assert!(counts.observe("first", "Keyboard", now, Some(30)));
+        assert!(counts.observe(
+            "first",
+            "Keyboard",
+            now,
+            Some(keyboard::KeyActivity::Press(30))
+        ));
         let first = delivery.stage(|| counts.take()).unwrap().clone();
-        assert!(counts.observe("first", "Keyboard", now, Some(30)));
+        assert!(counts.observe(
+            "first",
+            "Keyboard",
+            now,
+            Some(keyboard::KeyActivity::Press(30))
+        ));
         delivery.ack(0);
         assert_eq!(delivery.stage(|| counts.take()), Some(&first));
         delivery.ack(1);

@@ -31,22 +31,23 @@ def source_filter(device):
     return " AND source=(SELECT source_key FROM keyboard_sources WHERE id=?)", (opaque(device),)
 
 
-def summarize(db, start, end, selected, trend=None):
+def summarize(db, start, end, selected, tables, trend=None):
+    hours, counters, column = tables
     where = " WHERE date BETWEEN ? AND ?" + selected[0]
     args = (str(start), str(end), *selected[1])
-    observed = db.execute("SELECT COUNT(DISTINCT date) FROM keyboard_hours" + where, args).fetchone()[0]
-    counts = (dict(db.execute("SELECT code,SUM(presses) FROM keyboard_counts" + where + " GROUP BY code", args))
+    observed = db.execute(f"SELECT COUNT(DISTINCT date) FROM {hours}" + where, args).fetchone()[0]
+    counts = (dict(db.execute(f"SELECT code,SUM({column}) FROM {counters}" + where + " GROUP BY code", args))
               if trend is not None else None)
     total = (sum(counts.values()) if counts is not None else
-             db.execute("SELECT COALESCE(SUM(presses),0) FROM keyboard_counts" + where, args).fetchone()[0])
+             db.execute(f"SELECT COALESCE(SUM({column}),0) FROM {counters}" + where, args).fetchone()[0])
     summary = {"start": str(start), "end": str(end), "observed_days": observed,
                "total": total if observed else None, "average": total / observed if observed else None}
     if trend is None:
         return summary
     summary["counts"] = counts
     # The coverage query preserves measured zero separately from gaps in the timeline.
-    summary["trend"] = {key: 0 for key, in db.execute("SELECT DISTINCT " + trend + " FROM keyboard_hours" + where, args)}
-    summary["trend"].update(db.execute("SELECT " + trend + ",SUM(presses) FROM keyboard_counts" + where + " GROUP BY 1", args))
+    summary["trend"] = {key: 0 for key, in db.execute("SELECT DISTINCT " + trend + f" FROM {hours}" + where, args)}
+    summary["trend"].update(db.execute("SELECT " + trend + f",SUM({column}) FROM {counters}" + where + " GROUP BY 1", args))
     return summary
 
 
@@ -72,19 +73,26 @@ def timeline(current, start, end, kind):
 def query(db, request):
     device = request.get("device", "")
     selected = source_filter(device)
-    earliest = db.execute("SELECT MIN(date) FROM keyboard_hours WHERE 1" + selected[0], selected[1]).fetchone()[0]
+    metric = request.get("keyboard_metric", "presses")
+    if metric == "presses":
+        tables = ("keyboard_hours", "keyboard_counts", "presses")
+    elif metric == "repeats":
+        tables = ("keyboard_repeat_hours", "keyboard_repeats", "repeats")
+    else:
+        raise ValueError("Invalid keyboard metric")
+    earliest = db.execute(f"SELECT MIN(date) FROM {tables[0]} WHERE 1" + selected[0], selected[1]).fetchone()[0]
     today = parse_date(request["today"])
     kind, start, end, before, before_end = periods(request, today, earliest)
     trend = "hour" if kind == "day" else "date"
     if (end - start).days > 366:
         trend = "substr(date,1,4)" if (end.year - start.year) > 30 else "substr(date,1,7)"
-    current = summarize(db, start, end, selected, trend)
-    previous = summarize(db, before, before_end, selected) if before else None
+    current = summarize(db, start, end, selected, tables, trend)
+    previous = summarize(db, before, before_end, selected, tables) if before else None
     delta = None
     if current["observed_days"] and previous and previous["observed_days"]:
         difference = current["total"] - previous["total"]
         delta = {"value": difference,
                  "percent": difference / previous["total"] * 100 if previous["total"] else None}
-    return {"current": current, "previous": previous, "delta": delta, "device": device,
+    return {"current": current, "previous": previous, "delta": delta, "device": device, "keyboard_metric": metric,
             "timeline": timeline(current, start, end, kind), "devices": device_catalog(db),
             "request_token": request.get("request_token")}

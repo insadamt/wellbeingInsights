@@ -98,7 +98,7 @@ In **Apps → Merged groups**, select a group to review its members and the name
 
 ## Keyboard tracking
 
-**Devices → Keyboard** shows key presses by period for all keyboards, one keyboard, or a merged group. The heatmap uses physical key positions. Presses are assigned to an hour in the system time zone at collection, including an offset to distinguish repeated daylight-saving hours. The report uses hourly totals only. Choose a refresh interval from 1 to 3600 seconds in keyboard settings. A backup may wait for the next delivery if counts are pending. Names and groups can change without altering counts.
+**Devices → Keyboard** shows key presses and auto-repeat events separately by period for all keyboards, one keyboard, or a merged group. The heatmap uses physical key positions. Presses are assigned to an hour in the system time zone at collection, including an offset to distinguish repeated daylight-saving hours. The report uses hourly totals only. Choose a refresh interval from 1 to 3600 seconds in keyboard settings. A backup may wait for the next delivery if counts are pending. Names and groups can change without altering counts.
 
 On Linux with systemd and logind, build the companion as your ordinary user and install it for the desktop account. Build verification used Rust 1.94. The setup requires `getfacl` and `setfacl` (typically provided by the `acl` package).
 
@@ -129,12 +129,12 @@ CSV has its own period/calendar selection inside Archive, initially seeded from 
 
 The available actions are:
 
-- **Save JSON backup:** version-4 JSON includes hourly keyboard counters and coverage, keyboard names and groups, and the existing Wellbeing data and icon assets. An existing destination is replaced atomically.
-- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Version-1 through version-3 backups remain accepted. Restoring an earlier backup replaces the archive and leaves Keyboard history empty after creating the recovery backup. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
+- **Save JSON backup:** version-5 JSON includes hourly keyboard counters and coverage, keyboard names and groups, and the existing Wellbeing data and icon assets. An existing destination is replaced atomically.
+- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–4 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires a version 5 backup. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
 - **Export selected period as CSV:** exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
 - **Clear plugin archive:** confirmation deletes usage, catalog, combinations, snapshots, and managed icons. DMS history and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync.
 
-The first helper operation upgrades schemas 1–3 to schema 4 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
+The first helper operation upgrades schemas 1–4 to schema 5 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
 
 ## Limits
 
@@ -155,7 +155,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_4/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_5/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
@@ -173,7 +173,7 @@ Version 0.8.1's navigation/resource regression ran 100 open/close cycles and ten
 - [ ] Switch metrics via the keyboard and pointer. Check today and a longer period, rankings and progress bars, app details, and the compact dashboard. Reopen the window and restart DMS to check persistence.
 - [ ] In the dashboard tab, enter edit mode; add, remove, rearrange, and resize the activity widgets. Check Screen time and App switches together, change Top apps sorting, and verify the layout and sort survive a DMS restart. Check the weekly bars for missing and zero-activity days.
 - [ ] Compare a tracked zero with a date before the upgrade. Check the chart gap, empty state, and unavailable comparison on the earlier date.
-- [ ] Combine two apps with counts, inspect individual sources, separate or unmerge, and round-trip a v4 backup. Restore a v2 backup in an isolated profile and check that event history is unavailable.
+- [ ] Combine two apps with counts, inspect individual sources, separate or unmerge, and round-trip a v5 backup. Restore a v2 backup in an isolated profile and check that event history is unavailable.
 - [ ] On a fresh profile, test the GitHub install, native DMS update and remove, and launcher visibility after removal.
 
 - [ ] Switch all destinations; inspect an app in Apps and return with search, scroll, and selection preserved.

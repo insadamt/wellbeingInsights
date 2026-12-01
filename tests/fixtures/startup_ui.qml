@@ -5,7 +5,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v2_0_0_dev_4" as UI
+import "Plugin/ui/v2_0_0_dev_5" as UI
 
 ShellRoot {
     id: root
@@ -442,6 +442,13 @@ ShellRoot {
                     if (root.view.currentArea !== "devices" || keyboard.report.current.total !== 6
                             || keyboard.report.current.counts["113"] !== 2 || !root.locate(keyboard, item => item.objectName === "digitalActivityHeatmap"))
                         throw new Error("Keyboard metrics and heatmap did not reach the Devices destination");
+                    root.locate(keyboard, item => item.objectName === "keyboardMetricSelector").valueChanged("repeats");
+                    root.stage = 141;
+                } else if (root.stage === 141) {
+                    const keyboard = root.locate(root.view, item => item.objectName === "digitalActivityKeyboard");
+                    if (keyboard.report?.keyboard_metric !== "repeats") return;
+                    if (keyboard.report.current.total !== 11 || keyboard.report.current.counts["30"] !== 11)
+                        throw new Error("Repeat metrics did not replace the press report");
                     keyboard.deviceId = "b".repeat(64);
                     keyboard.refresh();
                     root.view.switchArea("settings");

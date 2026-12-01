@@ -7,9 +7,9 @@ import sqlite3
 import uuid
 from contextlib import closing
 
-from keyboard_store import SCHEMA as KEYBOARD_SCHEMA
+from keyboard_store import REPEAT_SCHEMA, SCHEMA as KEYBOARD_SCHEMA
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 def identity_id(raw_id):
@@ -25,11 +25,11 @@ def ensure_source(db, raw_id):
 
 def upgrade(db, path):
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, 1, 2, 3, SCHEMA_VERSION):
+    if version not in (0, 1, 2, 3, 4, SCHEMA_VERSION):
         raise ValueError("Unsupported archive schema version")
     if version == SCHEMA_VERSION:
         return
-    if version in (1, 2, 3):
+    if version in (1, 2, 3, 4):
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
         recovery = Path(path).with_name(f"before-schema-{SCHEMA_VERSION}-{stamp}.sqlite3")
         with closing(sqlite3.connect(recovery)) as target:
@@ -48,7 +48,7 @@ def upgrade(db, path):
             db.execute("CREATE TABLE daily_activity(date TEXT NOT NULL REFERENCES activity_days(date) ON DELETE CASCADE,raw_id TEXT NOT NULL REFERENCES sources(raw_id),openings INTEGER NOT NULL,switches INTEGER NOT NULL,PRIMARY KEY(date,raw_id))")
             db.execute("CREATE INDEX daily_activity_source ON daily_activity(raw_id,date)")
             db.execute("CREATE TABLE activity_receipts(session TEXT PRIMARY KEY, sequence INTEGER NOT NULL)")
-        for statement in KEYBOARD_SCHEMA:
+        for statement in (*KEYBOARD_SCHEMA, *REPEAT_SCHEMA) if version < 4 else REPEAT_SCHEMA:
             db.execute(statement)
         db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 

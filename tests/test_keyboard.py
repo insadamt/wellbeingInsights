@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from test_archive import connect, execute
-from keyboard_store import TABLES
+from keyboard_store import REPEAT_TABLES, TABLES
 import schema
 
 
@@ -102,15 +102,15 @@ class KeyboardArchiveTests(unittest.TestCase):
         self.assertEqual(self.report()["devices"], [])
         self.assertTrue(self.batch()["changed"])
 
-    def test_v4_roundtrip_and_v3_backup_compatibility(self):
+    def test_v5_roundtrip_and_v3_backup_compatibility(self):
         self.collector()
         self.batch()
         self.request("record_activity", session="wellbeing-test", sequence=1,
                      activity=[{"date": self.TODAY, "apps": {"editor": {"openings": 3, "switches": 1}}}])
-        path = self.folder / "v4.json"
+        path = self.folder / "v5.json"
         self.request("backup", path=str(path))
         payload = json.loads(path.read_text())
-        self.assertEqual(payload["version"], 4)
+        self.assertEqual(payload["version"], 5)
         self.request("clear", confirm=True)
         self.request("restore", path=str(path), confirm=True)
         self.assertEqual(self.report()["current"]["total"], 5)
@@ -122,6 +122,36 @@ class KeyboardArchiveTests(unittest.TestCase):
         self.assertIsNone(self.report()["current"]["total"])
         self.assertEqual(self.request("query", metric="openings")["current"]["total"], 3)
         self.assertTrue(json.loads(Path(recovery).read_text())["keyboard"]["keyboard_counts"])
+
+    def test_repeat_only_batch_replay_and_legacy_backup_coverage(self):
+        self.collector()
+        self.batch(date=self.EARLIER)
+        request = {"session": self.SESSION, "sequence": 2, "devices": [
+            {"id": self.FIRST, "name": "Keyboard", "hours": [
+                {"date": self.TODAY, "hour": 2, "utc_offset": 0, "counts": {}, "repeats": {"30": 9}},
+                {"date": self.TODAY, "hour": 3, "utc_offset": 0, "counts": {}, "repeats": {}},
+            ]}
+        ]}
+        self.request("keyboard_record", **request)
+        self.assertTrue(self.request("keyboard_record", **request)["duplicate"])
+        self.assertEqual(self.report()["current"]["total"], 0)
+        repeats = self.report(keyboard_metric="repeats")
+        self.assertEqual(repeats["current"]["counts"], {30: 9})
+        self.assertEqual(repeats["timeline"][3]["value"], 0)
+        self.assertIsNone(repeats["previous"]["total"])
+        path = self.folder / "repeat-backup.json"
+        self.request("backup", path=str(path))
+        self.request("clear", confirm=True)
+        self.request("restore", path=str(path), confirm=True)
+        self.assertEqual(self.report(keyboard_metric="repeats")["current"]["total"], 9)
+        legacy = json.loads(path.read_text())
+        legacy["version"] = 4
+        for table in REPEAT_TABLES:
+            del legacy["keyboard"][table]
+        path.write_text(json.dumps(legacy))
+        self.request("restore", path=str(path), confirm=True)
+        self.assertIsNone(self.report(keyboard_metric="repeats")["current"]["total"])
+        self.assertEqual(self.report(kind="all")["current"]["total"], 5)
 
     def test_schema_3_upgrade_is_recoverable_and_rolls_back(self):
         self.request("ingest", days=[{"date": self.TODAY, "active": 80, "apps": {"editor": 42}}])
@@ -140,4 +170,4 @@ class KeyboardArchiveTests(unittest.TestCase):
         with closing(connect(legacy)) as upgraded:
             self.assertEqual(upgraded.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(upgraded.execute("SELECT active FROM days").fetchone()[0], 80)
-        self.assertEqual({path.stat().st_mode & 0o777 for path in self.folder.glob("before-schema-4-*.sqlite3")}, {0o600})
+        self.assertEqual({path.stat().st_mode & 0o777 for path in self.folder.glob("before-schema-5-*.sqlite3")}, {0o600})

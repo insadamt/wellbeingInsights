@@ -122,7 +122,7 @@ def main():
             {"operation": "keyboard_record", "session": keyboard_session, "sequence": 1,
              "devices": [{"id": keyboard_device, "name": "Fixture keyboard", "hours":
                           [{"date": today.isoformat(), "hour": 12, "utc_offset": 0,
-                            "counts": {"30": 4, "113": 2}}]}]},
+                            "counts": {"30": 4, "113": 2}, "repeats": {"30": 11}}]}]},
         ):
             subprocess.run(["python3", str(plugin / "helper/main.py")], input=json.dumps(request),
                            env=env, text=True, capture_output=True, check=True)

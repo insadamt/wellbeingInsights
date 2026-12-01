@@ -12,6 +12,7 @@ Item {
     property bool live: false
     property bool managing: false
     property var selection: ({kind: "day", anchor: Dates.dateKey(new Date())})
+    property string keyboardMetric: "presses"
     property string deviceId: ""
     property string token: ""
     property var report: null
@@ -50,7 +51,7 @@ Item {
     function refresh() {
         if (!live || !controller) return;
         token = "keyboard:" + Date.now() + ":" + (++requestSerial);
-        controller.requestOperation(Object.assign({}, selection, {operation: "keyboard_query", device: deviceId, request_token: token}), "keyboardReport");
+        controller.requestOperation(Object.assign({}, selection, {operation: "keyboard_query", device: deviceId, keyboard_metric: keyboardMetric, request_token: token}), "keyboardReport");
     }
     property int requestSerial: 0
 
@@ -158,6 +159,19 @@ Item {
                     onClicked: root.statusAction()
                 }
             }
+            DDropdown {
+                objectName: "keyboardMetricSelector"
+                width: parent.width
+                options: [I18n.trFor("wellbeingInsights", "Key presses"), I18n.trFor("wellbeingInsights", "Key repeats")]
+                optionValues: ["presses", "repeats"]
+                currentValue: root.keyboardMetric
+                onValueChanged: value => {
+                    if (value === root.keyboardMetric) return;
+                    root.keyboardMetric = value;
+                    root.report = null;
+                    root.refresh();
+                }
+            }
             PeriodNavigation {
                 id: period
                 width: parent.width
@@ -174,7 +188,7 @@ Item {
                 spacing: Theme.spacingS
                 MetricTile {
                     width: Math.max(1, (parent.width - parent.spacing) / 2)
-                    label: I18n.trFor("wellbeingInsights", "Key presses")
+                    label: root.keyboardMetric === "repeats" ? I18n.trFor("wellbeingInsights", "Key repeats") : I18n.trFor("wellbeingInsights", "Key presses")
                     iconName: "keyboard"
                     value: root.number(root.report?.current?.total)
                     showDelta: false

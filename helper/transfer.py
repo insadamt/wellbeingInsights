@@ -16,7 +16,7 @@ from keyboard_store import TABLES as KEYBOARD_TABLES, restore_backup as restore_
 from icons import asset_directory, decode_asset, encoded_assets, save_icon
 
 FORMAT = "wellbeingInsights"
-BACKUP_VERSION = 4
+BACKUP_VERSION = 5
 CATALOG_TABLES = {
     "identities": ("id", "name", "icon"),
     "sources": ("raw_id", "identity_id", "original_id", "name", "icon", "desktop_id", "component_id", "source", "edition"),
@@ -82,7 +82,7 @@ def backup(db, payload):
 
 
 def validated_backup(data):
-    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, BACKUP_VERSION):
+    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, 4, BACKUP_VERSION):
         raise ValueError("Unsupported backup format or version")
     rows = data.get("days")
     meta = data.get("metadata")
@@ -175,7 +175,7 @@ def restore(db, payload):
                     for date, apps in activity_rows(data.get("activity")):
                         add_day(candidate, date, apps, restore=True)
                 if data["version"] >= 4:
-                    restore_keyboard(candidate, data.get("keyboard"))
+                    restore_keyboard(candidate, data.get("keyboard"), data["version"])
                 for key, value in meta.items():
                     set_metadata(candidate, key, value)
             return install_candidate(db, candidate, decoded, len(rows))
