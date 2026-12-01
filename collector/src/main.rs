@@ -123,7 +123,7 @@ async fn collect(
                 match request {
                     Request::Ack { sequence } => delivery.ack(sequence),
                     Request::SetInterval { seconds } => {
-                        if !(5..=3600).contains(&seconds) { return Err("Invalid interval".into()); }
+                        if !(1..=3600).contains(&seconds) { return Err("Invalid interval".into()); }
                         batch_clock = time::interval_at(time::Instant::now() + Duration::from_secs(seconds), Duration::from_secs(seconds));
                         batch_clock.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
                     },

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added a configurable keyboard statistics refresh interval.
+- Added a configurable keyboard statistics refresh interval, including one second.
 
 - Added Wellbeing, Devices, and Settings navigation with contextual pages.
 - Added physical Keyboard statistics, period comparisons, device grouping, and an extended heatmap.

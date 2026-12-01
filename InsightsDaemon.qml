@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_3/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_3/ScreenTime.js" as ScreenTime
-import "ui/v2_0_0_dev_3" as UI
+import "ui/v2_0_0_dev_4/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_4/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_4" as UI
 
 Item {
     id: root
@@ -90,7 +90,7 @@ Item {
         if (!["screen_time", "openings", "switches"].includes(metric)) metric = "screen_time";
         keyboardTracking = pluginService.loadPluginData?.(pluginId, "keyboardTracking", true) !== false;
         const savedInterval = Number(pluginService.loadPluginData?.(pluginId, "keyboardInterval", 60) ?? 60);
-        keyboardInterval = Number.isInteger(savedInterval) && savedInterval >= 5 && savedInterval <= 3600 ? savedInterval : 60;
+        keyboardInterval = Number.isInteger(savedInterval) && savedInterval >= 1 && savedInterval <= 3600 ? savedInterval : 60;
         initialized = true;
         pluginService.setGlobalVar(pluginId, "controller", root);
         refreshToday();
@@ -105,7 +105,7 @@ Item {
     }
 
     function setKeyboardInterval(value) {
-        if (!Number.isInteger(value) || value < 5 || value > 3600) return;
+        if (!Number.isInteger(value) || value < 1 || value > 3600) return;
         keyboardInterval = value;
         pluginService?.savePluginData?.(pluginId, "keyboardInterval", value);
     }
@@ -421,7 +421,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_3/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_4/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;

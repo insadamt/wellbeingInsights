@@ -15,7 +15,7 @@ Column {
         tracking: "Connected", connecting: "Connecting…", no_keyboard: "No keyboard connected",
         setup_required: "Setup required", permission_denied: "Access denied",
         disabled: "Tracking paused", suspended: "Tracking suspended",
-        incompatible: "Collector update required", session_unavailable: "Session unavailable",
+        incompatible: "Collector update required. Run setup again.", session_unavailable: "Session unavailable",
         archive_error: "Archive error", unavailable: "Not connected"
     })
     readonly property string collectorPath: decodeURIComponent(Qt.resolvedUrl("../../collector/").toString().replace(/^file:\/\//, ""))
@@ -40,14 +40,14 @@ Column {
             width: Math.max(0, parent.width - saveInterval.width - parent.spacing)
             labelText: I18n.trFor("wellbeingInsights", "Refresh interval (seconds)")
             text: String(root.controller?.keyboardInterval ?? 60)
-            validator: IntValidator { bottom: 5; top: 3600 }
+            validator: IntValidator { bottom: 1; top: 3600 }
             onAccepted: saveInterval.clicked()
         }
         DButton {
             id: saveInterval
             anchors.verticalCenter: parent.verticalCenter
             text: I18n.trFor("wellbeingInsights", "Save")
-            enabled: !!root.controller && Number(intervalField.text) >= 5 && Number(intervalField.text) <= 3600 && /^\d+$/.test(intervalField.text)
+            enabled: !!root.controller && Number(intervalField.text) >= 1 && Number(intervalField.text) <= 3600 && /^\d+$/.test(intervalField.text)
             onClicked: root.controller.setKeyboardInterval(Number(intervalField.text))
         }
     }

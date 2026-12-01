@@ -17,11 +17,11 @@ def check(fixture, pass_marker, timeout):
         (temp / "plugin").mkdir()
         for name in ("InsightsDaemon.qml", "Format.js"):
             shutil.copy2(root / name, temp / "plugin" / name)
-        (temp / "plugin/ui/v2_0_0_dev_3").mkdir(parents=True)
+        (temp / "plugin/ui/v2_0_0_dev_4").mkdir(parents=True)
         for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml", "KeyboardCollector.qml"):
-            shutil.copy2(root / "ui/v2_0_0_dev_3" / name, temp / "plugin/ui/v2_0_0_dev_3" / name)
-        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_3/InsightsWindow.qml")
-        (temp / "plugin/ui/v2_0_0_dev_3/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
+            shutil.copy2(root / "ui/v2_0_0_dev_4" / name, temp / "plugin/ui/v2_0_0_dev_4" / name)
+        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_4/InsightsWindow.qml")
+        (temp / "plugin/ui/v2_0_0_dev_4/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
         shutil.copytree(root / "helper", temp / "plugin/helper", ignore=shutil.ignore_patterns("__pycache__"))
         if fixture == "keyboard_shell":
             shutil.copy2(root / "tests/fixtures/keyboard_client.py", temp / "plugin/helper/keyboard_client.py")
@@ -39,7 +39,7 @@ def check(fixture, pass_marker, timeout):
         if result.returncode or pass_marker not in log:
             raise RuntimeError(f"Quickshell exited {result.returncode}:\n{log}")
         if fixture == "keyboard_shell":
-            if (temp / "cache/collector-interval").read_text() != "5":
+            if (temp / "cache/collector-interval").read_text() != "1":
                 raise RuntimeError("Keyboard interval was not delivered to the collector")
             saved = json.loads((temp / "state/keyboard.json").read_text())
             if sum(row[-1] for row in saved["keyboard"]["keyboard_counts"]) != 8:
