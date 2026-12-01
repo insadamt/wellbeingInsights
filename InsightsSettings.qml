@@ -1,6 +1,6 @@
 // DMS settings adapter for shared archive controls; depends on the daemon and versioned UI.
 import qs.Modules.Plugins
-import "ui/v2_0_0_dev_8" as UI
+import "ui/v2_0_0_dev_9" as UI
 PluginSettings {
     id: root
     pluginId: "wellbeingInsights"
