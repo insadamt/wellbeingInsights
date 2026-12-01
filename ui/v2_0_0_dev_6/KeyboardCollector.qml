@@ -24,6 +24,7 @@ Item {
     signal submit(var request, string key)
     signal archiveUnavailable(string operation, string key)
     signal changed()
+    signal devicesExcluded(var devices)
 
     onIntervalSecondsChanged: {
         if (session && transport.running)
@@ -67,6 +68,7 @@ Item {
             collectorState = message.state;
             if (enabledForPlugin && state !== "archive_error") state = collectorState;
             connected = message.connected ?? [];
+            if (session && message.excluded?.length) devicesExcluded(message.excluded);
         } else if (message.type === "hello" && message.version === 2) {
             if (!transport.running || (archiveKey && !waitingBarrier)) return;
             session = message.session;

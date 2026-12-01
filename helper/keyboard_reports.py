@@ -7,13 +7,16 @@ from periods import periods
 from store import parse_date
 
 
-def device_catalog(db):
+def device_catalog(db, excluded):
     devices = []
     groups = {}
     for row in db.execute("""SELECT keyboard_sources.id,
-       COALESCE(NULLIF(alias,''),keyboard_sources.name) label, group_id, keyboard_groups.name group_name
+       COALESCE(NULLIF(alias,''), CASE WHEN lower(keyboard_sources.name) = 'at translated set 2 keyboard'
+           THEN 'Built-in Keyboard' ELSE keyboard_sources.name END) label, group_id, keyboard_groups.name group_name
        FROM keyboard_sources LEFT JOIN keyboard_groups ON group_id=keyboard_groups.id
        ORDER BY label COLLATE NOCASE,keyboard_sources.id"""):
+        if row["id"] in excluded:
+            continue
         source = {"id": row["id"], "name": row["label"], "group": row["group_id"]}
         devices.append(source)
         if row["group_id"] is not None:
@@ -72,7 +75,13 @@ def timeline(current, start, end, kind):
 
 def query(db, request):
     device = request.get("device", "")
-    selected = source_filter(device)
+    excluded = {opaque(source) for source in request.get("excluded_devices", [])}
+    predicate, arguments = source_filter(device)
+    if excluded:
+        placeholders = ",".join("?" for _ in excluded)
+        predicate += f" AND source NOT IN (SELECT source_key FROM keyboard_sources WHERE id IN ({placeholders}))"
+        arguments += tuple(excluded)
+    selected = predicate, arguments
     metric = request.get("keyboard_metric", "presses")
     if metric == "presses":
         tables = ("keyboard_hours", "keyboard_counts", "presses")
@@ -94,5 +103,5 @@ def query(db, request):
         delta = {"value": difference,
                  "percent": difference / previous["total"] * 100 if previous["total"] else None}
     return {"current": current, "previous": previous, "delta": delta, "device": device, "keyboard_metric": metric,
-            "timeline": timeline(current, start, end, kind), "devices": device_catalog(db),
+            "timeline": timeline(current, start, end, kind), "devices": device_catalog(db, excluded),
             "request_token": request.get("request_token")}

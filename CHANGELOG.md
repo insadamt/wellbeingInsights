@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Exclude mouse keyboard interfaces from keyboard statistics and clarify the built-in keyboard label.
+
 - Track physical key presses and auto-repeat events separately.
 
 - Added a configurable keyboard statistics refresh interval, including one second.

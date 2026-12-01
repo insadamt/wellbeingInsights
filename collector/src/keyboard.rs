@@ -258,13 +258,19 @@ impl Reader {
 pub struct Keyboards {
     readers: Vec<Reader>,
     denied: bool,
+    pub excluded: BTreeSet<String>,
     observed_hour: Option<Hour>,
     observed_sources: BTreeSet<String>,
 }
 
 impl Keyboards {
     pub fn refresh(&mut self, seat: &str, salt: &[u8]) {
-        let candidates = discovery::interfaces().unwrap_or_default();
+        let (candidates, excluded) = discovery::interfaces().unwrap_or_default();
+        self.excluded = excluded
+            .iter()
+            .filter(|item| item.seat == seat)
+            .map(|item| device_id(salt, &item.fingerprint))
+            .collect();
         let candidates: Vec<_> = candidates
             .into_iter()
             .filter(|item| item.seat == seat)

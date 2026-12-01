@@ -1,7 +1,7 @@
 // Finds physical Linux input interfaces and supplies stable hardware evidence to the keyboard module.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
@@ -13,6 +13,9 @@ pub struct Interface {
     pub dev: u64,
     pub seat: String,
     pub anchor: bool,
+    pub keys: bool,
+    pub pointer: bool,
+    pub owner: PathBuf,
     pub parent: PathBuf,
     pub fingerprint: String,
     pub name: String,
@@ -123,6 +126,7 @@ fn inspect(entry: fs::DirEntry) -> Option<Interface> {
     let node = PathBuf::from("/dev/input").join(filename);
     let input = entry.path().join("device").canonicalize().ok()?;
     let (parent, fingerprint) = identity(&input)?;
+    let owner = input_parent(&input)?.to_path_buf();
     let dev = text(entry.path().join("dev"));
     let (major, minor) = dev.split_once(':')?;
     let number_id = libc::makedev(major.parse().ok()?, minor.parse().ok()?);
@@ -138,7 +142,9 @@ fn inspect(entry: fs::DirEntry) -> Option<Interface> {
         || (values.get("ID_INPUT_KEY") == Some(&"1")
             && matches!(values.get("ID_BUS"), Some(&"usb" | &"bluetooth"))
             && numeric_keypad(&input));
-    if !anchor && values.get("ID_INPUT_KEY") != Some(&"1") {
+    let keys = values.get("ID_INPUT_KEY") == Some(&"1");
+    let pointer = values.get("ID_INPUT_MOUSE") == Some(&"1");
+    if !anchor && !keys && !pointer {
         return None;
     }
     let name: String = text(input.join("name"))
@@ -151,10 +157,17 @@ fn inspect(entry: fs::DirEntry) -> Option<Interface> {
         dev: number_id,
         seat: values.get("ID_SEAT").unwrap_or(&"seat0").to_string(),
         anchor,
+        keys,
+        pointer,
+        owner,
         parent,
         fingerprint,
         name: if name.is_empty() {
             "Keyboard".into()
+        } else if values.get("ID_BUS") == Some(&"i8042")
+            && name.eq_ignore_ascii_case("AT Translated Set 2 keyboard")
+        {
+            "Built-in Keyboard".into()
         } else {
             name
         },
@@ -162,6 +175,10 @@ fn inspect(entry: fs::DirEntry) -> Option<Interface> {
 }
 
 fn eligible_from(candidates: Vec<Interface>) -> Vec<Interface> {
+    let candidates: Vec<_> = candidates
+        .into_iter()
+        .filter(|item| item.keys || item.anchor)
+        .collect();
     let mut keyboards = BTreeMap::new();
     for item in &candidates {
         if item.anchor {
@@ -192,13 +209,39 @@ fn eligible_from(candidates: Vec<Interface>) -> Vec<Interface> {
         .collect()
 }
 
-pub fn interfaces() -> io::Result<Vec<Interface>> {
+fn keyboard_inventory(candidates: Vec<Interface>) -> (Vec<Interface>, Vec<Interface>) {
+    // Separate HID functions of a shared receiver can belong to different devices.
+    let pointers: BTreeSet<_> = candidates
+        .iter()
+        .filter(|item| item.pointer)
+        .map(|item| (item.seat.clone(), item.owner.clone()))
+        .collect();
+    let previous = eligible_from(candidates.clone());
+    let keyboards = eligible_from(
+        candidates
+            .into_iter()
+            .filter(|item| !pointers.contains(&(item.seat.clone(), item.owner.clone())))
+            .collect(),
+    );
+    let excluded = previous
+        .into_iter()
+        .filter(|item| {
+            pointers.contains(&(item.seat.clone(), item.owner.clone()))
+                && !keyboards.iter().any(|keyboard| {
+                    keyboard.seat == item.seat && keyboard.fingerprint == item.fingerprint
+                })
+        })
+        .collect();
+    (keyboards, excluded)
+}
+
+pub fn interfaces() -> io::Result<(Vec<Interface>, Vec<Interface>)> {
     let mut candidates = fs::read_dir("/sys/class/input")?
         .filter_map(Result::ok)
         .filter_map(inspect)
         .collect::<Vec<_>>();
     candidates.sort_by_key(|item| (!item.anchor, item.node.clone()));
-    Ok(eligible_from(candidates))
+    Ok(keyboard_inventory(candidates))
 }
 
 #[cfg(test)]
@@ -211,6 +254,9 @@ mod tests {
             dev: 0,
             seat: "seat0".into(),
             anchor: true,
+            keys: true,
+            pointer: false,
+            owner: "/physical/usb1/keyboard".into(),
             parent: "/physical/usb1".into(),
             fingerprint: "device".into(),
             name: "Main".into(),
@@ -229,5 +275,58 @@ mod tests {
         assert_eq!(combined.len(), 2);
         assert_eq!(combined[1].name, "Main");
         assert_eq!(combined[0].fingerprint, combined[1].fingerprint);
+    }
+    #[test]
+    fn rejects_mouse_keyboard_on_same_hid_owner() {
+        let receiver: PathBuf = "/physical/receiver".into();
+        let keyboard = Interface {
+            node: "event0".into(),
+            dev: 0,
+            seat: "seat0".into(),
+            anchor: true,
+            keys: true,
+            pointer: false,
+            owner: receiver.join("keyboard"),
+            parent: receiver.clone(),
+            fingerprint: "receiver".into(),
+            name: "Keyboard".into(),
+        };
+        let mouse_keys = Interface {
+            node: "event1".into(),
+            owner: receiver.join("mouse"),
+            parent: "/physical/mouse".into(),
+            fingerprint: "mouse".into(),
+            name: "Mouse Keyboard".into(),
+            ..keyboard.clone()
+        };
+        let pointer = Interface {
+            node: "event2".into(),
+            anchor: false,
+            keys: false,
+            pointer: true,
+            ..mouse_keys.clone()
+        };
+        let (found, excluded) =
+            keyboard_inventory(vec![keyboard.clone(), mouse_keys.clone(), pointer.clone()]);
+        assert_eq!(
+            found.iter().map(|item| &item.node).collect::<Vec<_>>(),
+            [&keyboard.node]
+        );
+        assert_eq!(
+            excluded
+                .iter()
+                .map(|item| &item.fingerprint)
+                .collect::<Vec<_>>(),
+            [&mouse_keys.fingerprint]
+        );
+
+        let (shared, _) = keyboard_inventory(vec![
+            keyboard,
+            Interface {
+                parent: receiver,
+                ..pointer
+            },
+        ]);
+        assert_eq!(shared.len(), 1);
     }
 }

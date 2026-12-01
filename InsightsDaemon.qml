@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_5/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_5/ScreenTime.js" as ScreenTime
-import "ui/v2_0_0_dev_5" as UI
+import "ui/v2_0_0_dev_6/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_6/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_6" as UI
 
 Item {
     id: root
@@ -62,6 +62,7 @@ Item {
     readonly property string archiveLocation: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/dms/plugins/wellbeingInsights/archive.sqlite3"
     readonly property string keyboardState: keyboard.state
     readonly property var keyboardConnected: keyboard.connected
+    property var excludedKeyboardDevices: []
     property bool keyboardTracking: true
     property int keyboardInterval: 60
     readonly property string helperPath: decodeURIComponent(Qt.resolvedUrl("helper/main.py").toString().replace(/^file:\/\//, ""))
@@ -91,6 +92,8 @@ Item {
         keyboardTracking = pluginService.loadPluginData?.(pluginId, "keyboardTracking", true) !== false;
         const savedInterval = Number(pluginService.loadPluginData?.(pluginId, "keyboardInterval", 60) ?? 60);
         keyboardInterval = Number.isInteger(savedInterval) && savedInterval >= 1 && savedInterval <= 3600 ? savedInterval : 60;
+        const excluded = pluginService.loadPluginData?.(pluginId, "excludedKeyboardDevices", []);
+        excludedKeyboardDevices = Array.isArray(excluded) ? excluded : [];
         initialized = true;
         pluginService.setGlobalVar(pluginId, "controller", root);
         refreshToday();
@@ -108,6 +111,16 @@ Item {
         if (!Number.isInteger(value) || value < 1 || value > 3600) return;
         keyboardInterval = value;
         pluginService?.savePluginData?.(pluginId, "keyboardInterval", value);
+    }
+
+    function excludeKeyboardDevices(devices) {
+        if (!Array.isArray(devices)) return;
+        const additions = devices.filter(id => typeof id === "string"
+            && /^[a-f0-9]{64}$/.test(id) && !excludedKeyboardDevices.includes(id));
+        if (!additions.length) return;
+        excludedKeyboardDevices = [...excludedKeyboardDevices, ...additions];
+        pluginService?.savePluginData?.(pluginId, "excludedKeyboardDevices", excludedKeyboardDevices);
+        keyboardChanged();
     }
 
     function retryKeyboard() { keyboard.retry(); }
@@ -395,6 +408,8 @@ Item {
     }
 
     function requestOperation(request, key) {
+        if (request.operation === "keyboard_query")
+            request = Object.assign({}, request, {excluded_devices: excludedKeyboardDevices});
         queryTokens = Object.assign({}, queryTokens, {[key]: request.request_token});
         enqueue(Object.assign({today: localDate(), first_day: firstDayOfWeek}, request), key);
     }
@@ -421,7 +436,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_5/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_6/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -590,6 +605,7 @@ Item {
         locked: IdleService.isShellLocked || SessionService.locked || SessionService.lockedHint
         onSubmit: (request, key) => root.enqueue(request, key)
         onChanged: root.keyboardChanged()
+        onDevicesExcluded: devices => root.excludeKeyboardDevices(devices)
         onArchiveUnavailable: (operation, key) => root.actionFailed(operation,
             I18n.trFor(root.pluginId, "Keyboard counts could not be saved. Try again shortly."), key)
     }

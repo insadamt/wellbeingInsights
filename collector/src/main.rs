@@ -49,7 +49,7 @@ async fn report(
     last: &mut Value,
 ) -> Result<()> {
     let (state, connected) = keyboards.status();
-    let next = json!({"type": "status", "state": if allowed { state } else { "suspended" }, "connected": connected});
+    let next = json!({"type": "status", "state": if allowed { state } else { "suspended" }, "connected": connected, "excluded": keyboards.excluded});
     if next != *last {
         send(output, &next).await?;
         *last = next;
@@ -203,7 +203,7 @@ fn acl(grant: bool) -> Result<()> {
     if unsafe { libc::geteuid() } != 0 {
         return Err("Device ACL management needs an administrator".into());
     }
-    let candidates = discovery::interfaces()?;
+    let (candidates, _) = discovery::interfaces()?;
     for item in std::fs::read_dir("/dev/input")?.filter_map(std::result::Result::ok) {
         let node = item.path();
         let filename = item.file_name();

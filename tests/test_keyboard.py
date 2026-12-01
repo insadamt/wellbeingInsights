@@ -123,6 +123,23 @@ class KeyboardArchiveTests(unittest.TestCase):
         self.assertEqual(self.request("query", metric="openings")["current"]["total"], 3)
         self.assertTrue(json.loads(Path(recovery).read_text())["keyboard"]["keyboard_counts"])
 
+    def test_excluded_mouse_is_absent_from_catalog_and_totals(self):
+        self.collector()
+        self.batch(count=6)
+        self.batch(2, source=self.SECOND, count=4)
+        self.db.execute("UPDATE keyboard_sources SET name=? WHERE id=?",
+                        ("AT Translated Set 2 keyboard", self.FIRST))
+        self.db.commit()
+        excluded = {"excluded_devices": [self.SECOND]}
+        result = self.report(**excluded)
+        self.assertEqual(result["current"]["total"], 6)
+        self.assertEqual([(device["id"], device["name"]) for device in result["devices"]],
+                         [(self.FIRST, "Built-in Keyboard")])
+        self.assertIsNone(self.report(device=self.SECOND, **excluded)["current"]["total"])
+        self.assertEqual(self.report()["current"]["total"], 10)
+        self.request("keyboard_rename", device=self.FIRST, name="Laptop")
+        self.assertEqual(self.report(**excluded)["devices"][0]["name"], "Laptop")
+
     def test_repeat_only_batch_replay_and_legacy_backup_coverage(self):
         self.collector()
         self.batch(date=self.EARLIER)
