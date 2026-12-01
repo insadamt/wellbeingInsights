@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sqlite3
 import tempfile
+from device_registry import TABLES as DEVICE_TABLES
 import unittest
 from unittest.mock import patch
 
@@ -110,7 +111,7 @@ class KeyboardArchiveTests(unittest.TestCase):
         path = self.folder / "v6.json"
         self.request("backup", path=str(path))
         payload = json.loads(path.read_text())
-        self.assertEqual(payload["version"], 6)
+        self.assertEqual(payload["version"], 7)
         self.request("clear", confirm=True)
         self.request("restore", path=str(path), confirm=True)
         self.assertEqual(self.report()["current"]["total"], 5)
@@ -195,7 +196,7 @@ class KeyboardArchiveTests(unittest.TestCase):
         legacy = self.folder / "legacy.sqlite3"
         with closing(sqlite3.connect(legacy)) as old:
             self.db.backup(old)
-            for table in ("pointing_sources", "pointing_groups", "keyboard_receipt", *reversed(TABLES)):
+            for table in (*reversed(DEVICE_TABLES), "pointing_sources", "pointing_groups", "keyboard_receipt", *reversed(TABLES)):
                 old.execute(f"DROP TABLE {table}")
             old.execute("PRAGMA user_version=3")
         with patch.object(schema, "KEYBOARD_SCHEMA", (*schema.KEYBOARD_SCHEMA, "invalid ddl")):
@@ -207,4 +208,4 @@ class KeyboardArchiveTests(unittest.TestCase):
         with closing(connect(legacy)) as upgraded:
             self.assertEqual(upgraded.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(upgraded.execute("SELECT active FROM days").fetchone()[0], 80)
-        self.assertEqual({path.stat().st_mode & 0o777 for path in self.folder.glob("before-schema-6-*.sqlite3")}, {0o600})
+        self.assertEqual({path.stat().st_mode & 0o777 for path in self.folder.glob("before-schema-7-*.sqlite3")}, {0o600})

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added user-confirmed device setup, shared source assignments, connection timing, and explicit add, merge, edit, and separate controls.
+- New keyboard interfaces require approval through collector protocol 3. Schema-7 migration preserves existing approved devices and histories.
+
 - Added the Pointing Devices page with mouse and touchpad detection, live connection status, persistent names, and reversible groups.
 
 - Added confirmed deletion of individual keyboard devices and their history.

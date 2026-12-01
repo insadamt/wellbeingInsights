@@ -82,6 +82,7 @@ def prepare_imports(root, plugin, dms, common):
     for name in ("DMSService.qml", "IdleService.qml", "SessionService.qml", "CompositorService.qml"):
         shutil.copy2(plugin / "tests/fixtures/qs/Services" / name, root / "Services" / name)
     shutil.copy2(plugin / "tests/fixtures/startup_ui.qml", root / "shell.qml")
+    shutil.copy2(plugin / "tests/fixtures/DeviceSetupChecks.js", root / "DeviceSetupChecks.js")
     write_file(root, "Modals/FileBrowser/FileBrowserSurfaceModal.qml", 'import QtQuick\nItem {property string browserTitle;property string browserType;property string mode;property string defaultName;property var filters;property bool opened:false;signal accepted(var paths);signal rejected();function open(){opened=true;} function close(){opened=false;rejected();}}')
     write_file(root, "Modals/Common/ConfirmModal.qml", 'import QtQuick\nItem {property var options:null;function showWithOptions(value){options=value;}}')
 
@@ -130,6 +131,21 @@ def main():
         ):
             subprocess.run(["python3", str(plugin / "helper/main.py")], input=json.dumps(request),
                            env=env, text=True, capture_output=True, check=True)
+        # Seed a genuine v6-style approved catalog plus current and pending interface evidence.
+        seed = """from store import connect,archive_path
+from device_registry import migrate_legacy
+from device_presence import observe
+db=connect(archive_path())
+with db: migrate_legacy(db)
+connections=[]
+for source,kind,label in [('d'*64,'mouse','Fixture USB mouse'),('e'*64,'touchpad','Fixture touchpad'),('f'*64,'mouse','Pending Bluetooth mouse')]:
+ connections.append(dict(id=source,parent='a'*64,name=label,transport='bluetooth' if source=='f'*64 else 'usb',
+ interfaces=[dict(scope='pointing',source=source,name=label,kind=kind)]))
+observe(db,dict(session='a'*32,sequence=1,observed_at='2026-12-01T00:00:00+00:00',connections=connections))
+db.close()
+"""
+        subprocess.run(["python3", "-c", seed], env={**env, "PYTHONPATH": str(plugin / "helper")},
+                       text=True, capture_output=True, check=True)
         entries = []
         for app, color in (("app0", "red"), ("app1", "blue")):
             icon = root / f"{app}.svg"

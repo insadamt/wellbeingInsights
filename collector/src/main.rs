@@ -1,5 +1,6 @@
 // Runs a socket-activated collector lease. Device reads, authorization, and transport have separate owners.
 
+mod devices;
 mod discovery;
 mod hotplug;
 mod identity;
@@ -34,7 +35,7 @@ use tokio::{
 use zbus::Connection;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const PROTOCOL: u32 = 2;
+const PROTOCOL: u32 = 3;
 const TIMEOUT: Duration = Duration::from_secs(2);
 const BATCH_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -49,10 +50,11 @@ async fn report(
     keyboards: &Keyboards,
     allowed: bool,
     pointing: Option<Vec<pointing::PointingDevice<'_>>>,
+    connections: Option<Vec<devices::Connection>>,
     last: &mut Value,
 ) -> Result<()> {
     let (state, connected) = keyboards.status();
-    let next = json!({"type": "status", "state": if allowed { state } else { "suspended" }, "connected": connected, "excluded": keyboards.excluded, "pointing": pointing});
+    let next = json!({"type": "status", "state": if allowed { state } else { "suspended" }, "connected": connected, "excluded": keyboards.excluded, "pointing": pointing, "connections": connections, "observed_at": chrono::Utc::now().to_rfc3339()});
     if next != *last {
         send(output, &next).await?;
         *last = next;
@@ -90,6 +92,7 @@ async fn collect(
     let mut keyboards = Keyboards::default();
     let mut delivery = Delivery::default();
     let mut status = Value::Null;
+    let mut approved = std::collections::BTreeSet::<String>::new();
     let mut authorized = false;
     let mut suspended = false;
     let mut barrier = false;
@@ -100,16 +103,20 @@ async fn collect(
         if refresh {
             authorized = time::timeout(TIMEOUT, session.active()).await?? && !suspended;
             let mut devices = None;
+            let mut connections = None;
             if authorized {
                 let inventory = discovery::interfaces().ok();
                 if let Some(inventory) = inventory {
-                    devices = Some(inventory.pointing);
-                    keyboards.refresh(
-                        inventory.keyboards,
-                        &inventory.excluded,
+                    connections = Some(devices::inventory(
+                        &inventory.sources,
+                        &inventory.keyboards,
                         &session.seat,
                         &salt,
-                    );
+                    ));
+                    devices = Some(inventory.pointing);
+                    let candidates =
+                        devices::approved_readers(inventory.keyboards, &approved, &salt);
+                    keyboards.refresh(candidates, &inventory.excluded, &session.seat, &salt);
                 } else {
                     keyboards.close();
                 }
@@ -120,10 +127,18 @@ async fn collect(
             let pointing = devices
                 .as_ref()
                 .map(|interfaces| pointing::inventory(interfaces, &session.seat, &salt));
-            report(&mut output, &keyboards, authorized, pointing, &mut status).await?;
+            report(
+                &mut output,
+                &keyboards,
+                authorized,
+                pointing,
+                connections,
+                &mut status,
+            )
+            .await?;
             refresh = false;
         }
-        let mut control = (&mut input).take(4096 - command_buffer.len() as u64);
+        let mut control = (&mut input).take(32768 - command_buffer.len() as u64);
         tokio::select! { biased;
             update = changes.next() => {
                 let update = update.ok_or("Session service disappeared")??;
@@ -140,6 +155,16 @@ async fn collect(
                 command_buffer.clear();
                 match request {
                     Request::Ack { sequence } => delivery.ack(sequence),
+                    Request::Configure { sources } => {
+                        if sources.len() > 256 || sources.iter().any(|source| source.len() != 64 ||
+                            !source.bytes().all(|byte| byte.is_ascii_hexdigit())) {
+                            return Err("Invalid device approval".into());
+                        }
+                        // Close removed readers before any more queued input can be consumed.
+                        keyboards.close();
+                        approved = sources.into_iter().collect();
+                        refresh = true;
+                    }
                     Request::SetInterval { seconds } => {
                         if !(1..=3600).contains(&seconds) { return Err("Invalid interval".into()); }
                         batch_clock = time::interval_at(time::Instant::now() + Duration::from_secs(seconds), Duration::from_secs(seconds));

@@ -1,11 +1,12 @@
 // Isolated real-daemon checks for compact dashboard, window lifecycle, paging, grouping and bounded chart surfaces.
+import "DeviceSetupChecks.js" as DeviceChecks
 import QtQuick
 import Quickshell
 import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v2_0_0_dev_9" as UI
+import "Plugin/ui/v2_0_0_dev_10" as UI
 
 ShellRoot {
     id: root
@@ -464,54 +465,8 @@ ShellRoot {
                     root.view.switchArea("devices");
                     keyboard.managing = true;
                     root.stage = 142;
-                } else if (root.stage === 142) {
-                    const keyboard = root.locate(root.view, item => item.objectName === "digitalActivityKeyboard");
-                    const button = root.locate(keyboard, item => item.objectName === "keyboardDeleteDevice");
-                    const confirmation = root.locate(keyboard, item => item.objectName === "keyboardDeleteConfirmation");
-                    if (!button || !confirmation || !keyboard.report) return;
-                    button.clicked();
-                    if (!confirmation.options?.danger || keyboard.catalog.length !== 1)
-                        throw new Error("Device was not protected by a confirmation");
-                    confirmation.options.onConfirm();
-                    root.stage = 143;
-                } else if (root.stage === 143) {
-                    const keyboard = root.locate(root.view, item => item.objectName === "digitalActivityKeyboard");
-                    if (keyboard.catalog.length || keyboard.report?.current.total !== null) return;
-                    root.view.navigate("pointing");
-                    root.stage = 144;
-                } else if (root.stage === 144) {
-                    const page = root.locate(root.view, item => item.objectName === "digitalActivityPointing");
-                    if (page?.devices.length !== 2) return;
-                    const management = root.locate(page, item => item.pointing === true);
-                    if (!management || root.view.currentArea !== "devices"
-                            || !root.locate(page, item => item.text === "Mouse · Status unavailable")
-                            || !root.locate(page, item => item.text === "Touchpad · Status unavailable"))
-                        throw new Error("Pointing Devices did not render both types with explicit status");
-                    management.submitted({operation: "pointing_merge", name: "Desk", members: page.devices.map(device => device.id)});
-                    root.stage = 145;
-                } else if (root.stage === 145) {
-                    const page = root.locate(root.view, item => item.objectName === "digitalActivityPointing");
-                    const group = page.devices.find(device => device.members);
-                    if (!group) return;
-                    const management = root.locate(page, item => item.pointing === true);
-                    management.submitted({operation: "pointing_rename", name: "Desktop controls", device: group.id});
-                    root.stage = 146;
-                } else if (root.stage === 146) {
-                    const page = root.locate(root.view, item => item.objectName === "digitalActivityPointing");
-                    const group = page.devices.find(device => device.name === "Desktop controls");
-                    if (!group) return;
-                    const management = root.locate(page, item => item.pointing === true);
-                    management.submitted({operation: "pointing_unmerge", device: group.id});
-                    root.stage = 147;
-                } else if (root.stage === 147) {
-                    const page = root.locate(root.view, item => item.objectName === "digitalActivityPointing");
-                    if (page.devices.some(device => device.members)) return;
-                    root.view.switchArea("wellbeing");
-                    root.view.switchArea("devices");
-                    if (root.view.currentSection !== "pointing")
-                        throw new Error("Devices lost the Pointing Devices destination");
-                    console.warn("STARTUP_UI_PASS", "compact dashboard; Today/app routing; calendar; minimize/restore; 150-row cache; merge preview/confirm/individual separation; bounded long chart; narrow/reduced motion; data controls; window release");
-                    Qt.quit();
+                } else if (root.stage >= 142) {
+                    DeviceChecks.step(root);
                 }
             } catch (error) { console.error("STARTUP_UI_FAIL", root.stage, String(error), error.stack); Qt.exit(1); }
         }

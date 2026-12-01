@@ -354,6 +354,7 @@ DashTabComponent {
             sourceComponent: KeyboardPage {
                 controller: root.controller
                 live: root.live && root.currentSection === "keyboard"
+                onCollectorSetupRequested: root.navigate("tracking")
             }
         }
         Loader {
@@ -365,6 +366,7 @@ DashTabComponent {
             sourceComponent: PointingPage {
                 controller: root.controller
                 live: root.live && root.currentSection === "pointing"
+                onCollectorSetupRequested: root.navigate("tracking")
             }
         }
         Loader {

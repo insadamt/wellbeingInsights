@@ -11,7 +11,9 @@ from keyboard_store import REPEAT_SCHEMA, SCHEMA as KEYBOARD_SCHEMA
 
 from pointing_store import SCHEMA as POINTING_SCHEMA
 
-SCHEMA_VERSION = 6
+from device_registry import SCHEMA as DEVICE_SCHEMA, migrate_legacy
+
+SCHEMA_VERSION = 7
 
 
 def identity_id(raw_id):
@@ -27,11 +29,11 @@ def ensure_source(db, raw_id):
 
 def upgrade(db, path):
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, 1, 2, 3, 4, 5, SCHEMA_VERSION):
+    if version not in (0, 1, 2, 3, 4, 5, 6, SCHEMA_VERSION):
         raise ValueError("Unsupported archive schema version")
     if version == SCHEMA_VERSION:
         return
-    if version in (1, 2, 3, 4, 5):
+    if version in (1, 2, 3, 4, 5, 6):
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
         recovery = Path(path).with_name(f"before-schema-{SCHEMA_VERSION}-{stamp}.sqlite3")
         with closing(sqlite3.connect(recovery)) as target:
@@ -56,8 +58,12 @@ def upgrade(db, path):
         if version < 5:
             for statement in REPEAT_SCHEMA:
                 db.execute(statement)
-        for statement in POINTING_SCHEMA:
+        if version < 6:
+            for statement in POINTING_SCHEMA:
+                db.execute(statement)
+        for statement in DEVICE_SCHEMA:
             db.execute(statement)
+        migrate_legacy(db)
         db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 

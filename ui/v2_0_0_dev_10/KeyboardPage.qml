@@ -8,6 +8,7 @@ import "Presentation.js" as Dates
 Item {
     id: root
     objectName: "digitalActivityKeyboard"
+    signal collectorSetupRequested()
     property var controller: null
     property bool live: false
     property bool managing: false
@@ -22,7 +23,7 @@ Item {
     readonly property bool measured: (report?.current?.observed_days ?? 0) > 0
     readonly property var connected: controller?.keyboardConnected ?? []
     readonly property var devices: catalog.map(item => {
-        const available = item.members ? item.members.some(id => connected.includes(id)) : connected.includes(item.id);
+        const available = item.sources ? item.sources.some(id => connected.includes(id)) : item.members ? item.members.some(id => connected.includes(id)) : connected.includes(item.id);
         return Object.assign({}, item, {label: available ? item.name : I18n.trFor("wellbeingInsights", "%1 (disconnected)").arg(item.name)});
     })
     readonly property var collectorMessages: ({
@@ -67,7 +68,7 @@ Item {
         }
     }
     function handleEscape() {
-        if (managing) return management.handleEscape();
+        if (managing) { if (!management.handleEscape()) managing = false; return true; }
         if (period.editorOpen) { period.cancelEditor(); return true; }
         return false;
     }
@@ -84,18 +85,7 @@ Item {
         function onResultsChanged() { root.accept(); }
         function onKeyboardChanged() { root.refresh(); }
         function onArchiveChanged() { if (!root.controller?.results.keyboardReport) root.refresh(); }
-        function onActionCompleted(operation, result, key) {
-            if (key !== management.pending) return;
-            management.pending = "";
-            management.reset();
-            root.deviceId = result.selection;
-            root.refresh();
-        }
-        function onActionFailed(operation, message, key) {
-            if (key !== management.pending) return;
-            management.pending = "";
-            management.error = message;
-        }
+
     }
 
     DFlickable {
@@ -114,6 +104,11 @@ Item {
                 text: I18n.trFor("wellbeingInsights", "Keyboard")
                 font.pixelSize: Theme.fontSizeLarge
                 font.weight: Theme.fontWeightMedium
+            }
+            DButton {
+                text: I18n.trFor("wellbeingInsights", "Add device")
+                iconName: "add"
+                onClicked: { root.managing = true; management.begin("add", null); }
             }
             Row {
                 width: parent.width
@@ -214,23 +209,14 @@ Item {
             KeyboardHeatmap { width: parent.width; visible: !period.editorOpen; counts: root.report?.current?.counts ?? {}; observed: root.measured }
         }
     }
-    DFlickable {
+    DeviceHub {
+        id: management
         anchors.fill: parent
-        contentWidth: width
-        contentHeight: management.implicitHeight
         visible: root.managing
-        clip: true
-
-        DeviceManagement {
-            id: management
-            width: parent.width
-            devices: root.catalog
-            connected: root.connected
-            onBack: root.managing = false
-            onSubmitted: request => {
-                error = "";
-                pending = root.controller.runAction(request.operation, "", true, request);
-            }
-        }
+        live: root.live && root.managing
+        controller: root.controller
+        showBack: true
+        onBackRequested: root.managing = false
+        onCollectorSetupRequested: root.collectorSetupRequested()
     }
 }

@@ -305,6 +305,7 @@ fn keyboard_inventory(candidates: Vec<Interface>) -> (Vec<Interface>, Vec<Interf
 #[derive(Default)]
 pub struct Inventory {
     pub keyboards: Vec<Interface>,
+    pub sources: Vec<Interface>,
     pub excluded: Vec<Interface>,
     pub pointing: Vec<Interface>,
 }
@@ -334,9 +335,12 @@ pub fn interfaces() -> io::Result<Inventory> {
         .collect::<Vec<_>>();
     candidates.sort_by_key(|item| (!item.anchor, item.node.clone()));
     let pointing = pointing_inventory(&candidates);
-    let (keyboards, excluded) = keyboard_inventory(candidates);
+    let (keyboards, excluded) = keyboard_inventory(candidates.clone());
+    let _ = keyboards;
+    let keyboards = eligible_from(candidates.clone());
     Ok(Inventory {
         keyboards,
+        sources: candidates,
         excluded,
         pointing,
     })

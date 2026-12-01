@@ -15,6 +15,8 @@ from store import archive_path, connect, ingest, metadata, parse_date, set_metad
 from keyboard_store import begin as keyboard_begin, delete_device as keyboard_delete, manage as keyboard_manage, record as keyboard_record
 from keyboard_reports import query as keyboard_query
 from pointing_store import catalog as pointing_catalog, manage as pointing_manage, record as pointing_record
+from device_registry import manage as device_manage
+from device_presence import observe as device_observe, catalog as device_catalog
 from transfer import backup, export_csv, restore, clear_archive
 
 
@@ -28,7 +30,9 @@ def execute(db, request):
         return query(db, request)
     if operation == "app_query":
         return app_query(db, request)
-    operations = {"app_list": app_page, "catalog_list": catalog_page, "catalog_sources": source_page,
+    if operation in ("device_add", "device_assign", "device_update", "device_merge", "device_separate"):
+        return device_manage(db, request)
+    operations = {"device_observe": device_observe, "device_catalog": device_catalog,"app_list": app_page, "catalog_list": catalog_page, "catalog_sources": source_page,
                   "catalog_update": update_metadata, "suggestions": suggestions, "dismiss_suggestion": dismiss_suggestion,
                   "merge_preview": merge_preview, "merge": merge_apps, "undo_merge": undo_merge, "merged_groups": merged_groups,
                   "update_group": update_group, "remove_group_member": remove_group_member,

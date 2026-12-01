@@ -38,7 +38,7 @@ def connect(path):
 def relay(client, control):
     with selectors.DefaultSelector() as sources:
         sources.register(client, selectors.EVENT_READ, (client.fileno(), bytearray(), LIMIT))
-        sources.register(control, selectors.EVENT_READ, (control, bytearray(), 4096))
+        sources.register(control, selectors.EVENT_READ, (control, bytearray(), 32768))
         for_event = {control: client.sendall, client.fileno(): sys.stdout.buffer.write}
         while True:
             for key, _ in sources.select():
@@ -59,7 +59,7 @@ def relay(client, control):
 def main():
     try:
         with connect(SOCKET_PATH) as client:
-            hello = {"type": "hello", "version": 2, "session": os.environ.get("XDG_SESSION_ID", "")}
+            hello = {"type": "hello", "version": 3, "session": os.environ.get("XDG_SESSION_ID", "")}
             client.sendall((json.dumps(hello) + "\n").encode())
             relay(client, sys.stdin.fileno())
     except OSError as error:

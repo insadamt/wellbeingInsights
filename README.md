@@ -113,11 +113,15 @@ Updating the DMS plugin uses DMS's normal Git update. If a Devices page reports 
 
 See the [technical report and manual checklist](docs/keyboard-v2-validation.md) for live acceptance.
 
-## Pointing Devices
+## Device setup and connections
 
-**Devices → Pointing Devices** lists detected mice and touchpads with their connection status. Connect a device and it appears automatically. The catalog retains disconnected devices, names, and groups across DMS restarts. Rename an individual device or group, merge two or more devices, and unmerge to recover each device and its saved name. A group shows as connected when any member is connected.
+Use **Add device** from Keyboard or Pointing Devices to review detected connections. Expand **Interfaces** to select individual input sources, or select related interfaces explicitly for a composite device. Confirm the name and type, then add an independent device or merge the selection into an existing one. Suggestions require your confirmation. Newly detected keyboard sources start recording after approval. Existing devices keep their approved assignments during upgrade.
 
-Pointing detection uses the same Rust companion and **Settings → Tracking & limits** pause control as Keyboard. The updated companion reads Linux device metadata for this inventory. Serial-less USB hardware uses its physical connection path, so moving such a device to another port can create a new identity. See the [validation report and manual checklist](docs/pointing-v2-validation.md).
+Device management can rename a device, change its type, merge saved devices, or separate connections. Historical keyboard counts remain attached to their original sources. Correcting a mouse's type stops its keyboard interfaces from contributing future keyboard counts.
+
+Connection details show current status, Connected since or Detected since, and Last connected. Detection gaps from locking, pausing, collector loss, or restart show Status unavailable. Earlier timestamps remain unknown. For USB receivers, choose **2.4 GHz dongle** during setup to distinguish receiver availability from the peripheral's power state.
+
+The updated companion uses protocol 3. Open **Settings → Tracking & limits → Update device collector** after upgrading the plugin. Earlier companions require this update before collection resumes. See the [validation report and manual checklist](docs/pointing-v2-validation.md).
 
 ## Archive, snapshots, and data controls
 
@@ -135,12 +139,12 @@ CSV has its own period/calendar selection inside Archive, initially seeded from 
 
 The available actions are:
 
-- **Save JSON backup:** version-6 JSON includes pointing device identities, names and groups alongside the existing Keyboard and Wellbeing data and icon assets. An existing destination is replaced atomically.
-- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–5 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Pointing identities require version 6. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
+- **Save JSON backup:** version-7 JSON includes approved devices, source assignments, and connection timing alongside the existing Keyboard and Wellbeing data and icon assets. An existing destination is replaced atomically.
+- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–6 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Legacy pointing identities require version 6. User-confirmed assignments and connection timing require version 7. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
 - **Export selected period as CSV:** exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
 - **Clear plugin archive:** confirmation deletes usage, catalog, combinations, snapshots, and managed icons. DMS history and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync.
 
-The first helper operation upgrades schemas 1–4 to schema 5 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
+The first helper operation upgrades schemas 1–6 to schema 7 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
 
 ## Limits
 
@@ -161,7 +165,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_9/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_10/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
@@ -179,7 +183,7 @@ Version 0.8.1's navigation/resource regression ran 100 open/close cycles and ten
 - [ ] Switch metrics via the keyboard and pointer. Check today and a longer period, rankings and progress bars, app details, and the compact dashboard. Reopen the window and restart DMS to check persistence.
 - [ ] In the dashboard tab, enter edit mode; add, remove, rearrange, and resize the activity widgets. Check Screen time and App switches together, change Top apps sorting, and verify the layout and sort survive a DMS restart. Check the weekly bars for missing and zero-activity days.
 - [ ] Compare a tracked zero with a date before the upgrade. Check the chart gap, empty state, and unavailable comparison on the earlier date.
-- [ ] Combine two apps with counts, inspect individual sources, separate or unmerge, and round-trip a v6 backup. Restore a v2 backup in an isolated profile and check that event history is unavailable.
+- [ ] Combine two apps with counts, inspect individual sources, separate or unmerge, and round-trip a v7 backup. Restore a v2 backup in an isolated profile and check that event history is unavailable.
 - [ ] On a fresh profile, test the GitHub install, native DMS update and remove, and launcher visibility after removal.
 
 - [ ] Switch all destinations; inspect an app in Apps and return with search, scroll, and selection preserved.

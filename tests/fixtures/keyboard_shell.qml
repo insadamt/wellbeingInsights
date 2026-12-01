@@ -37,14 +37,14 @@ ShellRoot {
             if (fixture.stage === 0 && fixture.writes === 1 && daemon.pointingConnected?.length === 2) {
                 daemon.setKeyboardInterval(1);
                 fixture.query("first");
-                daemon.requestOperation({operation:"pointing_catalog", request_token:"inventory"}, "fixturePointing");
+                daemon.requestOperation({operation:"device_catalog", request_token:"inventory"}, "fixturePointing");
                 fixture.stage = 1;
             } else if (fixture.stage === 1 && report?.request_token === "first"
                     && daemon.pointingConnected?.length === 1 && daemon.results.fixturePointing?.request_token === "inventory") {
                 if (report.current.total !== 5 || daemon.keyboardState !== "tracking") { Qt.exit(1); return; }
-                const devices = daemon.results.fixturePointing.devices;
+                const devices = daemon.results.fixturePointing.connections;
                 if (devices.length !== 2 || !daemon.pointingConnected.includes("e".repeat(64))
-                        || !devices.some(device => device.kind === "mouse")) { Qt.exit(1); return; }
+                        || !devices.some(device => device.suggested_kind === "mouse")) { Qt.exit(1); return; }
                 SessionService.locked = true;
                 fixture.stage = 2;
             } else if (fixture.stage === 2 && daemon.keyboardState === "suspended") {

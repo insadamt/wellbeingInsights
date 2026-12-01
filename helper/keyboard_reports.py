@@ -17,7 +17,7 @@ def device_catalog(db, excluded):
        END label, group_id, keyboard_groups.name group_name
        FROM keyboard_sources LEFT JOIN keyboard_groups ON group_id=keyboard_groups.id
        ORDER BY label COLLATE NOCASE,keyboard_sources.id"""):
-        if row["id"] in excluded:
+        if row["id"] in excluded or db.execute("SELECT 1 FROM device_links WHERE scope='keyboard' AND source=?", (row["id"],)).fetchone():
             continue
         source = {"id": row["id"], "name": row["label"], "group": row["group_id"]}
         devices.append(source)
@@ -25,10 +25,15 @@ def device_catalog(db, excluded):
             key = "group:" + str(row["group_id"])
             group = groups.setdefault(key, {"id": key, "name": row["group_name"], "members": []})
             group["members"].append(source["id"])
-    return list(groups.values()) + devices
+    logical = [{"id": "device:" + row["id"], "name": row["name"], "group": None,
+        "sources": [source[0] for source in db.execute("SELECT source FROM device_links WHERE scope='keyboard' AND device=?", (row["id"],))]} for row in db.execute(
+        "SELECT id,name FROM device_entities WHERE kind='keyboard' ORDER BY name COLLATE NOCASE")]
+    return logical + list(groups.values()) + devices
 
 
 def source_filter(device):
+    if device.startswith("device:"):
+        return " AND source IN (SELECT source_key FROM keyboard_sources JOIN device_links ON scope='keyboard' AND keyboard_sources.id=device_links.source WHERE device=?)", (opaque(device[7:]),)
     if not device:
         return "", ()
     if device.startswith("group:"):

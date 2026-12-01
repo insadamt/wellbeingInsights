@@ -1,7 +1,7 @@
 // Numeric regression checks for bounded interpolation and faithful calendar gaps; no rendering required.
 import QtQuick
 import QtTest
-import "../ui/v2_0_0_dev_9/Curve.js" as Curve
+import "../ui/v2_0_0_dev_10/Curve.js" as Curve
 
 TestCase {
     name: "WellbeingCurve"

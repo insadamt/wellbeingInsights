@@ -20,6 +20,20 @@ Item {
         : !pointingSupported ? "incompatible"
         : ["tracking", "no_keyboard"].includes(state) ? "unavailable" : state
     property string session: ""
+    property int observationSequence: 0
+    property var approvedSources: null
+    signal deviceSnapshot(var request)
+    function observeDevices(connections, observedAt) {
+        if (!session) return;
+        deviceSnapshot({operation: "device_observe", session: session,
+            sequence: ++observationSequence, observed_at: observedAt || new Date().toISOString(),
+            connections: connections});
+    }
+    function configure(sources) {
+        if (!session || JSON.stringify(sources) === JSON.stringify(approvedSources)) return;
+        approvedSources = sources;
+        transport.write(JSON.stringify({type: "configure", sources: sources}) + "\n");
+    }
     property bool registered: false
     property var batch: null
     property int lastSequence: 0
@@ -49,6 +63,7 @@ Item {
     onLockedChanged: {
         if (locked) {
             pointing = null;
+            observeDevices(null);
             send("suspend");
         } else if (archiveKey === "") {
             if (transport.running && session) send("resume");
@@ -75,6 +90,7 @@ Item {
         try { message = JSON.parse(line); } catch (_) { transport.running = false; return; }
         if (message.type === "status") {
             collectorState = message.state;
+            if (session) observeDevices(enabledForPlugin && !locked ? message.connections ?? null : null, message.observed_at);
             if (enabledForPlugin && state !== "archive_error") state = collectorState;
             connected = message.connected ?? [];
             if (session && enabledForPlugin && !locked) {
@@ -86,9 +102,11 @@ Item {
                 }
             }
             if (session && message.excluded?.length) devicesExcluded(message.excluded);
-        } else if (message.type === "hello" && message.version === 2) {
+        } else if (message.type === "hello" && message.version === 3) {
             if (!transport.running || (archiveKey && !waitingBarrier)) return;
             session = message.session;
+            observationSequence = 0;
+            approvedSources = null;
             transport.write(JSON.stringify({type: "set_interval", seconds: intervalSeconds}) + "\n");
             lastSequence = 0;
             writing = true;
@@ -207,6 +225,8 @@ Item {
         stdinEnabled: true
         stdout: SplitParser { onRead: line => root.handle(line) }
         onExited: {
+            root.observeDevices(null);
+            root.approvedSources = null;
             root.connected = [];
             root.pointing = null;
             root.pointingSupported = true;
