@@ -1,8 +1,9 @@
-// Edits physical keyboard labels and reversible group membership through the shared archive queue.
+// Manages physical keyboard labels, deletion, and reversible group membership through the shared archive queue.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import qs.Modals.Common
 
 Column {
     id: root
@@ -36,6 +37,20 @@ Column {
         if (editing || selecting) reset();
         else back();
         return true;
+    }
+
+    ConfirmModal { id: confirmDelete; objectName: "keyboardDeleteConfirmation" }
+
+    function confirmDeviceDeletion(device, connected) {
+        confirmDelete.showWithOptions({
+            title: I18n.trFor("wellbeingInsights", "Delete %1?").arg(device.name),
+            message: connected
+                ? I18n.trFor("wellbeingInsights", "Deletes this keyboard’s press and repeat history. The connected keyboard will appear again with fresh counts.")
+                : I18n.trFor("wellbeingInsights", "Deletes this keyboard’s press and repeat history."),
+            confirmText: I18n.trFor("wellbeingInsights", "Delete"),
+            danger: true,
+            onConfirm: () => root.submitted({operation: "keyboard_delete", device: device.id})
+        });
     }
 
     Row {
@@ -128,6 +143,14 @@ Column {
                         iconName: "edit"
                         tooltipText: I18n.trFor("wellbeingInsights", "Rename %1").arg(card.modelData.name)
                         onClicked: root.showRename(card.modelData)
+                    }
+                    DActionButton {
+                        visible: !root.selecting && !card.isGroup
+                        enabled: !root.pending
+                        objectName: "keyboardDeleteDevice"
+                        iconName: "delete"
+                        tooltipText: I18n.trFor("wellbeingInsights", "Delete %1").arg(card.modelData.name)
+                        onClicked: root.confirmDeviceDeletion(card.modelData, card.isConnected)
                     }
                     DActionButton {
                         visible: !root.selecting && card.isGroup

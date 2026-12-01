@@ -17,11 +17,11 @@ def check(fixture, pass_marker, timeout):
         (temp / "plugin").mkdir()
         for name in ("InsightsDaemon.qml", "Format.js"):
             shutil.copy2(root / name, temp / "plugin" / name)
-        (temp / "plugin/ui/v2_0_0_dev_6").mkdir(parents=True)
+        (temp / "plugin/ui/v2_0_0_dev_7").mkdir(parents=True)
         for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml", "KeyboardCollector.qml"):
-            shutil.copy2(root / "ui/v2_0_0_dev_6" / name, temp / "plugin/ui/v2_0_0_dev_6" / name)
-        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_6/InsightsWindow.qml")
-        (temp / "plugin/ui/v2_0_0_dev_6/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
+            shutil.copy2(root / "ui/v2_0_0_dev_7" / name, temp / "plugin/ui/v2_0_0_dev_7" / name)
+        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_7/InsightsWindow.qml")
+        (temp / "plugin/ui/v2_0_0_dev_7/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
         shutil.copytree(root / "helper", temp / "plugin/helper", ignore=shutil.ignore_patterns("__pycache__"))
         if fixture == "keyboard_shell":
             shutil.copy2(root / "tests/fixtures/keyboard_client.py", temp / "plugin/helper/keyboard_client.py")

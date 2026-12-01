@@ -5,7 +5,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v2_0_0_dev_6" as UI
+import "Plugin/ui/v2_0_0_dev_7" as UI
 
 ShellRoot {
     id: root
@@ -461,6 +461,22 @@ ShellRoot {
                     if (root.view.currentSection !== "tracking") throw new Error("Settings selection was lost");
                     root.view.switchArea("wellbeing");
                     if (root.view.currentSection !== "insights") throw new Error("Wellbeing route was lost");
+                    root.view.switchArea("devices");
+                    keyboard.managing = true;
+                    root.stage = 142;
+                } else if (root.stage === 142) {
+                    const keyboard = root.locate(root.view, item => item.objectName === "digitalActivityKeyboard");
+                    const button = root.locate(keyboard, item => item.objectName === "keyboardDeleteDevice");
+                    const confirmation = root.locate(keyboard, item => item.objectName === "keyboardDeleteConfirmation");
+                    if (!button || !confirmation || !keyboard.report) return;
+                    button.clicked();
+                    if (!confirmation.options?.danger || keyboard.catalog.length !== 1)
+                        throw new Error("Device was not protected by a confirmation");
+                    confirmation.options.onConfirm();
+                    root.stage = 143;
+                } else if (root.stage === 143) {
+                    const keyboard = root.locate(root.view, item => item.objectName === "digitalActivityKeyboard");
+                    if (keyboard.catalog.length || keyboard.report?.current.total !== null) return;
                     console.warn("STARTUP_UI_PASS", "compact dashboard; Today/app routing; calendar; minimize/restore; 150-row cache; merge preview/confirm/individual separation; bounded long chart; narrow/reduced motion; data controls; window release");
                     Qt.quit();
                 }

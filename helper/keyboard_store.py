@@ -141,6 +141,24 @@ def record(db, request):
     return {"changed": changed}
 
 
+def delete_device(db, request):
+    if request.get("confirm") is not True:
+        raise ValueError("Deletion requires explicit confirmation")
+    target = opaque(request["device"])
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        deleted = db.execute("DELETE FROM keyboard_sources WHERE id=? RETURNING group_id", (target,)).fetchone()
+        if deleted is None:
+            raise ValueError("Keyboard no longer available")
+        group = deleted["group_id"]
+        if group is not None:
+            remaining = db.execute("SELECT COUNT(*) FROM keyboard_sources WHERE group_id=?", (group,)).fetchone()[0]
+            if remaining < 2:
+                db.execute("UPDATE keyboard_sources SET group_id=NULL WHERE group_id=?", (group,))
+                db.execute("DELETE FROM keyboard_groups WHERE id=?", (group,))
+    return {"selection": ""}
+
+
 def manage(db, request):
     operation = request["operation"]
     with db:

@@ -123,6 +123,26 @@ class KeyboardArchiveTests(unittest.TestCase):
         self.assertEqual(self.request("query", metric="openings")["current"]["total"], 3)
         self.assertTrue(json.loads(Path(recovery).read_text())["keyboard"]["keyboard_counts"])
 
+    def test_deleting_one_keyboard_removes_both_metrics_and_preserves_group_peer(self):
+        self.collector()
+        self.batch(count=4)
+        self.batch(2, source=self.SECOND, count=6)
+        self.request("keyboard_record", session=self.SESSION, sequence=3, devices=[
+            {"id": self.FIRST, "name": "Keyboard", "hours": [
+                {"date": self.TODAY, "hour": 2, "utc_offset": 3600, "counts": {}, "repeats": {"30": 8}},
+            ]}
+        ])
+        self.request("keyboard_merge", members=[self.FIRST, self.SECOND], name="Pair")
+        with self.assertRaisesRegex(ValueError, "confirmation"):
+            self.request("keyboard_delete", device=self.FIRST)
+        self.assertEqual(self.report(keyboard_metric="repeats")["current"]["total"], 8)
+        self.request("keyboard_delete", device=self.FIRST, confirm=True)
+        report = self.report()
+        self.assertEqual(report["current"]["total"], 6)
+        self.assertEqual([device["id"] for device in report["devices"]], [self.SECOND])
+        self.assertIsNone(report["devices"][0]["group"])
+        self.assertIsNone(self.report(keyboard_metric="repeats")["current"]["total"])
+
     def test_excluded_mouse_is_absent_from_catalog_and_totals(self):
         self.collector()
         self.batch(count=6)

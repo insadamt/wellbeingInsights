@@ -150,8 +150,8 @@ Item {
         barrierTimeout.stop();
         const item = archiveQueue[0];
         archiveQueue = archiveQueue.slice(1);
-        if (["clear", "restore"].includes(item.request.operation)) {
-            // A destructive action retires the session whose receipt is about to be removed.
+        if (["clear", "restore", "keyboard_delete"].includes(item.request.operation)) {
+            // Retire the session so its queued data cannot restore deleted history.
             session = "";
             registered = false;
             transport.running = false;

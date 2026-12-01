@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_6/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_6/ScreenTime.js" as ScreenTime
-import "ui/v2_0_0_dev_6" as UI
+import "ui/v2_0_0_dev_7/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_7/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_7" as UI
 
 Item {
     id: root
@@ -436,7 +436,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_6/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_7/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -476,7 +476,7 @@ Item {
         const actionToken = "action:" + (++actionSerial);
         const request = Object.assign({operation: operation, path: path, confirm: confirmed,
                                       today: localDate()}, range || {});
-        if (["backup", "restore", "clear"].includes(operation)) keyboard.archive(request, actionToken);
+        if (["backup", "restore", "clear", "keyboard_delete"].includes(operation)) keyboard.archive(request, actionToken);
         else enqueue(request, actionToken);
         return actionToken;
     }
@@ -587,6 +587,7 @@ Item {
                 synchronize();
             }
             actionCompleted(activeTask.request.operation, result, activeTask.key);
+            if (activeTask.request.operation === "keyboard_delete") keyboardChanged();
         }
     }
 
