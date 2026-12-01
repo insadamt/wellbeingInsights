@@ -14,11 +14,10 @@ Item {
     property bool managing: false
     property var selection: ({kind: "day", anchor: Dates.dateKey(new Date())})
     property string keyboardMetric: "presses"
-    readonly property var metricValues: ["presses", "repeats", "holds"]
+    readonly property var metricValues: ["presses", "repeats"]
     readonly property var metricLabels: [
         I18n.trFor("wellbeingInsights", "Key presses"),
-        I18n.trFor("wellbeingInsights", "Key repeats"),
-        I18n.trFor("wellbeingInsights", "Key holds")
+        I18n.trFor("wellbeingInsights", "Key repeats")
     ]
     property string deviceId: ""
     property string token: ""

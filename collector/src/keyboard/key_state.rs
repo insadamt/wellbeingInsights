@@ -1,4 +1,4 @@
-// Classifies evdev input into separate press, repeat, and completed-hold events.
+// Classifies evdev input and estimates repeats for held modifiers without native repeats.
 
 use evdev::{EventType, InputEvent, KeyCode};
 use std::{
@@ -10,15 +10,29 @@ use std::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyActivity {
     Press(u16),
-    Repeat(u16),
-    Hold(u16),
+    Repeat(u16, u64),
 }
 
 static KEY_CODES: LazyLock<[bool; 768]> = LazyLock::new(|| {
     std::array::from_fn(|code| format!("{:?}", KeyCode(code as u16)).starts_with("KEY_"))
 });
 
-const HOLD_THRESHOLD: Duration = Duration::from_millis(500);
+const REPEAT_DELAY: Duration = Duration::from_millis(500);
+const REPEAT_INTERVAL_MS: u128 = 33;
+
+fn estimates_modifier_repeats(key: KeyCode) -> bool {
+    matches!(
+        key,
+        KeyCode::KEY_LEFTCTRL
+            | KeyCode::KEY_RIGHTCTRL
+            | KeyCode::KEY_LEFTSHIFT
+            | KeyCode::KEY_RIGHTSHIFT
+            | KeyCode::KEY_LEFTALT
+            | KeyCode::KEY_RIGHTALT
+            | KeyCode::KEY_MENU
+            | KeyCode::KEY_COMPOSE
+    )
+}
 
 #[derive(Default)]
 pub(super) struct KeyState {
@@ -41,14 +55,24 @@ impl KeyState {
             0 => {
                 self.down.remove(&key);
                 let began = self.pressed_at.remove(&key)?;
-                (at.duration_since(began).ok()? >= HOLD_THRESHOLD)
-                    .then_some(KeyActivity::Hold(code))
+                // Decide on release so a late native repeat never gets counted twice.
+                let elapsed = at.duration_since(began).ok()?.checked_sub(REPEAT_DELAY)?;
+                let repeats = 1 + elapsed.as_millis() / REPEAT_INTERVAL_MS;
+                Some(KeyActivity::Repeat(
+                    code,
+                    repeats.min(u128::from(u64::MAX)) as u64,
+                ))
             }
             1 if self.down.insert(key) => {
-                self.pressed_at.insert(key, at);
+                if estimates_modifier_repeats(key) {
+                    self.pressed_at.insert(key, at);
+                }
                 Some(KeyActivity::Press(code))
             }
-            2 => Some(KeyActivity::Repeat(code)),
+            2 => {
+                self.pressed_at.remove(&key);
+                Some(KeyActivity::Repeat(code, 1))
+            }
             _ => None,
         }
     }
@@ -85,8 +109,8 @@ mod tests {
                 counts,
                 [
                     KeyActivity::Press(key.0),
-                    KeyActivity::Repeat(key.0),
-                    KeyActivity::Repeat(key.0),
+                    KeyActivity::Repeat(key.0, 1),
+                    KeyActivity::Repeat(key.0, 1),
                     KeyActivity::Press(key.0)
                 ]
             );
@@ -101,28 +125,45 @@ mod tests {
     }
 
     #[test]
-    fn modifier_holds_count_once_on_release_without_native_repeats() {
+    fn modifier_repeats_follow_duration_and_skip_taps_native_repeats_and_resync() {
         let mut keys = KeyState::default();
         let start = SystemTime::UNIX_EPOCH;
         for key in [
             KeyCode::KEY_LEFTCTRL,
+            KeyCode::KEY_RIGHTCTRL,
+            KeyCode::KEY_LEFTALT,
             KeyCode::KEY_RIGHTALT,
             KeyCode::KEY_LEFTSHIFT,
+            KeyCode::KEY_RIGHTSHIFT,
+            KeyCode::KEY_MENU,
+            KeyCode::KEY_COMPOSE,
         ] {
             let down = InputEvent::new(EventType::KEY.0, key.0, 1);
             let up = InputEvent::new(EventType::KEY.0, key.0, 0);
             assert_eq!(keys.activity(down, start), Some(KeyActivity::Press(key.0)));
-            assert_eq!(keys.activity(down, start + HOLD_THRESHOLD), None);
+            assert_eq!(keys.activity(down, start + REPEAT_DELAY), None);
             assert_eq!(
-                keys.activity(up, start + HOLD_THRESHOLD),
-                Some(KeyActivity::Hold(key.0)),
+                keys.activity(up, start + REPEAT_DELAY),
+                Some(KeyActivity::Repeat(key.0, 1)),
             );
-            assert_eq!(keys.activity(up, start + HOLD_THRESHOLD), None);
+            assert_eq!(keys.activity(up, start + REPEAT_DELAY), None);
             assert_eq!(keys.activity(down, start), Some(KeyActivity::Press(key.0)));
             assert_eq!(keys.activity(up, start + Duration::from_millis(499)), None);
             keys.activity(down, start);
+            assert_eq!(
+                keys.activity(up, start + Duration::from_millis(566)),
+                Some(KeyActivity::Repeat(key.0, 3))
+            );
+            keys.activity(down, start);
+            let native_repeat = InputEvent::new(EventType::KEY.0, key.0, 2);
+            assert_eq!(
+                keys.activity(native_repeat, start + Duration::from_secs(1)),
+                Some(KeyActivity::Repeat(key.0, 1))
+            );
+            assert_eq!(keys.activity(up, start + Duration::from_secs(2)), None);
+            keys.activity(down, start);
             keys.recover(BTreeSet::from([key]));
-            assert_eq!(keys.activity(up, start + HOLD_THRESHOLD), None);
+            assert_eq!(keys.activity(up, start + REPEAT_DELAY), None);
         }
     }
 }

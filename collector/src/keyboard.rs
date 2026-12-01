@@ -1,4 +1,4 @@
-// Aggregates evdev presses, repeats, and completed holds by device and local hour.
+// Aggregates evdev presses and repeats by device and local hour.
 
 mod key_state;
 
@@ -47,7 +47,6 @@ pub struct HourCounts {
     utc_offset: i32,
     counts: BTreeMap<u16, u64>,
     repeats: BTreeMap<u16, u64>,
-    holds: BTreeMap<u16, u64>,
 }
 
 #[derive(Serialize)]
@@ -69,7 +68,6 @@ struct DeviceTotals {
 struct KeyTotals {
     presses: BTreeMap<u16, u64>,
     repeats: BTreeMap<u16, u64>,
-    holds: BTreeMap<u16, u64>,
 }
 
 impl Aggregates {
@@ -98,12 +96,13 @@ impl Aggregates {
         }
         let counts = hours.entry(hour).or_default();
         if let Some(activity) = activity {
-            let counter = match activity {
-                KeyActivity::Press(code) => counts.presses.entry(code).or_default(),
-                KeyActivity::Repeat(code) => counts.repeats.entry(code).or_default(),
-                KeyActivity::Hold(code) => counts.holds.entry(code).or_default(),
+            let (counter, increase) = match activity {
+                KeyActivity::Press(code) => (counts.presses.entry(code).or_default(), 1),
+                KeyActivity::Repeat(code, amount) => {
+                    (counts.repeats.entry(code).or_default(), amount)
+                }
             };
-            *counter = (*counter + 1).min(i64::MAX as u64);
+            *counter = counter.saturating_add(increase).min(i64::MAX as u64);
         }
         true
     }
@@ -127,7 +126,6 @@ impl Aggregates {
                         utc_offset: hour.utc_offset,
                         counts: counts.presses,
                         repeats: counts.repeats,
-                        holds: counts.holds,
                     })
                     .collect(),
             })
