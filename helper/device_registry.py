@@ -98,7 +98,8 @@ def promote_legacy_history(db):
 def approved(db):
     return [row[0] for row in db.execute("""SELECT source FROM device_history h
         JOIN device_hardware m ON m.id=h.hardware
-        WHERE h.scope='keyboard' AND h.reader=1 AND m.device IS NOT NULL ORDER BY source""")]
+        JOIN device_entities e ON e.id=m.device
+        WHERE h.scope='keyboard' AND h.reader=1 AND e.kind='keyboard' ORDER BY source""")]
 
 
 def membership(db, device):
@@ -122,7 +123,7 @@ def add_device(db, request):
                           (request["session"],)).fetchone()
     if not row or not observer:
         raise ValueError("Device is no longer available to add")
-    identifier = create_entity(db, request["name"], row["kind"])
+    identifier = create_entity(db, request["name"], request.get("kind", row["kind"]))
     db.execute("UPDATE device_hardware SET device=?,original_device=? WHERE id=?", (identifier, identifier, hardware))
     return identifier
 
@@ -155,7 +156,7 @@ def separate_device(db, device, request):
                    (remaining, device["id"], hardware))
     elif membership(db, target):
         target = create_entity(db, label, device["kind"])
-    db.execute("UPDATE device_entities SET name=? WHERE id=?", (label, target))
+    db.execute("UPDATE device_entities SET name=?,kind=? WHERE id=?", (label, device["kind"], target))
     db.execute("UPDATE device_hardware SET device=?,original_device=? WHERE id=?", (target, target, hardware))
     return remaining
 
@@ -202,15 +203,16 @@ def manage(db, request):
             device = reviewed_device(db, request["device"], request["membership"])
             identifier = device["id"]
             if operation == "device_update":
-                db.execute("UPDATE device_entities SET name=? WHERE id=?",
-                           (name(request["name"], device_name="device"), identifier))
+                db.execute("UPDATE device_entities SET name=?,kind=? WHERE id=?",
+                           (name(request["name"], device_name="device"), kind(request.get("kind", device["kind"])), identifier))
             elif operation == "device_separate":
                 identifier = separate_device(db, device, request)
             elif operation == "device_delete":
                 if request.get("confirm") is not True:
                     raise ValueError("Deleting a saved device requires explicit confirmation")
-                if device["kind"] == "keyboard":
-                    # Reject writes from the session that was retired before deletion.
+                # A pointing device can still own keyboard history from an earlier selection.
+                if db.execute("""SELECT 1 FROM device_history h JOIN device_hardware m ON m.id=h.hardware
+                    WHERE m.device=? AND h.scope='keyboard'""", (identifier,)).fetchone():
                     db.execute("DELETE FROM keyboard_receipt")
                 delete_device_history(db, identifier)
                 identifier = ""

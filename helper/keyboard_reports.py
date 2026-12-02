@@ -2,19 +2,24 @@
 
 import datetime as dt
 
+from device_presence import observations_available, status_for
 from device_store import opaque
 from periods import periods
 from store import parse_date
 
 
-def saved_keyboards(db):
-    return [{"id": "device:" + row["id"], "name": row["name"], "group": None,
-        "sources": [source[0] for source in db.execute(
-            """SELECT source FROM device_history h JOIN device_hardware m ON m.id=h.hardware
-            WHERE h.scope='keyboard' AND m.device=?""", (row["id"],))]} for row in db.execute(
-        """SELECT id,name FROM device_entities e WHERE kind='keyboard'
-        AND EXISTS (SELECT 1 FROM device_hardware WHERE device=e.id)
-        ORDER BY name COLLATE NOCASE,id""")]
+def saved_keyboards(db, session=None):
+    available = observations_available(db, session)
+    devices = {}
+    for row in db.execute("""SELECT e.id,e.name,m.present,m.legacy FROM device_entities e
+        JOIN device_hardware m ON m.device=e.id WHERE e.kind='keyboard'
+        ORDER BY e.name COLLATE NOCASE,e.id"""):
+        status = status_for(row["present"], row["legacy"], available)
+        device = devices.setdefault(row["id"], {"id": "device:" + row["id"], "name": row["name"],
+                                                "group": None, "status": status})
+        if status == "connected" or (device["status"] == "disconnected" and status == "unavailable"):
+            device["status"] = status
+    return list(devices.values())
 
 
 def device_catalog(db, excluded):
@@ -95,7 +100,8 @@ def query(db, request):
     if registered_only:
         predicate += """ AND source IN (SELECT k.source_key FROM keyboard_sources k
             JOIN device_history h ON h.scope='keyboard' AND h.source=k.id
-            JOIN device_hardware m ON m.id=h.hardware WHERE m.device IS NOT NULL)"""
+            JOIN device_hardware m ON m.id=h.hardware
+            JOIN device_entities e ON e.id=m.device WHERE e.kind='keyboard')"""
     if excluded:
         placeholders = ",".join("?" for _ in excluded)
         predicate += f" AND source NOT IN (SELECT source_key FROM keyboard_sources WHERE id IN ({placeholders}))"
@@ -124,5 +130,5 @@ def query(db, request):
         delta = {"value": difference,
                  "percent": difference / previous["total"] * 100 if previous["total"] else None}
     return {"current": current, "previous": previous, "delta": delta, "device": device, "keyboard_metric": metric,
-            "timeline": timeline(current, start, end, kind), "devices": saved_keyboards(db) if registered_only else device_catalog(db, excluded),
+            "timeline": timeline(current, start, end, kind), "devices": saved_keyboards(db, request.get("session")) if registered_only else device_catalog(db, excluded),
             "request_token": request.get("request_token")}

@@ -33,6 +33,17 @@ pub struct Connection {
     kind: Kind,
     sources: BTreeSet<String>,
     previous: BTreeSet<String>,
+    // Keep the protocol-4 default fields for existing clients.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alternate_keyboard: Option<KeyboardEvidence>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pointing_previous: BTreeSet<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct KeyboardEvidence {
+    sources: BTreeSet<String>,
+    previous: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -142,17 +153,22 @@ pub fn inventory(
         }
     }
     for (model, (transport, siblings)) in models {
-        // A pointing device can advertise keyboard capabilities for its buttons.
-        let kind = siblings
-            .iter()
-            .filter_map(|item| pointing_kind(item))
-            .max()
-            .or_else(|| {
-                siblings
-                    .iter()
-                    .any(|item| item.anchor)
-                    .then_some(Kind::Keyboard)
-            });
+        // Typed alphanumeric input distinguishes a composite keyboard from
+        // a mouse that exposes a separate shortcut-key endpoint.
+        let kind = if siblings.iter().any(|item| item.typing_keyboard) {
+            Some(Kind::Keyboard)
+        } else {
+            siblings
+                .iter()
+                .filter_map(|item| pointing_kind(item))
+                .max()
+                .or_else(|| {
+                    siblings
+                        .iter()
+                        .any(|item| item.anchor)
+                        .then_some(Kind::Keyboard)
+                })
+        };
         let Some(kind) = kind else { continue };
         let fingerprint = format!("hardware:{model}");
         let connection = add_connection(
@@ -163,20 +179,34 @@ pub fn inventory(
             &fingerprint,
             salt,
         );
-        if kind == Kind::Keyboard {
-            for item in siblings.iter().filter(|item| item.keys || item.anchor) {
-                if let Some(old) = legacy.get(&item.node) {
-                    connection
-                        .previous
-                        .insert(device_id(salt, &previous_reader(old)));
-                    connection
-                        .previous
-                        .insert(device_id(salt, &old.fingerprint));
-                }
-                add_reader(&mut result, connection, item, &fingerprint, salt, approved);
+        let mut previous_keys = BTreeSet::new();
+        for item in siblings.iter().filter(|item| {
+            item.typing_keyboard
+                || (!item.pointer && item.pointing_kind.is_none() && (item.keys || item.anchor))
+        }) {
+            if let Some(old) = legacy.get(&item.node) {
+                previous_keys.insert(device_id(salt, &previous_reader(old)));
+                previous_keys.insert(device_id(salt, &old.fingerprint));
             }
+            add_reader(&mut result, connection, item, &fingerprint, salt, approved);
+        }
+
+        let previous_pointers = siblings
+            .iter()
+            .filter(|item| pointing_kind(item).is_some())
+            .map(|item| device_id(salt, &item.pointing_fingerprint))
+            .collect();
+        if kind == Kind::Keyboard {
+            connection.previous = previous_keys;
+            connection.pointing_previous = previous_pointers;
         } else {
-            add_previous_pointers(connection, &siblings, kind, salt);
+            connection.previous = previous_pointers;
+            if !connection.sources.is_empty() {
+                connection.alternate_keyboard = Some(KeyboardEvidence {
+                    sources: std::mem::take(&mut connection.sources),
+                    previous: previous_keys,
+                });
+            }
         }
     }
     result.connections = connections.into_values().collect();
@@ -195,12 +225,15 @@ fn add_connection<'a>(
     connections.entry(id.clone()).or_insert_with(|| {
         let main = siblings
             .iter()
-            .find(|item| {
-                if kind == Kind::Keyboard {
-                    item.anchor
-                } else {
-                    pointing_kind(item) == Some(kind)
-                }
+            .find(|item| kind == Kind::Keyboard && item.typing_keyboard)
+            .or_else(|| {
+                siblings.iter().find(|item| {
+                    if kind == Kind::Keyboard {
+                        item.anchor
+                    } else {
+                        pointing_kind(item) == Some(kind)
+                    }
+                })
             })
             .unwrap_or(&siblings[0]);
         Connection {
@@ -210,6 +243,8 @@ fn add_connection<'a>(
             name: main.name.clone(),
             sources: BTreeSet::new(),
             previous: BTreeSet::new(),
+            alternate_keyboard: None,
+            pointing_previous: BTreeSet::new(),
         }
     })
 }
@@ -259,6 +294,7 @@ mod tests {
             dev: 0,
             seat: "seat0".into(),
             anchor: true,
+            typing_keyboard: false,
             keys: true,
             pointer: false,
             pointing_kind: None,
@@ -305,6 +341,7 @@ mod tests {
         let pointer = Interface {
             node: "event2".into(),
             anchor: false,
+            typing_keyboard: false,
             keys: false,
             pointer: true,
             pointing_kind: Some(PointingKind::Mouse),
@@ -312,8 +349,8 @@ mod tests {
             ..keys.clone()
         };
         let discovered = inventory(
-            &[keys.clone(), pointer],
-            &[keys],
+            &[keys.clone(), pointer.clone()],
+            std::slice::from_ref(&keys),
             "seat0",
             b"key",
             &BTreeSet::new(),
@@ -322,6 +359,68 @@ mod tests {
         assert_eq!(discovered.connections[0].kind, Kind::Mouse);
         assert_eq!(discovered.connections[0].transport, "usb");
         assert!(discovered.connections[0].sources.is_empty());
+        let alternate = discovered.connections[0]
+            .alternate_keyboard
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            alternate.sources,
+            BTreeSet::from([discovered.connections[0].id.clone()])
+        );
+        assert!(discovered.readers.is_empty());
+        let approved = inventory(
+            &[keys.clone(), pointer],
+            std::slice::from_ref(&keys),
+            "seat0",
+            b"key",
+            &alternate.sources,
+        );
+        assert_eq!(approved.readers.len(), 1);
+        assert_eq!(approved.readers[0].node, keys.node);
+    }
+
+    #[test]
+    fn composite_bluetooth_keyboard_keeps_saved_id_and_never_reads_mouse_endpoint() {
+        let mut keyboard = input(
+            "radio",
+            "event18",
+            Hardware::Bluetooth("0005:3554:fa08".into()),
+        );
+        keyboard.typing_keyboard = true;
+        keyboard.name = "Typing keyboard".into();
+        let mouse = Interface {
+            node: "event20".into(),
+            anchor: false,
+            typing_keyboard: false,
+            pointer: true,
+            pointing_kind: Some(PointingKind::Mouse),
+            name: "Mouse endpoint".into(),
+            ..keyboard.clone()
+        };
+        let saved = device_id(b"key", "hardware:0005:3554:fa08");
+        let inputs = [mouse, keyboard.clone()];
+        let detected = inventory(
+            &inputs,
+            std::slice::from_ref(&keyboard),
+            "seat0",
+            b"key",
+            &BTreeSet::new(),
+        );
+        assert!(detected.readers.is_empty());
+        assert_eq!(detected.connections.len(), 1);
+        assert_eq!(detected.connections[0].id, saved);
+        assert_eq!(detected.connections[0].kind, Kind::Keyboard);
+        assert_eq!(detected.connections[0].name, "Typing keyboard");
+        assert_eq!(detected.connections[0].sources, BTreeSet::from([saved]));
+        let active = inventory(
+            &inputs,
+            std::slice::from_ref(&keyboard),
+            "seat0",
+            b"key",
+            &detected.connections[0].sources,
+        );
+        assert_eq!(active.readers.len(), 1);
+        assert_eq!(active.readers[0].node, keyboard.node);
     }
 
     #[test]

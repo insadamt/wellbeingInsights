@@ -75,7 +75,7 @@ ActivityFormScroll {
         const subject = action === "add" ? identity : detailDevice;
         if (!subject) return;
         draft = {name: identity?.name ?? subject.name, hardware: identity?.id ?? "", device: subject.id,
-            membership: subject.membership ?? ""};
+            membership: subject.membership ?? "", kind: subject.kind};
         mergeMembers = action === "merge" ? [{id: subject.id, membership: subject.membership}] : [];
         open(action);
     }
@@ -84,10 +84,10 @@ ActivityFormScroll {
         mergeMembers = selected ? mergeMembers.filter(member => member.id !== device.id)
             : [...mergeMembers, {id: device.id, membership: device.membership}];
     }
-    function submit(label) {
+    function submit(label, kind) {
         if (pending) return;
         const action = "device_" + (page === "edit" ? "update" : page);
-        const request = page === "merge" ? {name: label, members: mergeMembers} : Object.assign({}, draft, {name: label});
+        const request = page === "merge" ? {name: label, members: mergeMembers} : Object.assign({}, draft, {name: label, kind: kind});
         error = "";
         pending = controller.runAction(action, "", true, request);
     }
@@ -300,7 +300,8 @@ ActivityFormScroll {
                 actionLabel: root.tr(({add: "Add", edit: "Save", merge: "Merge", separate: "Separate"})[root.page] ?? "")
                 canSubmit: root.page !== "merge" || root.mergeMembers.length > 1
                 busy: !!root.pending
-                onAccepted: label => root.submit(label)
+                deviceKind: root.page === "add" || root.page === "edit" ? root.draft?.kind ?? "" : ""
+                onAccepted: (label, kind) => root.submit(label, kind)
                 onCancelled: root.handleEscape()
             }
         }

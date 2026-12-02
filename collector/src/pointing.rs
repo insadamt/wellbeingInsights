@@ -47,6 +47,7 @@ mod tests {
             dev: 1,
             seat: "seat0".into(),
             anchor: false,
+            typing_keyboard: false,
             keys: false,
             pointer: true,
             pointing_kind: Some(PointingKind::Mouse),

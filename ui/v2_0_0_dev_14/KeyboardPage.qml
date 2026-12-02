@@ -24,10 +24,10 @@ Item {
     property string today: controller?.currentDate || Dates.dateKey(new Date())
     readonly property string status: controller?.keyboardState ?? "unavailable"
     readonly property bool measured: (report?.current?.observed_days ?? 0) > 0
-    readonly property var connected: controller?.keyboardConnected ?? []
     readonly property var devices: catalog.map(item => {
-        const available = item.sources ? item.sources.some(id => connected.includes(id)) : item.members ? item.members.some(id => connected.includes(id)) : connected.includes(item.id);
-        return Object.assign({}, item, {label: available ? item.name : I18n.trFor("wellbeingInsights", "%1 (disconnected)").arg(item.name)});
+        const label = item.status === "disconnected" ? I18n.trFor("wellbeingInsights", "%1 (disconnected)").arg(item.name)
+            : item.status === "unavailable" ? I18n.trFor("wellbeingInsights", "%1 (status unavailable)").arg(item.name) : item.name;
+        return Object.assign({}, item, {label: label});
     })
     readonly property var collectorMessages: ({
         connecting: "Connecting to keyboard collector…",
@@ -86,6 +86,8 @@ Item {
         target: root.controller
         function onResultsChanged() { root.accept(); }
         function onKeyboardChanged() { root.refresh(); }
+        function onDevicesChanged() { root.refresh(); }
+        function onDeviceSessionChanged() { root.refresh(); }
         function onArchiveChanged() { if (!root.controller?.results.keyboardReport) root.refresh(); }
     }
 

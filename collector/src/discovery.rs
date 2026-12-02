@@ -31,6 +31,7 @@ pub struct Interface {
     pub dev: u64,
     pub seat: String,
     pub anchor: bool,
+    pub typing_keyboard: bool,
     pub keys: bool,
     pub pointer: bool,
     pub pointing_kind: Option<PointingKind>,
@@ -116,19 +117,30 @@ fn identity(input: &Path, bus: &str, uniq: &str, hardware: &Hardware) -> Option<
     ))
 }
 
-fn numeric_keypad(input: &Path) -> bool {
-    let key_mask = text(input.join("capabilities/key"));
-    let words: Vec<_> = key_mask.split_whitespace().rev().collect();
-    // Linux exports an array of native-word hex masks. 0x47–0x53 contains KP0–KP9.
+// Linux exports native-word hexadecimal key capability masks, most significant word first.
+fn key_in_mask(mask: &str, code: usize) -> bool {
+    let width = usize::BITS as usize;
+    mask.split_whitespace()
+        .rev()
+        .nth(code / width)
+        .and_then(|word| usize::from_str_radix(word, 16).ok())
+        .is_some_and(|word| word & (1 << (code % width)) != 0)
+}
+
+fn typing_keys(mask: &str) -> bool {
+    // All three alphabet rows, not just udev's generic keyboard tag (which
+    // also matches some mice that expose keyboard shortcuts).
+    (16..=25)
+        .chain(30..=38)
+        .chain(44..=50)
+        .all(|code| key_in_mask(mask, code))
+}
+
+fn numeric_keypad(mask: &str) -> bool {
+    // Linux key codes for KP0–KP9.
     [71, 72, 73, 75, 76, 77, 79, 80, 81, 82]
-        .iter()
-        .filter(|&&code| {
-            let width = usize::BITS as usize;
-            words
-                .get(code / width)
-                .and_then(|part| usize::from_str_radix(part, 16).ok())
-                .is_some_and(|word| word & (1 << (code % width)) != 0)
-        })
+        .into_iter()
+        .filter(|&code| key_in_mask(mask, code))
         .count()
         >= 6
 }
@@ -195,10 +207,11 @@ fn inspect(entry: fs::DirEntry) -> Option<Interface> {
         .lines()
         .filter_map(|line| line.strip_prefix("E:")?.split_once('='))
         .collect();
+    let key_mask = text(input.join("capabilities/key"));
     let anchor = values.get("ID_INPUT_KEYBOARD") == Some(&"1")
         || (values.get("ID_INPUT_KEY") == Some(&"1")
             && matches!(values.get("ID_BUS"), Some(&"usb" | &"bluetooth"))
-            && numeric_keypad(&input));
+            && numeric_keypad(&key_mask));
     let keys = values.get("ID_INPUT_KEY") == Some(&"1");
     let pointer = values.get("ID_INPUT_MOUSE") == Some(&"1");
     let pointing_kind = pointing_kind(&values);
@@ -215,6 +228,7 @@ fn inspect(entry: fs::DirEntry) -> Option<Interface> {
         dev: number_id,
         seat: values.get("ID_SEAT").unwrap_or(&"seat0").to_string(),
         anchor,
+        typing_keyboard: anchor && typing_keys(&key_mask),
         keys,
         pointer,
         pointing_kind,
@@ -358,6 +372,7 @@ mod tests {
             dev: 0,
             seat: "seat0".into(),
             anchor: true,
+            typing_keyboard: false,
             keys: true,
             pointer: false,
             pointing_kind: None,
@@ -384,6 +399,27 @@ mod tests {
         assert_eq!(combined[0].fingerprint, combined[1].fingerprint);
     }
     #[test]
+    fn distinguishes_typing_keys_from_shortcut_or_mouse_capabilities() {
+        let width = usize::BITS as usize;
+        let mut words = vec![0usize; 51usize.div_ceil(width)];
+        for code in (16..=25).chain(30..=38).chain(44..=50) {
+            words[code / width] |= 1 << (code % width);
+        }
+        let encode = |words: &[usize]| {
+            words
+                .iter()
+                .rev()
+                .map(|word| format!("{word:x}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert!(typing_keys(&encode(&words)));
+        words[30 / width] &= !(1 << (30 % width));
+        assert!(!typing_keys(&encode(&words)));
+        assert!(!typing_keys("1f0000 0 0 0 0"));
+    }
+
+    #[test]
     fn classifies_pointing_tags_and_ignores_unrelated_input_types() {
         let mut tags = BTreeMap::from([("ID_INPUT_MOUSE", "1")]);
         assert_eq!(pointing_kind(&tags), Some(PointingKind::Mouse));
@@ -406,6 +442,7 @@ mod tests {
             dev: 0,
             seat: "seat0".into(),
             anchor: true,
+            typing_keyboard: false,
             keys: true,
             pointer: false,
             pointing_kind: None,

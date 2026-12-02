@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_13/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_13/ScreenTime.js" as ScreenTime
-import "ui/v2_0_0_dev_13" as UI
+import "ui/v2_0_0_dev_14/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_14/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_14" as UI
 
 Item {
     id: root
@@ -414,7 +414,7 @@ Item {
         if (request.operation === "device_catalog")
             request = Object.assign({}, request, {session: keyboard.session});
         if (request.operation === "keyboard_query")
-            request = Object.assign({}, request, {excluded_devices: excludedKeyboardDevices});
+            request = Object.assign({}, request, {excluded_devices: excludedKeyboardDevices, session: keyboard.session});
         queryTokens = Object.assign({}, queryTokens, {[key]: request.request_token});
         enqueue(Object.assign({today: localDate(), first_day: firstDayOfWeek}, request), key);
     }
@@ -441,7 +441,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_13/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_14/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;

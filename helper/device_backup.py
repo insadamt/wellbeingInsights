@@ -54,11 +54,8 @@ def restore(db, data, version):
                     timestamp(value)
             db.execute(f"INSERT INTO {table}({','.join(columns)}) VALUES({','.join('?' for _ in columns)})",
                        [row[column] for column in columns])
-    if version >= 9 and db.execute("""SELECT 1 FROM device_hardware h
-        LEFT JOIN device_entities d ON d.id=h.device LEFT JOIN device_entities o ON o.id=h.original_device
-        WHERE (h.device IS NOT NULL AND (h.kind<>d.kind OR h.kind<>o.kind))
-        UNION ALL SELECT 1 FROM device_history h JOIN device_hardware m ON m.id=h.hardware
-        WHERE h.reader=1 AND (h.scope<>'keyboard' OR m.kind<>'keyboard')
+    if version >= 9 and db.execute("""SELECT 1 FROM device_history
+        WHERE reader=1 AND scope<>'keyboard'
         UNION ALL SELECT 1 FROM device_evidence e
         LEFT JOIN device_history h USING(scope,source) LEFT JOIN device_hardware m ON m.id=h.hardware
         JOIN device_hardware target ON target.id=e.hardware

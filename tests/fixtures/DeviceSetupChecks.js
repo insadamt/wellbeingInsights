@@ -97,11 +97,16 @@ function step(root) {
         find(root, root.locate(page, item => item.visible && item.detection?.name === "Pending Bluetooth mouse"),
             "digitalActivityAddDetection").clicked();
         if (!fits(find(root, page, "digitalActivityDeviceName"), page)) throw new Error("Narrow name field overflows");
+        const type = find(root, page, "digitalActivityDeviceType");
+        if (!fits(type, page) || type.currentValue !== "mouse")
+            throw new Error("Add must show the suggested device type in the narrow form");
+        type.valueChanged("touchpad");
         confirm(root, page, "Travel mouse");
         root.stage = 150;
     } else if (root.stage === 150) {
         const saved = savedRow(root, page, "Travel mouse");
         if (!saved) return;
+        if (saved.device.kind !== "touchpad") throw new Error("Add ignored the selected device type");
         saved.clicked();
         root.stage = 151;
     } else if (root.stage === 151) {
@@ -110,6 +115,9 @@ function step(root) {
         if (!fits(edit, page) || !fits(find(root, page, "digitalActivityDeviceDetailsActivity"), page))
             throw new Error("Narrow details actions overflow");
         edit.clicked();
+        const type = find(root, page, "digitalActivityDeviceType");
+        if (type?.currentValue !== "touchpad") throw new Error("Edit did not load the saved type");
+        type.valueChanged("mouse");
         confirm(root, page, "Portable mouse");
         root.stage = 152;
     } else if (root.stage === 152) {

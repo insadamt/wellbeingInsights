@@ -115,9 +115,9 @@ See the [technical report and manual checklist](docs/keyboard-v2-validation.md) 
 
 ## Device setup and connections
 
-Open **Devices → Manage devices → Add device** to review unregistered hardware. The collector groups Linux interfaces before choosing the device type. USB devices and 2.4 GHz receivers use their USB vendor and product IDs across ports. Bluetooth uses its vendor and product IDs when available, with its address as a fallback. Identical fingerprints appear once. Different connection identities stay separate unless you merge their saved devices.
+Open **Devices → Manage devices → Add device** to review unregistered hardware. The collector groups Linux interfaces before suggesting a device type. USB devices and 2.4 GHz receivers use their USB vendor and product IDs across ports. Bluetooth uses its vendor and product IDs when available, with its address as a fallback. Identical fingerprints appear once. Different connection identities stay separate unless you merge their saved devices.
 
-The Add confirmation lets you choose a name. Saved devices can be renamed, merged with devices of the same type, or separated by linked identity. Keyboard and pointing activity open from the device details. Pointing activity shows observed presence and last-seen time. History stays associated with hardware when you merge or separate devices. Unmatched older history appears as an Unknown identity on its saved device.
+Choose a name and type when adding a device. Edit can change either later. The chosen type controls which activity page shows the device, and switching back to Keyboard makes its earlier key counts visible again. Saved devices can merge with devices of the same type or be separated by linked identity. Keyboard and pointing activity open from the device details. Pointing activity shows observed presence and last-seen time. History stays associated with hardware when you merge or separate devices. Unmatched older history appears as an Unknown identity on its saved device.
 
 The companion now uses protocol 4. Open **Settings → Tracking & limits → Update device collector** after upgrading the plugin. Earlier companions require this update before collection resumes. See the [manual hardware checklist](docs/pointing-v2-validation.md).
 
@@ -163,7 +163,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_13/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_14/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.

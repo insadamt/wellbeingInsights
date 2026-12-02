@@ -37,24 +37,30 @@ def record_observations(db, connections, now):
         present.add(identifier)
         device_kind = kind(connection["kind"])
         label = name(connection["name"], device_name="device")
-        saved = db.execute("""INSERT INTO device_hardware(id,name,kind,transport,present,last_seen)
-                    VALUES(?,?,?,?,1,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,present=1,
+        db.execute("""INSERT INTO device_hardware(id,name,kind,transport,present,last_seen)
+                    VALUES(?,?,?,?,1,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,
+                    kind=excluded.kind,present=1,
                     last_seen=MAX(COALESCE(device_hardware.last_seen,excluded.last_seen),excluded.last_seen)
-                    RETURNING kind""", (identifier, label, device_kind, connection["transport"], now)).fetchone()
-        if saved["kind"] != device_kind:
-            continue
-        scope = "keyboard" if device_kind == "keyboard" else "pointing"
+                    """, (identifier, label, device_kind, connection["transport"], now))
+        keyboard = device_kind == "keyboard"
         readers = identities(connection["sources"])
-        if scope != "keyboard" and readers:
+        if not keyboard and readers:
             raise ValueError("Unexpected keyboard reader")
+        alternate = connection.get("alternate_keyboard", {})
+        if not keyboard:
+            readers = identities(alternate.get("sources", []))
         if reader_map.keys() & readers:
             raise ValueError("A reader cannot belong to multiple devices")
         reader_map.update(dict.fromkeys(readers, identifier))
-        previous = readers | identities(connection["previous"])
-        db.executemany("""INSERT OR IGNORE INTO device_evidence(scope,source,hardware)
-            SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM device_history h JOIN device_hardware m ON m.id=h.hardware
-            WHERE h.scope=? AND h.source=? AND m.legacy=1)""",
-            ((scope, source, identifier, scope, source) for source in previous))
+        scoped_evidence = {
+            "keyboard": readers | identities(connection["previous"] if keyboard else alternate.get("previous", [])),
+            "pointing": identities(connection.get("pointing_previous", []) if keyboard else connection["previous"]),
+        }
+        for scope, previous in scoped_evidence.items():
+            db.executemany("""INSERT OR IGNORE INTO device_evidence(scope,source,hardware)
+                SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM device_history h JOIN device_hardware m ON m.id=h.hardware
+                WHERE h.scope=? AND h.source=? AND m.legacy=1)""",
+                ((scope, source, identifier, scope, source) for source in previous))
     for identifier in present:
         reconcile_history(db, identifier)
     for source, identifier in reader_map.items():
@@ -73,13 +79,13 @@ def record_observations(db, connections, now):
 
 def reconcile_history(db, identifier):
     hardware = db.execute("SELECT * FROM device_hardware WHERE id=?", (identifier,)).fetchone()
-    candidates = db.execute("""SELECT h.scope,h.source,m.device,e.kind,
+    candidates = db.execute("""SELECT h.scope,h.source,m.device,
         (SELECT COUNT(*) FROM device_evidence others WHERE others.scope=h.scope AND others.source=h.source) matches
         FROM device_evidence d JOIN device_history h USING(scope,source)
-        JOIN device_hardware m ON m.id=h.hardware JOIN device_entities e ON e.id=m.device
+        JOIN device_hardware m ON m.id=h.hardware
         WHERE d.hardware=? AND m.legacy=1""", (identifier,)).fetchall()
     owners = {row["device"] for row in candidates}
-    if len(owners) != 1 or any(row["matches"] != 1 or row["kind"] != hardware["kind"] for row in candidates):
+    if len(owners) != 1 or any(row["matches"] != 1 for row in candidates):
         return
     owner = owners.pop()
     if hardware["device"] not in (None, owner):
@@ -115,18 +121,28 @@ def observe(db, request):
 # ============================================================
 
 
-def catalog(db, request):
+def observations_available(db, session):
     observer = db.execute("SELECT * FROM device_observer WHERE slot=1").fetchone()
-    available = bool(observer and observer["available"] and observer["session"] == request.get("session"))
+    return bool(observer and observer["available"] and observer["session"] == session)
+
+
+def status_for(present, legacy, available):
+    if legacy or not available:
+        return "unavailable"
+    return "connected" if present else "disconnected"
+
+
+def catalog(db, request):
+    available = observations_available(db, request.get("session"))
     saved, detections = {}, []
-    for row in db.execute("""SELECT h.*,e.name friendly FROM device_hardware h
+    for row in db.execute("""SELECT h.*,e.name friendly,e.kind selected_kind FROM device_hardware h
         LEFT JOIN device_entities e ON e.id=h.device ORDER BY h.id"""):
-        status = ("connected" if row["present"] else "disconnected") if available and not row["legacy"] else "unavailable"
+        status = status_for(row["present"], row["legacy"], available)
         identity = {"id": row["id"], "name": row["name"], "kind": row["kind"], "transport": row["transport"],
                     "status": status, "last_seen": row["last_seen"]}
         if row["device"]:
             device = saved.setdefault(row["device"], {"id": row["device"], "name": row["friendly"],
-                                       "kind": row["kind"], "identities": []})
+                                       "kind": row["selected_kind"], "identities": []})
             device["identities"].append(identity)
         elif status == "connected":
             detections.append(identity)

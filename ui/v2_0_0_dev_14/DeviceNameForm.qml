@@ -1,7 +1,8 @@
-// Provides the shared native name confirmation used by add, edit, merge, and separate.
+// Edits the saved name and optional type using the native DMS form controls.
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import "DeviceLabels.js" as Labels
 
 Column {
     id: root
@@ -9,7 +10,9 @@ Column {
     required property string actionLabel
     property bool busy: false
     property bool canSubmit: true
-    signal accepted(string name)
+    property string deviceKind: ""
+    property string selectedKind: deviceKind
+    signal accepted(string name, string kind)
     signal cancelled()
     spacing: Theme.spacingM
     readonly property bool valid: !busy && canSubmit && field.text.trim() !== ""
@@ -23,7 +26,19 @@ Column {
         labelText: I18n.trFor("wellbeingInsights", "Device name")
         maximumLength: 120
         enabled: !root.busy
-        onAccepted: if (root.valid) root.accepted(text.trim())
+        onAccepted: if (root.valid) root.accepted(text.trim(), root.selectedKind)
+    }
+    DDropdown {
+        objectName: "digitalActivityDeviceType"
+        width: parent.width
+        visible: root.deviceKind !== ""
+        enabled: visible && !root.busy
+        text: I18n.trFor("wellbeingInsights", "Device type")
+        focusPolicy: Qt.StrongFocus
+        options: optionValues.map(kind => I18n.trFor("wellbeingInsights", Labels.kind(kind)))
+        optionValues: ["keyboard", "mouse", "touchpad"]
+        currentValue: root.selectedKind
+        onValueChanged: value => root.selectedKind = value
     }
     Flow {
         width: parent.width
@@ -36,7 +51,7 @@ Column {
             variant: "filled"
             buttonHeight: Theme.buttonHeightXS
             enabled: root.valid
-            onClicked: root.accepted(field.text.trim())
+            onClicked: root.accepted(field.text.trim(), root.selectedKind)
         }
         DButton {
             text: I18n.trFor("wellbeingInsights", "Cancel")

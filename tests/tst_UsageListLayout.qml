@@ -1,6 +1,6 @@
 import QtQuick
 import QtTest
-import "../ui/v2_0_0_dev_13/UsageListLayout.js" as Layout
+import "../ui/v2_0_0_dev_14/UsageListLayout.js" as Layout
 
 TestCase {
     name: "UsageCardLayout"

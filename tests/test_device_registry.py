@@ -109,6 +109,46 @@ class DeviceRegistryTests(unittest.TestCase):
         self.assertEqual(self.saved(identifier)["identities"][0]["status"], "connected")
         self.assertEqual(len(self.catalog()["devices"]), 1)
 
+    def test_selected_type_routes_composite_input_under_one_saved_identity(self):
+        detection = self.detection(self.RADIO, "bluetooth", kind="mouse")
+        detection["alternate_keyboard"] = {"sources": [self.RADIO], "previous": []}
+        self.assertEqual(self.observe(1, [detection])["approved"], [])
+        added = self.request("device_add", hardware=self.RADIO, session=self.SESSION,
+                             name="Composite device", kind="keyboard")
+        saved = added["selection"]
+        self.assertEqual(added["approved"], [self.RADIO])
+        self.assertEqual(self.saved(saved)["kind"], "keyboard")
+        self.assertEqual(self.saved(saved)["identities"][0]["kind"], "mouse")
+        self.record((self.RADIO, 5))
+
+        def report():
+            return self.request("keyboard_query", today=self.TODAY, session=self.SESSION, registered_only=True)
+
+        def select(device_kind):
+            return self.request("device_update", device=saved, membership=self.saved(saved)["membership"],
+                                name="Composite device", kind=device_kind)
+
+        self.assertEqual(report()["devices"][0]["status"], "connected")
+        self.assertEqual(report()["current"]["total"], 5)
+        self.assertEqual(select("mouse")["approved"], [])
+        self.assertEqual(report()["devices"], [])
+        self.assertIsNone(report()["current"]["total"])
+        self.assertEqual(self.saved(saved)["kind"], "mouse")
+        self.assertEqual(self.total(saved), 5)
+
+        backup = self.path.with_suffix(".json")
+        self.request("backup", path=str(backup))
+        self.request("restore", confirm=True, path=str(backup))
+        self.assertEqual(self.saved(saved)["kind"], "mouse")
+        self.observe(2, [])
+        self.assertEqual(select("keyboard")["approved"], [])
+        self.assertEqual(report()["devices"][0]["status"], "disconnected")
+        detected_as_keyboard = self.detection(self.RADIO, "bluetooth")
+        self.assertEqual(self.observe(3, [detected_as_keyboard])["approved"], [self.RADIO])
+        self.assertEqual(report()["devices"][0]["status"], "connected")
+        self.assertEqual(report()["current"]["total"], 5)
+        self.assertEqual(self.catalog()["detections"], [])
+
     def test_merge_separate_and_rename_leave_each_activity_table_unchanged(self):
         self.observe(1, [self.detection(self.USB), self.detection(self.RADIO, "bluetooth")])
         usb, radio = self.add(self.USB, "USB keys"), self.add(self.RADIO, "Bluetooth keys")
