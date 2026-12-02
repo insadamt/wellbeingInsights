@@ -160,6 +160,36 @@ def separate_device(db, device, request):
     return remaining
 
 
+def delete_device_history(db, device_id):
+    # The source tables own counters through cascading foreign keys.
+    for scope in ("keyboard", "pointing"):
+        sources = """SELECT h.source FROM device_history h
+            JOIN device_hardware m ON m.id=h.hardware WHERE h.scope=? AND m.device=?"""
+        groups = db.execute(f"""SELECT DISTINCT group_id FROM {scope}_sources
+            WHERE id IN ({sources}) AND group_id IS NOT NULL""", (scope, device_id)).fetchall()
+        db.execute(f"DELETE FROM {scope}_sources WHERE id IN ({sources})", (scope, device_id))
+        for (group_id,) in groups:
+            remaining = db.execute(f"SELECT COUNT(*) FROM {scope}_sources WHERE group_id=?", (group_id,)).fetchone()[0]
+            if remaining < 2:
+                db.execute(f"UPDATE {scope}_sources SET group_id=NULL WHERE group_id=?", (group_id,))
+                db.execute(f"DELETE FROM {scope}_groups WHERE id=?", (group_id,))
+        db.execute(f"DELETE FROM device_evidence WHERE scope=? AND source IN ({sources})",
+                   (scope, scope, device_id))
+    db.execute("""DELETE FROM device_legacy_sources WHERE source IN (
+        SELECT h.source FROM device_history h JOIN device_hardware m ON m.id=h.hardware
+        WHERE h.scope='keyboard' AND m.device=?)""", (device_id,))
+    db.execute("""DELETE FROM device_history WHERE hardware IN
+        (SELECT id FROM device_hardware WHERE device=?) AND reader=0""", (device_id,))
+    db.execute("DELETE FROM device_evidence WHERE hardware IN (SELECT id FROM device_hardware WHERE device=?)",
+               (device_id,))
+    # Retain current detections so connected hardware can be added again with zero activity.
+    db.execute("UPDATE device_hardware SET device=NULL,original_device=NULL,last_seen=NULL WHERE device=?",
+               (device_id,))
+    db.execute("""DELETE FROM device_entities WHERE NOT EXISTS
+        (SELECT 1 FROM device_hardware WHERE device=device_entities.id OR original_device=device_entities.id)
+        AND NOT EXISTS (SELECT 1 FROM device_links WHERE device=device_entities.id)""")
+
+
 def manage(db, request):
     operation = request["operation"]
     with db:
@@ -176,6 +206,14 @@ def manage(db, request):
                            (name(request["name"], device_name="device"), identifier))
             elif operation == "device_separate":
                 identifier = separate_device(db, device, request)
+            elif operation == "device_delete":
+                if request.get("confirm") is not True:
+                    raise ValueError("Deleting a saved device requires explicit confirmation")
+                if device["kind"] == "keyboard":
+                    # Reject writes from the session that was retired before deletion.
+                    db.execute("DELETE FROM keyboard_receipt")
+                delete_device_history(db, identifier)
+                identifier = ""
             else:
                 raise ValueError("Unknown device action")
     return {"selection": identifier, "approved": approved(db)}

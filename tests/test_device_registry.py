@@ -148,6 +148,35 @@ class DeviceRegistryTests(unittest.TestCase):
             self.request("device_separate", device=usb, hardware=self.USB, name="Stale", membership=reviewed[0]["membership"])
         self.assertEqual(len(self.saved(usb)["identities"]), 2)
 
+    def test_delete_requires_review_and_readding_starts_without_history(self):
+        self.observe(1, [self.detection(self.USB), self.detection(self.RADIO, "bluetooth"),
+                         self.detection(self.MOUSE, kind="mouse")])
+        usb, radio = self.add(self.USB, "USB"), self.add(self.RADIO, "Radio")
+        mouse = self.add(self.MOUSE, "Keep this mouse")
+        self.record((self.USB, 5), (self.RADIO, 7), (self.OLD, 3))
+        reviewed = self.members(usb, radio)
+        self.request("device_merge", members=reviewed, name="Merged")
+        with self.assertRaisesRegex(ValueError, "Review it again"):
+            self.request("device_delete", device=usb, membership=reviewed[0]["membership"], confirm=True)
+        signature = self.saved(usb)["membership"]
+        with self.assertRaisesRegex(ValueError, "explicit confirmation"):
+            self.request("device_delete", device=usb, membership=signature)
+        self.assertEqual(self.total(usb), 12)
+        report = self.request("keyboard_query", today=self.TODAY, registered_only=True)
+        self.assertEqual([item["id"] for item in report["devices"]], ["device:" + usb])
+        self.assertEqual(report["current"]["total"], 12)
+        result = self.request("device_delete", device=usb, membership=signature, confirm=True)
+        self.assertEqual(result, {"selection": "", "approved": []})
+        self.assertEqual([device["id"] for device in self.catalog()["devices"]], [mouse])
+        self.assertEqual({device["id"] for device in self.catalog()["detections"]}, {self.USB, self.RADIO})
+        self.assertEqual((self.total(), self.total(metric="repeats"), self.total(metric="holds")), (3, 6, 1))
+        with self.assertRaisesRegex(ValueError, "session expired"):
+            self.request("keyboard_record", session=self.SESSION, sequence=2, devices=[])
+        replacement = self.add(self.USB, "New name")
+        self.assertNotEqual(replacement, usb)
+        self.assertIsNone(self.total(replacement))
+        self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_upgrade_reuses_exact_history_and_retains_unmatched_history(self):
         old = self.seed_v8("v8.sqlite3", {self.OLD: self.SAVED, self.OTHER_OLD: self.SAVED})
         with patch.object(schema, "HARDWARE_SCHEMA", (*schema.HARDWARE_SCHEMA, "invalid ddl")):

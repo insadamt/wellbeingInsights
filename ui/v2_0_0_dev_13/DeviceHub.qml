@@ -29,10 +29,10 @@ ActivityFormScroll {
     readonly property var detailDevice: catalog.devices.find(device => device.id === detailId) ?? null
     readonly property var compatible: catalog.devices.filter(device => device.id !== detailId && device.kind === detailDevice?.kind)
     readonly property var backLabels: ({detect: "Back to devices", detail: "Back to devices", add: "Back to Add device",
-        edit: "Back to device", separate: "Back to device", merge: "Back to device"})
+        edit: "Back to device", delete: "Back to device", separate: "Back to device", merge: "Back to device"})
     readonly property string backDestination: backLabels[page] ? tr(backLabels[page]) : ""
     readonly property var headings: ({list: "Manage devices", detect: "Add device", add: "Add device",
-        edit: "Edit device", merge: "Merge devices", separate: "Separate identity"})
+        edit: "Edit device", delete: "Delete device", merge: "Merge devices", separate: "Separate identity"})
     readonly property string collectorState: controller?.keyboardState ?? "unavailable"
     readonly property var collectorMessages: ({incompatible: "Device collector update required", setup_required: "Device collector setup required",
         permission_denied: "Device collector access denied", unavailable: "Device collector unavailable", disabled: "Device tracking paused"})
@@ -53,6 +53,7 @@ ActivityFormScroll {
         Qt.callLater(() => {
             if (!root.live || root.page !== next) return;
             if (["add", "edit", "separate"].includes(next)) nameForm.item?.focusName();
+            else if (next === "delete") cancelDelete.forceActiveFocus();
             else if (root.externalBack && root.backDestination) root.backFocusRequested();
             else if (root.backDestination) localBack.forceActiveFocus();
             else addButton.forceActiveFocus();
@@ -66,7 +67,7 @@ ActivityFormScroll {
         if (pending) return true;
         if (page === "list") return false;
         if (page === "add") open("detect");
-        else if (["edit", "separate", "merge"].includes(page)) open("detail");
+        else if (["edit", "separate", "merge", "delete"].includes(page)) open("detail");
         else open("list");
         return true;
     }
@@ -103,14 +104,14 @@ ActivityFormScroll {
             if (!root.live || result?.request_token !== root.token) return;
             root.catalog = result;
             root.loaded = true;
-            if (["detail", "edit", "separate", "merge"].includes(root.page) && !root.detailDevice && !root.pending)
+            if (["detail", "edit", "separate", "merge", "delete"].includes(root.page) && !root.detailDevice && !root.pending)
                 root.open("list");
         }
         function onActionCompleted(operation, result, key) {
             if (key !== root.pending) return;
             root.pending = "";
             root.detailId = result.selection;
-            root.open(operation === "device_add" ? "list" : "detail");
+            root.open(["device_add", "device_delete"].includes(operation) ? "list" : "detail");
             root.refresh();
         }
         function onActionFailed(operation, message, key) {
@@ -233,10 +234,60 @@ ActivityFormScroll {
                 device: root.detailDevice
                 busy: !!root.pending
                 canMerge: root.compatible.length > 0
+                onDeleteRequested: root.begin("delete", null)
                 onEditRequested: root.begin("edit", null)
                 onActivityRequested: root.activityRequested(root.detailDevice)
                 onMergeRequested: root.begin("merge", null)
                 onSeparateRequested: identity => root.begin("separate", identity)
+            }
+        }
+        DCard {
+            objectName: "digitalActivityDeviceDeleteConfirmation"
+            width: parent.width
+            visible: root.page === "delete"
+            implicitHeight: deleteBody.implicitHeight + 2 * pad
+            Column {
+                id: deleteBody
+                width: parent.width
+                spacing: Theme.spacingS
+                StyledText {
+                    width: parent.width
+                    text: root.draft?.name ?? ""
+                    textFormat: Text.PlainText
+                    font.weight: Theme.fontWeightMedium
+                    wrapMode: Text.Wrap
+                }
+                StyledText {
+                    width: parent.width
+                    text: root.tr("Permanently deletes this device and its activity.")
+                    color: Theme.surfaceVariantText
+                    wrapMode: Text.Wrap
+                }
+                Flow {
+                    width: parent.width
+                    spacing: Theme.spacingS
+                    DButton {
+                        id: cancelDelete
+                        objectName: "digitalActivityDeviceDeleteCancel"
+                        maximumWidth: parent.width
+                        variant: "text"
+                        buttonHeight: Theme.buttonHeightXS
+                        text: root.tr("Cancel")
+                        enabled: !root.pending
+                        onClicked: root.handleEscape()
+                    }
+                    DButton {
+                        objectName: "digitalActivityDeviceDeleteConfirm"
+                        maximumWidth: parent.width
+                        variant: "filled"
+                        danger: true
+                        buttonHeight: Theme.buttonHeightXS
+                        iconName: "delete_outline"
+                        text: root.tr("Delete device")
+                        enabled: !root.pending && !!root.draft && !!root.detailDevice
+                        onClicked: root.submit()
+                    }
+                }
             }
         }
         Loader {

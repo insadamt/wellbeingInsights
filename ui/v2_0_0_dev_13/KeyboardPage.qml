@@ -55,7 +55,7 @@ Item {
     function refresh() {
         if (!live || !controller) return;
         token = "keyboard:" + Date.now() + ":" + (++requestSerial);
-        controller.requestOperation(Object.assign({}, selection, {operation: "keyboard_query", device: deviceId, keyboard_metric: keyboardMetric, request_token: token}), "keyboardReport");
+        controller.requestOperation(Object.assign({}, selection, {operation: "keyboard_query", registered_only: true, device: deviceId, keyboard_metric: keyboardMetric, request_token: token}), "keyboardReport");
     }
     property int requestSerial: 0
 

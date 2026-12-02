@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_12/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_12/ScreenTime.js" as ScreenTime
-import "ui/v2_0_0_dev_12" as UI
+import "ui/v2_0_0_dev_13/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_13/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_13" as UI
 
 Item {
     id: root
@@ -441,7 +441,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_12/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_13/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -482,7 +482,7 @@ Item {
         const request = Object.assign({operation: operation, path: path, confirm: confirmed,
                                       today: localDate()}, range || {});
         if (operation === "device_add") request.session = keyboard.session;
-        if (["backup", "restore", "clear", "keyboard_delete"].includes(operation)) keyboard.archive(request, actionToken);
+        if (["backup", "restore", "clear", "keyboard_delete", "device_delete"].includes(operation)) keyboard.archive(request, actionToken);
         else enqueue(request, actionToken);
         return actionToken;
     }

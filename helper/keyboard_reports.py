@@ -7,6 +7,16 @@ from periods import periods
 from store import parse_date
 
 
+def saved_keyboards(db):
+    return [{"id": "device:" + row["id"], "name": row["name"], "group": None,
+        "sources": [source[0] for source in db.execute(
+            """SELECT source FROM device_history h JOIN device_hardware m ON m.id=h.hardware
+            WHERE h.scope='keyboard' AND m.device=?""", (row["id"],))]} for row in db.execute(
+        """SELECT id,name FROM device_entities e WHERE kind='keyboard'
+        AND EXISTS (SELECT 1 FROM device_hardware WHERE device=e.id)
+        ORDER BY name COLLATE NOCASE,id""")]
+
+
 def device_catalog(db, excluded):
     devices = []
     groups = {}
@@ -25,10 +35,7 @@ def device_catalog(db, excluded):
             key = "group:" + str(row["group_id"])
             group = groups.setdefault(key, {"id": key, "name": row["group_name"], "members": []})
             group["members"].append(source["id"])
-    logical = [{"id": "device:" + row["id"], "name": row["name"], "group": None,
-        "sources": [source[0] for source in db.execute("SELECT source FROM device_history h JOIN device_hardware m ON m.id=h.hardware WHERE h.scope='keyboard' AND m.device=?", (row["id"],))]} for row in db.execute(
-        "SELECT id,name FROM device_entities e WHERE kind='keyboard' AND EXISTS (SELECT 1 FROM device_hardware WHERE device=e.id) ORDER BY name COLLATE NOCASE")]
-    return logical + list(groups.values()) + devices
+    return saved_keyboards(db) + list(groups.values()) + devices
 
 
 def source_filter(device):
@@ -84,6 +91,11 @@ def query(db, request):
     device = request.get("device", "")
     excluded = {opaque(source) for source in request.get("excluded_devices", [])}
     predicate, arguments = source_filter(device)
+    registered_only = request.get("registered_only") is True
+    if registered_only:
+        predicate += """ AND source IN (SELECT k.source_key FROM keyboard_sources k
+            JOIN device_history h ON h.scope='keyboard' AND h.source=k.id
+            JOIN device_hardware m ON m.id=h.hardware WHERE m.device IS NOT NULL)"""
     if excluded:
         placeholders = ",".join("?" for _ in excluded)
         predicate += f" AND source NOT IN (SELECT source_key FROM keyboard_sources WHERE id IN ({placeholders}))"
@@ -112,5 +124,5 @@ def query(db, request):
         delta = {"value": difference,
                  "percent": difference / previous["total"] * 100 if previous["total"] else None}
     return {"current": current, "previous": previous, "delta": delta, "device": device, "keyboard_metric": metric,
-            "timeline": timeline(current, start, end, kind), "devices": device_catalog(db, excluded),
+            "timeline": timeline(current, start, end, kind), "devices": saved_keyboards(db) if registered_only else device_catalog(db, excluded),
             "request_token": request.get("request_token")}

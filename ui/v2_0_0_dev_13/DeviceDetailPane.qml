@@ -11,6 +11,7 @@ Column {
     required property var device
     property bool busy: false
     property bool canMerge: false
+    signal deleteRequested()
     signal editRequested()
     signal activityRequested()
     signal mergeRequested()
@@ -78,6 +79,17 @@ Column {
             enabled: !root.busy && root.canMerge
             objectName: "digitalActivityDeviceDetailsMerge"
             onClicked: root.mergeRequested()
+        }
+        DButton {
+            objectName: "digitalActivityDeviceDetailsDelete"
+            maximumWidth: parent.width
+            iconName: "delete_outline"
+            text: root.tr("Delete device")
+            variant: "text"
+            danger: true
+            buttonHeight: Theme.buttonHeightXS
+            enabled: !root.busy
+            onClicked: root.deleteRequested()
         }
     }
     DCard {
