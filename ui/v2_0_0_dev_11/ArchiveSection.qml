@@ -6,6 +6,7 @@ import qs.DCommon.Widgets
 
 Item {
     id: root
+    property bool compact: false
     property string title: ""
     property string description: ""
     default property alias fields: body.data
@@ -13,6 +14,8 @@ Item {
     height: implicitHeight
     DCard {
         id: card
+        restRadius: root.compact ? Math.min(8, Theme.cornerRadius) : DCommon.Style.cornerRadiusM
+        Accessible.name: root.compact ? root.title : ""
         color: DCommon.Style.foregroundColor(DCommon.Style.surfaceContainerLow, card.floatingWindow)
         border.width: Theme.outlineWidth
         border.color: Theme.withAlpha(Theme.outline, 0.25)
@@ -20,12 +23,12 @@ Item {
         Column {
             id: layout
             width: parent.width
-            spacing: Theme.spacingM
+            spacing: root.compact ? Theme.spacingS : Theme.spacingM
             Column {
                 width: parent.width
                 visible: root.title !== "" || root.description !== ""
                 spacing: Theme.spacingXS
-                StyledText { width: parent.width; text: root.title; font.weight: Theme.fontWeightMedium; wrapMode: Text.WordWrap }
+                StyledText { width: parent.width; visible: text !== ""; text: root.title; font.weight: Theme.fontWeightMedium; wrapMode: Text.WordWrap }
                 StyledText { width: parent.width; visible: text !== ""; text: root.description; color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
             }
             Column { id: body; width: parent.width; spacing: Theme.spacingS }

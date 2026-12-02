@@ -7,7 +7,7 @@ DNavigationBar {
     id: root
     property string section: "insights"
     property string area: "wellbeing"
-    readonly property var sections: area === "devices" ? ["keyboard", "pointing"]
+    readonly property var sections: area === "devices" ? ["manageDevices", "keyboard", "pointing"]
         : area === "settings" ? ["archive", "tracking"] : ["insights", "apps"]
     signal sectionRequested(string section)
     objectName: "digitalActivitySectionNavigation"
@@ -17,6 +17,7 @@ DNavigationBar {
     model: sections.map(section => ({
         insights: {icon: "query_stats", text: I18n.trFor("wellbeingInsights", "Insights")},
         apps: {icon: "apps", text: I18n.trFor("wellbeingInsights", "Apps")},
+        manageDevices: {icon: "devices_other", text: I18n.trFor("wellbeingInsights", "Manage devices")},
         keyboard: {icon: "keyboard", text: I18n.trFor("wellbeingInsights", "Keyboard")},
         pointing: {icon: "mouse", text: I18n.trFor("wellbeingInsights", "Pointing Devices")},
         archive: {icon: "database", text: I18n.trFor("wellbeingInsights", "Archive")},

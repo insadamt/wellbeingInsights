@@ -11,6 +11,8 @@ Item {
     signal collectorSetupRequested()
     property var controller: null
     property bool live: false
+    property bool externalBack: false
+    readonly property string backDestination: managing ? management.backDestination : ""
     property bool managing: false
     property var selection: ({kind: "day", anchor: Dates.dateKey(new Date())})
     property string keyboardMetric: "presses"
@@ -221,6 +223,7 @@ Item {
         live: root.live && root.managing
         controller: root.controller
         showBack: true
+        externalBack: root.externalBack
         onBackRequested: root.managing = false
         onCollectorSetupRequested: root.collectorSetupRequested()
     }

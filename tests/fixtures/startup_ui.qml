@@ -6,7 +6,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v2_0_0_dev_10" as UI
+import "Plugin/ui/v2_0_0_dev_11" as UI
 
 ShellRoot {
     id: root
@@ -59,6 +59,10 @@ ShellRoot {
         if (predicate(item)) return item;
         for (const child of item.children || []) { const found = locate(child, predicate); if (found) return found; }
         return null;
+    }
+    function resizeDeviceFixture() {
+        daemon.independentWindow.contentItem.Window.window.width = 420;
+        Host.ownWindowDecorations = false;
     }
     function findView() { return locate(daemon.independentWindow?.contentItem, item => typeof item.queryKey === "string"); }
     function cache() { return locate(view, item => item.objectName === "wellbeingAppPages"); }

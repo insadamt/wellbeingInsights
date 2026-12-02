@@ -10,6 +10,7 @@ DFloatingWindow {
     property string pluginId: "wellbeingInsights"
     property var pluginService: null
     title: I18n.trFor(pluginId, "Digital Activity")
+    readonly property bool deviceTitleBack: view.currentArea === "devices" && view.backDestination !== ""
     readonly property real minimumExtent: Theme.fontSizeMedium * 30
     function widthWithin(preferred) {
         const available = (screen?.width ?? 0) - 2 * Theme.spacingL;
@@ -43,8 +44,23 @@ DFloatingWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             title: root.title
+            // Server decorations have no QML actions, so keep an in-window title row for device Back.
+            height: root.deviceTitleBack && compositorDecorated
+                ? Math.max(implicitHeight, windowBack.height + 2 * Theme.spacingXS) : implicitHeight
             controls: windowControls
             onCloseRequested: root.visible = false
+        }
+        ActivityBackButton {
+            id: windowBack
+            z: 2
+            parent: titleBar
+            anchors.left: titleBar.left
+            anchors.leftMargin: titleBar.edgeInset
+            anchors.verticalCenter: titleBar.verticalCenter
+            buttonSize: Theme.buttonHeightXS
+            visible: view.externalBack && view.backDestination !== ""
+            destinationLabel: view.backDestination
+            onClicked: view.goBack()
         }
         InsightsView {
             id: view
@@ -58,6 +74,7 @@ DFloatingWindow {
             pluginId: root.pluginId
             pluginService: root.pluginService
             standalone: true
+            externalBack: currentArea === "devices"
             live: root.visible && !root.minimized
         }
         FloatingWindowControls { id: windowControls; targetWindow: root }

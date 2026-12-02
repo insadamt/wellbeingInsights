@@ -101,12 +101,36 @@ def set_connection_mode(db, request, selected):
             db.execute("UPDATE device_connections SET user_transport=? WHERE id=?", (mode, row["id"]))
 
 
+def verify_new_connection(db, connection, selected):
+    connection = opaque(connection)
+    sources = db.execute("""SELECT i.scope,i.source FROM device_interfaces i
+        JOIN device_connections c ON c.id=i.connection
+        LEFT JOIN device_links l ON l.scope=i.scope AND l.source=i.source
+        WHERE c.id=? AND c.present=1 AND l.device IS NULL""", (connection,))
+    # A stale Add draft must never move a source that another action already saved.
+    if selected != {(row["scope"], row["source"]) for row in sources}:
+        raise ValueError("Device changed. Go back and select it again.")
+
+
+def update_connection_mode(db, device, connection, mode):
+    if mode not in ("", "usb", "dongle"):
+        raise ValueError("Choose a connection type")
+    updated = db.execute("""UPDATE device_connections SET user_transport=?
+        WHERE id=? AND transport='usb' AND EXISTS (
+            SELECT 1 FROM device_interfaces i JOIN device_links l USING(scope,source)
+            WHERE i.connection=device_connections.id AND l.device=?)""", (mode, opaque(connection), device))
+    if not updated.rowcount:
+        raise ValueError("USB connection no longer belongs to this device")
+
+
 def manage(db, request):
     operation = request["operation"]
     with db:
         db.execute("BEGIN IMMEDIATE")
         if operation in ("device_add", "device_assign"):
             selected = selected_sources(db, request)
+            if operation == "device_add" and "connection" in request:
+                verify_new_connection(db, request["connection"], selected)
             set_connection_mode(db, request, selected)
             identifier = (create_entity(db, request["name"], request["kind"]) if operation == "device_add"
                           else require_entity(db, request["device"])["id"])
@@ -115,17 +139,22 @@ def manage(db, request):
                     DO UPDATE SET device=excluded.device""", (scope, source, identifier))
         elif operation == "device_update":
             identifier = require_entity(db, request["device"])["id"]
-            db.execute("UPDATE device_entities SET name=?,kind=? WHERE id=?",
-                       (name(request["name"], device_name="device"), kind(request["kind"]), identifier))
+            if "connection" in request:
+                update_connection_mode(db, identifier, request["connection"], request["connection_mode"])
+            else:
+                db.execute("UPDATE device_entities SET name=?,kind=? WHERE id=?",
+                           (name(request["name"], device_name="device"), kind(request["kind"]), identifier))
         elif operation == "device_merge":
             members = request["members"]
             if not isinstance(members, list) or len(set(members)) != len(members) or len(members) < 2:
                 raise ValueError("Choose at least two devices")
-            for member in members:
-                require_entity(db, member)
-            identifier = members[0]
-            db.execute("UPDATE device_entities SET name=? WHERE id=?", (name(request["name"], device_name="device"), identifier))
+            primary = require_entity(db, members[0])
+            identifier = primary["id"]
+            merged_kind = kind(request.get("kind", primary["kind"]))
+            db.execute("UPDATE device_entities SET name=?,kind=? WHERE id=?",
+                       (name(request["name"], device_name="device"), merged_kind, identifier))
             for member in members[1:]:
+                require_entity(db, member)
                 db.execute("UPDATE device_links SET device=? WHERE device=?", (identifier, member))
                 db.execute("DELETE FROM device_entities WHERE id=?", (member,))
         elif operation == "device_separate":

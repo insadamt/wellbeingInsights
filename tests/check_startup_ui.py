@@ -83,6 +83,18 @@ def prepare_imports(root, plugin, dms, common):
         shutil.copy2(plugin / "tests/fixtures/qs/Services" / name, root / "Services" / name)
     shutil.copy2(plugin / "tests/fixtures/startup_ui.qml", root / "shell.qml")
     shutil.copy2(plugin / "tests/fixtures/DeviceSetupChecks.js", root / "DeviceSetupChecks.js")
+    # Bind the isolated QML run to the fixture inventory without opening the host collector.
+    write_file(root, "Plugin/helper/keyboard_client.py", """import json
+import sys
+
+def reply(**message):
+    print(json.dumps(message), flush=True)
+
+reply(type="hello", version=3, session="a" * 32)
+for line in sys.stdin:
+    if json.loads(line)["type"] == "barrier":
+        reply(type="barrier")
+""")
     write_file(root, "Modals/FileBrowser/FileBrowserSurfaceModal.qml", 'import QtQuick\nItem {property string browserTitle;property string browserType;property string mode;property string defaultName;property var filters;property bool opened:false;signal accepted(var paths);signal rejected();function open(){opened=true;} function close(){opened=false;rejected();}}')
     write_file(root, "Modals/Common/ConfirmModal.qml", 'import QtQuick\nItem {property var options:null;function showWithOptions(value){options=value;}}')
 
@@ -138,9 +150,10 @@ from device_presence import observe
 db=connect(archive_path())
 with db: migrate_legacy(db)
 connections=[]
-for source,kind,label in [('d'*64,'mouse','Fixture USB mouse'),('e'*64,'touchpad','Fixture touchpad'),('f'*64,'mouse','Pending Bluetooth mouse')]:
+for source,kind,label in [('d'*64,'mouse','Fixture USB mouse'),('e'*64,'touchpad','Fixture touchpad'),('f'*64,'mouse','Pending Bluetooth mouse'),('9'*64,'mouse','Spare receiver')]:
  connections.append(dict(id=source,parent='a'*64,name=label,transport='bluetooth' if source=='f'*64 else 'usb',
  interfaces=[dict(scope='pointing',source=source,name=label,kind=kind)]))
+connections[2]['interfaces'].append(dict(scope='keyboard',source='7'*64,name='Media keys',kind='keyboard'))
 observe(db,dict(session='a'*32,sequence=1,observed_at='2026-12-01T00:00:00+00:00',connections=connections))
 db.close()
 """
@@ -164,7 +177,7 @@ db.close()
         plugin_logs = "\n".join(line for line in log.splitlines() if "@Plugin/" in line or "@shell.qml" in line)
         if result.returncode or "STARTUP_UI_PASS" not in log or any(term in plugin_logs for term in ("TypeError", "ReferenceError", "Binding loop", "Cannot anchor", "Unable to assign", "Cannot assign")):
             raise RuntimeError(f"Startup UI check exited {result.returncode}:\n{log}")
-        print("PASS: header shortcut, responsive period segments, full-page app inspection, catalog state, group editing and individual separation, independent export period, picker routing and backup feedback, Today/calendar, bounded caches/charts, reduced motion, window release, metric persistence/routing, and native Pointing Devices controls")
+        print("PASS: header shortcut, responsive period segments, full-page app inspection, catalog state, group editing and individual separation, independent export period, picker routing and backup feedback, Today/calendar, bounded caches/charts, reduced motion, window release, metric persistence/routing, and wide and narrow device and settings flows, title-bar Back, and merging")
 
 
 if __name__ == "__main__":

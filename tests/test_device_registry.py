@@ -54,6 +54,24 @@ class DeviceRegistryTests(unittest.TestCase):
         self.assertEqual(self.request("device_update", device=mouse["selection"],
                                      name="My mouse", kind="mouse")["approved"], [])
 
+    def test_adding_a_connection_cannot_reassign_saved_sources_or_add_an_offline_device(self):
+        self.snapshot()
+        saved = self.request("device_add", sources=self.sources()[:1], name="Saved", kind="keyboard")
+        draft = {"connection": self.CONNECTION, "sources": self.sources(), "name": "New", "kind": "mouse"}
+        with self.assertRaisesRegex(ValueError, "Device changed"):
+            self.request("device_add", **draft)
+        draft["sources"] = self.sources()[1:]
+        self.snapshot(2, False)
+        with self.assertRaisesRegex(ValueError, "Device changed"):
+            self.request("device_add", **draft)
+        self.snapshot(3)
+        added = self.request("device_add", **draft)
+        self.assertNotEqual(added["selection"], saved["selection"])
+        self.assertEqual(added["approved"], [self.KEY])
+        with self.assertRaisesRegex(ValueError, "Device changed"):
+            self.request("device_add", **draft)
+        self.assertEqual({device["name"] for device in self.catalog()["devices"]}, {"Saved", "New"})
+
     def test_merge_and_separate_preserve_source_history(self):
         self.snapshot()
         self.request("keyboard_begin", session=self.SESSION)
@@ -110,12 +128,16 @@ class DeviceRegistryTests(unittest.TestCase):
 
     def test_explicit_dongle_mode_survives_inventory_refresh_and_backup(self):
         self.snapshot()
-        self.request("device_add", sources=self.sources(), name="Mouse", kind="mouse", connection_mode="dongle")
+        added = self.request("device_add", sources=self.sources(), name="Mouse", kind="mouse",
+                             connection=self.CONNECTION)["selection"]
+        self.request("device_update", device=added, connection=self.CONNECTION, connection_mode="dongle")
         self.snapshot(2)
         self.assertEqual(self.catalog()["connections"][0]["transport"], "dongle")
         with self.assertRaises(ValueError):
             self.request("device_assign", sources=self.sources(), device="0" * 32)
         self.assertEqual(self.catalog()["devices"][0]["name"], "Mouse")
+        self.request("device_update", device=added, connection=self.CONNECTION, connection_mode="")
+        self.assertEqual(self.catalog()["connections"][0]["transport"], "usb")
 
     def test_legacy_approval_and_migration_rollback(self):
         self.request("keyboard_begin", session=self.SESSION)

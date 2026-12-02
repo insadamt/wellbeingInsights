@@ -1,4 +1,4 @@
-// Shows observed connection timing without implying peripheral power from receiver presence.
+// Shows connection timing and the USB transport setting using the device catalog and DMS controls.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -7,6 +7,8 @@ import qs.DCommon.Widgets
 Column {
     id: root
     required property var connection
+    property bool busy: false
+    signal transportChanged(string mode)
     width: parent?.width ?? 0
     spacing: Theme.spacingXS
 
@@ -35,5 +37,15 @@ Column {
         font.pixelSize: Theme.fontSizeSmall
         color: Theme.surfaceVariantText
         text: I18n.trFor("wellbeingInsights", "Receiver connection available; peripheral power status unavailable")
+    }
+    DDropdown {
+        width: parent.width
+        visible: ["usb", "dongle"].includes(root.connection.transport)
+        enabled: !root.busy
+        Accessible.name: I18n.trFor("wellbeingInsights", "Connection type")
+        options: ["Use detected connection type", "USB cable", "2.4 GHz receiver"].map(label => I18n.trFor("wellbeingInsights", label))
+        optionValues: ["auto", "usb", "dongle"]
+        currentValue: root.connection.user_transport || "auto"
+        onValueChanged: value => root.transportChanged(value === "auto" ? "" : value)
     }
 }
