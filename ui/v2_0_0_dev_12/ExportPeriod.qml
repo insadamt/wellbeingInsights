@@ -53,6 +53,7 @@ Column {
         today: root.controller?.currentDate || Dates.dateKey(new Date())
         firstDay: root.controller?.firstDayOfWeek ?? 1
         live: root.live
+        compactSelector: true
         maximumCalendarHeight: 320
         onSelectionRequested: next => {
             if (Dates.validSelection(next, today)) { root.selection = next; root.refresh(); }

@@ -30,15 +30,15 @@ DashTabComponent {
         id: header
         width: parent.width
         spacing: Theme.spacingS
-        DIcon { anchors.verticalCenter: parent.verticalCenter; name: "digital_wellbeing"; size: Theme.iconSizeLarge; color: Theme.surfaceText }
+        DIcon { anchors.verticalCenter: parent.verticalCenter; name: "digital_wellbeing"; size: Theme.iconSizeLarge; color: Theme.primary }
         StyledText { width: Math.max(0, parent.width - Theme.iconSizeLarge - openButton.width - parent.spacing * 2); anchors.verticalCenter: parent.verticalCenter; text: I18n.trFor(root.pluginId, "Today"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
-        DButton { id: openButton; objectName: "wellbeingOpenInsights"; text: I18n.trFor(root.pluginId, "Open insights"); iconName: "open_in_new"; variant: "tonal"; maximumWidth: parent.width * 0.65; enabled: !!root.controller; onClicked: root.controller.openWindow() }
+        DButton { id: openButton; objectName: "wellbeingOpenInsights"; text: I18n.trFor(root.pluginId, "Open insights"); iconName: "open_in_new"; variant: "tonal"; buttonHeight: Theme.buttonHeightXS; maximumWidth: parent.width * 0.65; enabled: !!root.controller; onClicked: root.controller.openWindow() }
     }
     DashWidgetGrid {
         id: grid
         objectName: "wellbeingDashboardGrid"
         anchors.top: header.bottom
-        anchors.topMargin: Math.min(Theme.spacingXL * 2, Math.max(Theme.spacingM, (root.height - header.implicitHeight - implicitHeight) / 2))
+        anchors.topMargin: Theme.spacingM
         width: parent.width
         entryId: root.entryId
         live: root.live

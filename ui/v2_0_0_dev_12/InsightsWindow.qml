@@ -74,7 +74,7 @@ DFloatingWindow {
             pluginId: root.pluginId
             pluginService: root.pluginService
             standalone: true
-            externalBack: currentArea === "devices"
+            externalBack: !titleBar.compositorDecorated || currentArea === "devices"
             onExternalBackFocusRequested: if (windowBack.visible) windowBack.forceActiveFocus()
             live: root.visible && !root.minimized
         }

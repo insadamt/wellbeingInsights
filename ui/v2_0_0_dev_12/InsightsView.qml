@@ -1,4 +1,4 @@
-// Window shell with persistent destinations and guarded insights; depends on DMS navigation and lazy Apps/Archive pages.
+// Window shell with top-level tabs, contextual sidebar, and persistent destinations.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -16,12 +16,16 @@ DashTabComponent {
     property bool externalBack: false
     signal externalBackFocusRequested()
     readonly property string backDestination: {
+        if (currentSection === "insights" && detailsOpen) return I18n.trFor(pluginId, "Back to Insights");
+        if (currentSection === "apps") return appsPage.page?.backDestination ?? "";
         if (currentSection === "manageDevices") return deviceManager.page?.backDestination ?? "";
         if (currentSection === activitySection) return I18n.trFor(pluginId, "Back to device");
         return "";
     }
     function goBack() {
-        if (currentSection === "manageDevices") deviceManager.page?.handleEscape();
+        if (currentSection === "insights" && detailsOpen) { navigation.cancelEditor(); closeApp(); }
+        else if (currentSection === "apps") appsPage.page?.goBack();
+        else if (currentSection === "manageDevices") deviceManager.page?.handleEscape();
         else if (currentSection === activitySection) returnToDeviceDetails();
     }
     readonly property string queryKey: standalone ? "window" : "selection"
@@ -142,7 +146,11 @@ DashTabComponent {
         activeAppId = appId;
         detailsOpen = true;
         refreshDetail();
-        Qt.callLater(() => { if (root.detailsOpen && root.live) details.panel?.focusBack(); });
+        Qt.callLater(() => {
+            if (!root.detailsOpen || !root.live) return;
+            if (root.externalBack) root.externalBackFocusRequested();
+            else insightsBack.forceActiveFocus();
+        });
     }
     function clearApp() { activeAppId = ""; detailSourceId = ""; detailReport = null; }
     function closeApp() {
@@ -215,16 +223,17 @@ DashTabComponent {
         if (currentSection === "apps") return appsPage.page?.handleEscape() ?? false;
         if (currentSection === "archive") return archivePage.page?.handleEscape() ?? false;
         if (detailsOpen) { closeApp(); return true; }
-        if (usageSearch.getActiveFocus() && usageSearch.text !== "") { usageSearch.clear(); return true; }
+        if (overview.searchField?.getActiveFocus() && overview.searchText !== "") { overview.searchField.clear(); return true; }
         return false;
     }
     Keys.onEscapePressed: event => event.accepted = root.handleKeyEvent(event)
     Shortcut {
-        sequence: StandardKey.Find
-        enabled: root.live && (root.currentSection === "insights" && usageSearch.visible || root.currentSection === "apps" && !appsPage.page?.inspecting)
+        sequences: [StandardKey.Find]
+        enabled: root.live && (root.currentSection === "insights" && !root.detailsOpen
+            || root.currentSection === "apps" && !appsPage.page?.inspecting)
         onActivated: {
             if (root.currentSection === "apps") appsPage.page?.focusSearch();
-            else usageSearch.focusSearch();
+            else overview.focusSearch();
         }
     }
 
@@ -270,10 +279,59 @@ DashTabComponent {
                 id: toolbar
                 width: parent.width
                 spacing: Theme.spacingS
-                StyledText {
-                    text: I18n.trFor(root.pluginId, "Insights")
-                    font.pixelSize: Theme.fontSizeLarge
-                    font.weight: Theme.fontWeightMedium
+                ActivityBackButton {
+                    id: insightsBack
+                    visible: root.detailsOpen && !root.externalBack
+                    destinationLabel: I18n.trFor(root.pluginId, "Back to Insights")
+                    onClicked: root.closeApp()
+                }
+                Item {
+                    visible: !root.detailsOpen
+                    width: parent.width
+                    height: Math.max(insightsTitle.implicitHeight, metricHost.visible ? metricHost.height : 0)
+                    StyledText {
+                        id: insightsTitle
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(0, parent.width - metricHost.width - Theme.spacingS)
+                        text: I18n.trFor(root.pluginId, "Insights")
+                        font.pixelSize: Theme.fontSizeLarge
+                        font.weight: Theme.fontWeightMedium
+                        elide: Text.ElideRight
+                    }
+                    Item {
+                        id: metricHost
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: root.currentSection === "insights" && !root.detailsOpen
+                        width: visible ? metricTrigger.width : 0
+                        height: metricTrigger.implicitHeight
+                        DButton {
+                            id: metricTrigger
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, metricHost.parent.width * 0.58)
+                            text: I18n.trFor(root.pluginId, Dates.metricLabel(root.metric))
+                            iconName: "expand_more"
+                            variant: "tonal"
+                            buttonHeight: Theme.buttonHeightXS
+                            Accessible.name: I18n.trFor(root.pluginId, "Activity metric") + ": " + text
+                            onClicked: metricPicker.openDropdownMenu()
+                        }
+                        DDropdown {
+                            id: metricPicker
+                            objectName: "digitalActivityMetric"
+                            showTrigger: false
+                            popupAnchorItem: metricTrigger
+                            focusReturnTarget: metricTrigger
+                            alignPopupRight: true
+                            dropdownWidth: Math.max(176, metricTrigger.width)
+                            optionValues: ["screen_time", "openings", "switches"]
+                            options: optionValues.map(value => I18n.trFor(root.pluginId, Dates.metricLabel(value)))
+                            currentValue: root.metric
+                            onValueChanged: value => root.controller?.selectMetric(value)
+                        }
+                    }
                 }
                 PeriodNavigation {
                     id: navigation
@@ -284,7 +342,7 @@ DashTabComponent {
                     today: root.archiveDate || Dates.dateKey(new Date())
                     firstDay: root.archiveFirstDay
                     immediate: root.resetting
-                    maximumCalendarHeight: Math.max(120, Math.min(420, root.height - 210))
+                    maximumCalendarHeight: Math.max(240, Math.min(480, root.height - 150))
                     live: root.live && root.currentSection === "insights"
                     onSelectionRequested: next => root.select(next)
                 }
@@ -297,43 +355,10 @@ DashTabComponent {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                Row {
-                    id: searchAndMetric
-                    width: parent.width
-                    visible: !root.detailsOpen && !navigation.editorOpen
-                    height: visible ? implicitHeight : 0
-                    spacing: Theme.spacingS
-                    AppSearchField {
-                        id: usageSearch
-                        objectName: "wellbeingUsageSearch"
-                        width: Math.max(0, parent.width - metricPicker.width - parent.spacing)
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: overview.searchText
-                        onTextChanged: overview.searchText = text
-                        onAccepted: overview.openFirstMatch()
-                    }
-                    DDropdown {
-                        id: metricPicker
-                        objectName: "digitalActivityMetric"
-                        width: Math.min(labelFreeWidth, parent.width * 0.48)
-                        anchors.verticalCenter: parent.verticalCenter
-                        showLabel: false
-                        focusPolicy: Qt.StrongFocus
-                        alignPopupRight: true
-                        dropdownWidth: Math.max(150, width)
-                        Accessible.name: I18n.trFor(root.pluginId, "Activity metric")
-                        optionValues: ["screen_time", "openings", "switches"]
-                        options: optionValues.map(value => I18n.trFor(root.pluginId, Dates.metricLabel(value)))
-                        currentValue: root.metric
-                        onValueChanged: value => root.controller?.selectMetric(value)
-                    }
-                }
                 OverviewPane {
                     id: overview
                     width: workspace.width
-                    anchors.top: searchAndMetric.bottom
-                    anchors.topMargin: searchAndMetric.visible ? Theme.spacingM : 0
-                    anchors.bottom: parent.bottom
+                    height: workspace.height
                     report: (root.report?.metric ?? "screen_time") === root.metric ? root.report : null
                     metric: root.metric
                     selectionKind: root.selection.kind
@@ -362,13 +387,11 @@ DashTabComponent {
                     visible: root.detailsOpen
                     sourceComponent: AppDetails {
                         appId: root.activeAppId
-                        backLabel: I18n.trFor(root.pluginId, "Back to insights")
                         report: root.detailReport
                         sourceId: root.detailSourceId
                         onSourceRequested: sourceId => { root.detailSourceId = sourceId; root.refreshDetail(); }
                         loading: root.detailLoading
                         live: root.live && root.detailsOpen && root.currentSection === "insights"
-                        onCloseRequested: root.closeApp()
                         onPeriodRequested: next => root.select(next)
                         onMergeRequested: appId => root.openManager(appId)
                     }
@@ -383,6 +406,8 @@ DashTabComponent {
             visible: root.currentSection === "apps"
             onLoaded: if (root.managementAppId) page.selectForMerge(root.managementAppId)
             sourceComponent: AppsPage {
+                externalBack: root.externalBack
+                onExternalBackFocusRequested: root.externalBackFocusRequested()
                 controller: root.controller
                 selection: root.selection
                 live: root.live && root.currentSection === "apps"

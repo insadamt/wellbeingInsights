@@ -1,8 +1,8 @@
-// Compact period segments and date navigation keep selection visible; depends on DMS controls and lazy CalendarPicker drafts.
+// Responsive period segments and date stepper keep selection visible; depends on DMS controls and lazy CalendarPicker drafts.
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls as Controls
 import qs.Common
-import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
 import "Presentation.js" as Dates
 
@@ -16,19 +16,39 @@ Column {
     property bool live: true
     property bool editorOpen: false
     property bool immediate: false
+    property bool compactSelector: false
+    readonly property bool usePeriodDropdown: compactSelector && width < Theme.fontSizeMedium * 31
     property var calendarDraft: null
     property Item calendarTrigger: null
     readonly property bool calendarCreated: picker.calendar !== null
-    property real maximumCalendarHeight: 420
+    readonly property Item popupHost: root.Window.window?.contentItem ?? root
+    property real maximumCalendarHeight: 460
     readonly property var kinds: ["day", "week", "month", "year", "all", "custom"]
     readonly property var currentPeriod: selection.kind === "custom" ? {kind: "custom", start: today, end: today} : {kind: selection.kind, anchor: today}
     readonly property var selectedBounds: Dates.selectionBounds(selection, today, firstDay)
     readonly property var currentBounds: Dates.selectionBounds(currentPeriod, today, firstDay)
     readonly property alias focusTarget: chips
-    readonly property int motionDuration: live && !immediate && !DCommon.Style.reduceMotion ? Theme.shortDuration * 2 : 0
+    readonly property string dateLabel: Dates.periodLabel(selectedBounds, selection.kind, Qt.locale())
+    readonly property real dateButtonWidth: Math.ceil(dateTextMetrics.advanceWidth) + Theme.iconSizeMedium + Theme.spacingM * 3
+    readonly property real dateControlsWidth: dateButtonWidth + previousButton.width + nextButton.width
+        + todayButton.width + dateNav.spacing * 3
+    property int singleRowMinimum: 740
+    property int periodControlsWidth: 420
+    readonly property bool singleRow: width - 2 * Theme.spacingS >= singleRowMinimum
+        && (selection.kind === "all" || width - 2 * Theme.spacingS >= dateControlsWidth + periodControlsWidth)
+
+    TextMetrics {
+        id: dateTextMetrics
+        text: root.dateLabel
+        font.pixelSize: Theme.fontSizeMedium
+        font.weight: Theme.fontWeightMedium
+    }
     signal selectionRequested(var selection)
     spacing: Theme.spacingS
-    onSelectionChanged: chips.currentIndex = Math.max(0, kinds.indexOf(selection.kind))
+    onSelectionChanged: {
+        chips.currentIndex = Math.max(0, kinds.indexOf(selection.kind));
+        periodDropdown.currentValue = selection.kind;
+    }
     onLiveChanged: if (!live) cancelEditor()
 
     function openEditor(kind, trigger = calendarButton) {
@@ -58,79 +78,174 @@ Column {
     }
     function restoreEditorFocus() {
         if (calendarTrigger === chips) chips.requestFocus(false, Qt.OtherFocusReason);
+        else if (calendarTrigger === periodDropdown) periodDropdown.focusTarget.forceActiveFocus();
         else calendarTrigger?.forceActiveFocus();
     }
 
-    DButtonGroup {
-        id: chips
+    function selectPeriod(kind, trigger) {
+        if (kind === "custom") { openEditor(kind, trigger); return; }
+        editorOpen = false;
+        const anchor = selection.kind === "custom" ? selection.end : selection.anchor;
+        selectionRequested({kind: kind, anchor: anchor || today});
+    }
+
+    Rectangle {
         width: parent.width
-        maximumWidth: parent.width
-        fillWidth: true
-        size: "small"
-        buttonPadding: width < 480 ? Theme.spacingXS : Theme.spacingM
-        checkEnabled: false
-        currentIndex: Math.max(0, root.kinds.indexOf(root.selection.kind))
-        model: [I18n.trFor(root.pluginId, "Day"), I18n.trFor(root.pluginId, "Week"), I18n.trFor(root.pluginId, "Month"), I18n.trFor(root.pluginId, "Year"), I18n.trFor(root.pluginId, "All time"), I18n.trFor(root.pluginId, "Custom")]
-        onSelectionChanged: (index, selected) => {
-            if (!selected) return;
-            const kind = root.kinds[index];
-            if (kind === "custom") { root.openEditor(kind, chips); return; }
-            root.editorOpen = false;
-            const anchor = root.selection.kind === "custom" ? root.selection.end : root.selection.anchor;
-            root.selectionRequested({kind: kind, anchor: anchor || root.today});
+        radius: Theme.cornerRadius
+        color: Theme.withAlpha(Theme.surfaceText, 0.045)
+        border.width: Theme.outlineWidth
+        border.color: Theme.withAlpha(Theme.outline, 0.22)
+        height: controls.height + Theme.spacingS * 2
+
+        Item {
+            id: controls
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Theme.spacingS
+            readonly property Item periodControl: root.usePeriodDropdown ? periodDropdown : chips
+            height: root.singleRow ? Math.max(periodControl.implicitHeight, dateNav.visible ? dateNav.implicitHeight : 0)
+                : periodControl.implicitHeight + (dateNav.visible ? Theme.spacingS + dateNav.implicitHeight : 0)
+
+            DButtonGroup {
+                id: chips
+                visible: !root.usePeriodDropdown
+                anchors.left: parent.left
+                anchors.top: parent.top
+                width: root.singleRow ? Math.min(implicitWidth, dateNav.visible ? parent.width - dateNav.width - Theme.spacingM : parent.width) : parent.width
+                maximumWidth: width
+                fillWidth: !root.singleRow || root.selection.kind === "all"
+                size: "small"
+                buttonPadding: width < 480 ? Theme.spacingXS : Theme.spacingM
+                checkEnabled: false
+                currentIndex: Math.max(0, root.kinds.indexOf(root.selection.kind))
+                model: [I18n.trFor(root.pluginId, "Day"), I18n.trFor(root.pluginId, "Week"), I18n.trFor(root.pluginId, "Month"), I18n.trFor(root.pluginId, "Year"), I18n.trFor(root.pluginId, "All time"), I18n.trFor(root.pluginId, "Custom")]
+                onSelectionChanged: (index, selected) => {
+                    if (selected) root.selectPeriod(root.kinds[index], chips);
+                }
+            }
+            DDropdown {
+                id: periodDropdown
+                objectName: "digitalActivityExportPeriodDropdown"
+                visible: root.usePeriodDropdown
+                anchors.left: parent.left
+                anchors.top: parent.top
+                width: parent.width
+                options: chips.model
+                optionValues: root.kinds
+                currentValue: root.selection.kind
+                Accessible.name: I18n.trFor(root.pluginId, "Export period")
+                onValueChanged: kind => {
+                    root.selectPeriod(kind, periodDropdown);
+                    currentValue = root.selection.kind;
+                }
+            }
+
+            Row {
+                id: dateNav
+                visible: root.selection.kind !== "all"
+                anchors.right: parent.right
+                anchors.top: root.singleRow ? parent.top : controls.periodControl.bottom
+                anchors.topMargin: root.singleRow ? 0 : Theme.spacingS
+                width: root.singleRow ? root.dateControlsWidth : parent.width
+                spacing: Theme.spacingXS
+                DActionButton {
+                    id: previousButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: I18n.isRtl ? "chevron_right" : "chevron_left"
+                    enabled: !root.editorOpen && Dates.validSelection(Dates.shifted(root.selection, -1), root.today)
+                    tooltipText: I18n.trFor(root.pluginId, "Previous period")
+                    onClicked: root.selectionRequested(Dates.shifted(root.selection, -1))
+                }
+                DButton {
+                    id: calendarButton
+                    objectName: "wellbeingPeriodDate"
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: root.singleRow ? root.dateButtonWidth
+                        : Math.max(0, dateNav.width - previousButton.width - nextButton.width - todayButton.width - dateNav.spacing * 3)
+                    text: root.dateLabel
+                    Accessible.name: I18n.trFor(root.pluginId, "Choose dates (%1)").arg(text)
+                    tooltipText: root.editorOpen ? "" : Accessible.name
+                    iconName: "calendar_month"
+                    variant: root.editorOpen ? "filled" : "tonal"
+                    buttonHeight: Theme.buttonHeightXS
+                    onClicked: root.editorOpen ? root.cancelEditor() : root.openEditor(root.selection.kind)
+                }
+                DActionButton {
+                    id: nextButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: I18n.isRtl ? "chevron_left" : "chevron_right"
+                    enabled: !root.editorOpen && Dates.validSelection(Dates.shifted(root.selection, 1), root.today)
+                    tooltipText: I18n.trFor(root.pluginId, "Next period")
+                    onClicked: root.selectionRequested(Dates.shifted(root.selection, 1))
+                }
+                DButton {
+                    id: todayButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.usePeriodDropdown ? "" : root.selection.kind === "day" || root.selection.kind === "custom"
+                        ? I18n.trFor(root.pluginId, "Today") : I18n.trFor(root.pluginId, "Current")
+                    iconName: root.usePeriodDropdown ? "today" : ""
+                    width: root.usePeriodDropdown ? previousButton.width : implicitWidth
+                    horizontalPadding: root.usePeriodDropdown ? Theme.spacingXS : Theme.spacingM
+                    Accessible.name: tooltipText
+                    tooltipText: root.selection.kind === "day" || root.selection.kind === "custom" ? I18n.trFor(root.pluginId, "Go to today") : I18n.trFor(root.pluginId, "Go to the current period")
+                    enabled: !root.editorOpen && (root.selectedBounds?.start !== root.currentBounds?.start || root.selectedBounds?.end !== root.currentBounds?.end)
+                    buttonHeight: Theme.buttonHeightXS
+                    variant: "text"
+                    onClicked: root.selectionRequested(root.currentPeriod)
+                }
+            }
         }
     }
-    Row {
-        width: parent.width
-        spacing: Theme.spacingS
-        visible: root.selection.kind !== "all"
-        DActionButton { id: previousButton; iconName: I18n.isRtl ? "chevron_right" : "chevron_left"; enabled: !root.editorOpen && Dates.validSelection(Dates.shifted(root.selection, -1), root.today); tooltipText: I18n.trFor(root.pluginId, "Previous period"); onClicked: root.selectionRequested(Dates.shifted(root.selection, -1)) }
-        DButton {
-            id: calendarButton
-            objectName: "wellbeingPeriodDate"
-            width: Math.max(0, parent.width - previousButton.width - nextButton.width - todayButton.width - parent.spacing * 3)
-            maximumWidth: width
-            text: Dates.periodLabel(root.selectedBounds, root.selection.kind, Qt.locale())
-            tooltipText: I18n.trFor(root.pluginId, "Choose dates (%1)").arg(text)
-            Accessible.name: tooltipText
-            iconName: "calendar_month"
-            variant: "tonal"
-            buttonHeight: Theme.buttonHeightXS
-            onClicked: root.editorOpen ? root.cancelEditor() : root.openEditor(root.selection.kind)
+
+    Controls.Popup {
+        id: calendarPopup
+        objectName: "digitalActivityFloatingCalendar"
+        parent: root.popupHost
+        popupType: Controls.Popup.Item
+        visible: root.editorOpen
+        focus: true
+        modal: true
+        dim: false
+        padding: 0
+        margins: edge
+        background: null
+        closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+        readonly property real edge: Theme.spacingS
+        readonly property Item trigger: root.calendarTrigger ?? calendarButton
+        readonly property point triggerTop: trigger.mapToItem(root.popupHost, 0, 0)
+        readonly property real viewportWidth: root.popupHost.width
+        readonly property real viewportHeight: root.popupHost.height
+        readonly property real preferredWidth: (root.calendarDraft?.kind ?? root.selection.kind) === "custom"
+            ? Theme.fontSizeMedium * 46 : Theme.fontSizeMedium * 32
+        width: Math.max(0, Math.min(preferredWidth, viewportWidth - edge * 2))
+        height: picker.calendar?.implicitHeight ?? 0
+        x: Math.max(edge, Math.min(viewportWidth - width - edge,
+            I18n.isRtl ? triggerTop.x : triggerTop.x + trigger.width - width))
+        y: {
+            const below = triggerTop.y + trigger.height + edge;
+            const above = triggerTop.y - height - edge;
+            return below + height <= viewportHeight - edge ? below
+                : above >= edge ? above : Math.max(edge, viewportHeight - height - edge);
         }
-        DActionButton { id: nextButton; iconName: I18n.isRtl ? "chevron_left" : "chevron_right"; enabled: !root.editorOpen && Dates.validSelection(Dates.shifted(root.selection, 1), root.today); tooltipText: I18n.trFor(root.pluginId, "Next period"); onClicked: root.selectionRequested(Dates.shifted(root.selection, 1)) }
-        DButton {
-            id: todayButton
-            text: root.selection.kind === "day" || root.selection.kind === "custom" ? I18n.trFor(root.pluginId, "Today") : I18n.trFor(root.pluginId, "Current")
-            tooltipText: root.selection.kind === "day" || root.selection.kind === "custom" ? I18n.trFor(root.pluginId, "Go to today") : I18n.trFor(root.pluginId, "Go to the current period")
-            enabled: !root.editorOpen && (root.selectedBounds?.start !== root.currentBounds?.start || root.selectedBounds?.end !== root.currentBounds?.end)
-            buttonHeight: Theme.buttonHeightXS
-            variant: "text"
-            onClicked: root.selectionRequested(root.currentPeriod)
-        }
-    }
-    Item {
-        id: reveal
-        width: parent.width
-        height: root.editorOpen ? picker.calendar?.implicitHeight ?? 0 : 0
-        opacity: root.editorOpen ? 1 : 0
-        clip: true
-        visible: height > 0
-        Behavior on height { enabled: root.motionDuration > 0; NumberAnimation { duration: root.motionDuration; easing.type: Easing.OutCubic } }
-        Behavior on opacity { enabled: root.motionDuration > 0; NumberAnimation { duration: root.motionDuration; easing.type: Easing.OutCubic } }
-        Loader {
+        onOpened: picker.calendar?.forceActiveFocus()
+        onClosed: if (root.editorOpen) root.cancelEditor()
+
+        contentItem: Loader {
             id: picker
             readonly property CalendarPicker calendar: item as CalendarPicker
-            active: root.editorOpen || reveal.height > 0
-            width: parent.width
-            height: calendar?.implicitHeight ?? 0
-            onLoaded: { calendar.begin(root.calendarDraft || root.selection); calendar.forceActiveFocus(); }
+            active: root.editorOpen
+            width: calendarPopup.width
+            onLoaded: {
+                calendar.begin(root.calendarDraft || root.selection);
+                calendar.forceActiveFocus();
+            }
             sourceComponent: CalendarPicker {
                 pluginId: root.pluginId
                 today: root.today
                 firstDay: root.firstDay
-                maximumHeight: root.maximumCalendarHeight
-                enabled: root.editorOpen
+                maximumHeight: Math.max(0, Math.min(root.maximumCalendarHeight, calendarPopup.viewportHeight - 2 * calendarPopup.edge))
+                color: Theme.surfaceContainerHigh
                 onApplied: next => { root.editorOpen = false; root.selectionRequested(next); root.restoreEditorFocus(); }
                 onCancelled: root.cancelEditor()
             }

@@ -1,4 +1,4 @@
-// Persistent overview list preserves search/scroll during app inspection; depends on report transitions and DMS virtualization.
+// Persistent overview list preserves search/scroll during app inspection; hosts search right beside the app list.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -18,12 +18,14 @@ DListView {
     readonly property bool searching: cache.searching || loading
     readonly property bool filtering: cache.searchKey !== ""
     readonly property var shown: transition.displayed
+    property var searchField: null
     property var controller: null
     property var selection: ({kind: "day"})
     onLiveChanged: if (!live) { stopMomentum(); savedY = contentY; }
     signal appRequested(string appId)
     signal periodRequested(var selection)
-    function resetForOpening() { searchText = ""; currentIndex = -1; resetScroll(); }
+    function focusSearch() { searchField?.focusSearch(); }
+    function resetForOpening() { searchText = ""; if (searchField) searchField.text = ""; currentIndex = -1; resetScroll(); }
     onFilteringChanged: resetScroll()
     onSearchTextChanged: if (filtering) { currentIndex = -1; resetScroll(); }
     function openFirstMatch() {
@@ -42,8 +44,10 @@ DListView {
     AppPageCache { id: cache; controller: root.controller; selection: root.selection; report: root.shown; live: root.live; search: root.searchText }
     ReportTransition { id: transition; incoming: root.report; live: root.live; immediate: root.immediate || root.shown?.period === "day" && root.report?.period === "day" && root.shown?.current.start === root.report?.current.start }
     header: Column {
+        id: overviewHeader
         width: root.width
         spacing: Theme.spacingM
+        bottomPadding: root.count > 0 ? Theme.spacingS : 0
         opacity: transition.contentOpacity
         Row {
             visible: root.searching
@@ -51,15 +55,15 @@ DListView {
             DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && root.searching }
             StyledText { text: root.filtering ? I18n.trFor("wellbeingInsights", "Searching…") : I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.surfaceVariantText }
         }
-        StatisticsCards { width: parent.width; visible: !root.filtering; report: root.shown; period: root.selectionKind; selectedMetric: root.metric }
+        StatisticsCards { width: parent.width; report: root.shown; period: root.selectionKind; selectedMetric: root.metric }
         Loader {
-            readonly property bool hasChart: !!root.shown && root.shown.period !== "day"
+            readonly property bool hasChart: root.selectionKind !== "day" && !!root.shown && root.shown.period !== "day"
             width: parent.width
             height: visible ? implicitHeight : 0
             active: hasChart
-            visible: hasChart && !root.filtering
+            visible: hasChart
             sourceComponent: UsageChart {
-                live: root.live && !root.filtering
+                live: root.live
                 period: root.shown?.period ?? "day"
                 metric: root.shown?.metric ?? "screen_time"
                 buckets: Dates.chartBuckets(root.shown)
@@ -67,13 +71,62 @@ DListView {
                 onBucketActivated: next => root.periodRequested(next)
             }
         }
-        Row {
+        Item {
+            id: listHeaderBar
             width: parent.width
-            spacing: Theme.spacingS
-            visible: !root.filtering || !root.searching && !cache.searchFailed && cache.total > 0
-            DIcon { name: "apps"; size: Theme.iconSizeMedium; color: Theme.primary }
-            StyledText { text: root.filtering ? I18n.trFor("wellbeingInsights", "Matching apps") : I18n.trFor("wellbeingInsights", root.shown?.metric && root.shown.metric !== "screen_time" ? "Apps" : "App usage"); font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium }
-            StyledText { anchors.verticalCenter: parent.verticalCenter; visible: cache.total > 0; text: String(cache.total); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall }
+            readonly property bool wideBar: width >= 540
+            readonly property real fieldHeight: Math.max(36, Theme.buttonHeightXS)
+            height: wideBar ? Math.max(listTitleRow.implicitHeight, fieldHeight)
+                : listTitleRow.implicitHeight + Theme.spacingS + fieldHeight
+            Row {
+                id: listTitleRow
+                anchors.left: parent.left
+                anchors.verticalCenter: listHeaderBar.wideBar ? parent.verticalCenter : undefined
+                anchors.top: listHeaderBar.wideBar ? undefined : parent.top
+                spacing: Theme.spacingS
+                DIcon { name: "apps"; size: Theme.iconSizeMedium; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter }
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.filtering ? I18n.trFor("wellbeingInsights", "Matching apps") : I18n.trFor("wellbeingInsights", root.shown?.metric && root.shown.metric !== "screen_time" ? "Apps" : "App usage")
+                    font.pixelSize: Theme.fontSizeLarge
+                    font.weight: Theme.fontWeightMedium
+                }
+                Rectangle {
+                    visible: cache.total > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: countText.implicitWidth + Theme.spacingS * 2
+                    height: countText.implicitHeight + 4
+                    radius: height / 2
+                    color: Theme.withAlpha(Theme.primary, 0.12)
+                    StyledText {
+                        id: countText
+                        anchors.centerIn: parent
+                        text: String(cache.total)
+                        color: Theme.primary
+                        font.pixelSize: Theme.fontSizeSmall
+                        font.weight: Theme.fontWeightMedium
+                    }
+                }
+            }
+            AppSearchField {
+                id: usageSearch
+                objectName: "wellbeingUsageSearch"
+                expressive: false
+                labelText: ""
+                placeholderText: I18n.trFor("wellbeingInsights", "Search apps")
+                hidePlaceholderOnFocus: false
+                Accessible.name: placeholderText
+                controlHeight: listHeaderBar.fieldHeight
+                height: listHeaderBar.fieldHeight
+                Component.onCompleted: root.searchField = usageSearch
+                anchors.right: parent.right
+                anchors.top: listHeaderBar.top
+                anchors.topMargin: listHeaderBar.wideBar ? (listHeaderBar.height - listHeaderBar.fieldHeight) / 2
+                    : listTitleRow.implicitHeight + Theme.spacingS
+                width: listHeaderBar.wideBar ? Math.min(300, Math.max(200, parent.width - listTitleRow.implicitWidth - Theme.spacingM)) : parent.width
+                onTextChanged: root.searchText = text
+                onAccepted: root.openFirstMatch()
+            }
         }
         StyledText {
             width: parent.width
@@ -86,21 +139,19 @@ DListView {
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap
         }
-        Item { width: parent.width; height: Theme.spacingXS }
     }
     delegate: AppUsageRow {
         id: appRow
         property bool pooled: false
         required property int index
         width: root.width
+        rank: index + 1
         app: cache.row(index) ?? ({id: "", name: I18n.trFor("wellbeingInsights", "Loading…"), seconds: 0, share: 0})
         enabled: !!cache.row(index)
         metric: root.shown?.metric ?? "screen_time"
         comparison: root.shown?.comparison
         period: root.shown?.period ?? root.selectionKind
         omitComparison: root.shown?.period === "all"
-        firstInGroup: index === 0
-        lastInGroup: index === cache.total - 1
         Component.onCompleted: cache.requestRow(index)
         onIndexChanged: if (!pooled && index >= 0) cache.requestRow(index)
         ListView.onPooled: pooled = true

@@ -1,4 +1,4 @@
-// Grouped archive settings with local action feedback; depends on the serialized daemon, lazy DMS picker and confirmation modal.
+// Archive settings for backups, export, and advanced storage. Uses the shared daemon and file dialogs.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -72,37 +72,50 @@ Column {
         onChosen: (operation, path) => root.execute(operation, path, root.pickedExportRange)
         onDismissed: { root.pickedExportRange = null; if (root.live) root.returnFocus?.forceActiveFocus(); }
     }
-    Row {
+    Column {
         width: parent.width
-        spacing: Theme.spacingS
-        DIcon { name: root.controller?.sourceConnected ? "cloud_done" : "cloud_off"; size: Theme.iconSizeMedium; color: Theme.primary }
-        Column {
-            width: parent.width - Theme.iconSizeMedium - Theme.spacingS
-            spacing: Theme.spacingXS
-            StyledText { width: parent.width; text: root.controller?.sourceConnected ? I18n.trFor(root.pluginId, "Tracking connected") : I18n.trFor(root.pluginId, "Saved history"); elide: Text.ElideRight }
-            StyledText { width: parent.width; visible: !!root.controller?.lastSync; text: I18n.trFor(root.pluginId, "Last synced %1").arg(Dates.syncLabel(root.controller?.lastSync, Qt.locale())); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap }
+        spacing: Theme.spacingXS
+        StyledText {
+            width: parent.width
+            text: I18n.trFor(root.pluginId, "Archive")
+            font.pixelSize: Theme.fontSizeLarge
+            font.weight: Theme.fontWeightMedium
+            wrapMode: Text.Wrap
+        }
+        StyledText {
+            width: parent.width
+            text: !root.controller?.sourceConnected ? I18n.trFor(root.pluginId, "Showing saved history")
+                : root.controller.lastSync ? I18n.trFor(root.pluginId, "Last synced %1").arg(Dates.syncLabel(root.controller.lastSync, Qt.locale()))
+                : I18n.trFor(root.pluginId, "Tracking connected")
+            color: Theme.surfaceVariantText
+            font.pixelSize: Theme.fontSizeSmall
+            wrapMode: Text.Wrap
         }
     }
     ArchiveSection {
+        compact: true
         width: parent.width
         title: I18n.trFor(root.pluginId, "Backups")
+        description: I18n.trFor(root.pluginId, "Back up usage, app groups, and devices.")
         Flow {
             width: parent.width
             spacing: Theme.spacingS
-            DButton { id: backupButton; text: I18n.trFor(root.pluginId, "Save backup"); iconName: "save"; enabled: !!root.controller && !root.actionPending; onClicked: root.pick("backup", backupButton) }
-            DButton { id: restoreButton; text: I18n.trFor(root.pluginId, "Restore backup"); iconName: "restore"; variant: "tonal"; enabled: !!root.controller && !root.actionPending; onClicked: root.pick("restore", restoreButton) }
+            DButton { id: backupButton; maximumWidth: parent.width; buttonHeight: Theme.buttonHeightXS; variant: "filled"; text: I18n.trFor(root.pluginId, "Save backup"); iconName: "save"; enabled: !!root.controller && !root.actionPending; onClicked: root.pick("backup", backupButton) }
+            DButton { id: restoreButton; maximumWidth: parent.width; buttonHeight: Theme.buttonHeightXS; text: I18n.trFor(root.pluginId, "Restore backup"); iconName: "restore"; variant: "tonal"; enabled: !!root.controller && !root.actionPending; onClicked: root.pick("restore", restoreButton) }
         }
-        StyledText { width: parent.width; visible: text !== ""; text: root.messageFor("backup") || root.messageFor("restore"); color: root.feedbackError ? Theme.error : Theme.surfaceVariantText; wrapMode: Text.WrapAnywhere }
+        StyledText { width: parent.width; visible: text !== ""; text: root.messageFor("backup") || root.messageFor("restore"); color: root.feedbackError ? Theme.error : Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WrapAnywhere }
     }
     ArchiveSection {
+        compact: true
         width: parent.width
         title: I18n.trFor(root.pluginId, "Export usage")
         ExportPeriod { id: exportPeriod; width: parent.width; controller: root.controller; queryKey: root.exportQueryKey; initialSelection: root.initialSelection; live: root.live }
-        DButton { id: exportButton; text: I18n.trFor(root.pluginId, "Export CSV"); iconName: "download"; enabled: !!root.controller && !root.actionPending && exportPeriod.ready; onClicked: root.pick("export", exportButton) }
-        StyledText { width: parent.width; visible: text !== ""; text: root.messageFor("export") || exportPeriod.feedback; color: root.feedbackError || exportPeriod.queryFailed ? Theme.error : Theme.surfaceVariantText; wrapMode: Text.WrapAnywhere }
+        DButton { id: exportButton; maximumWidth: parent.width; buttonHeight: Theme.buttonHeightXS; variant: "tonal"; text: I18n.trFor(root.pluginId, "Export CSV"); iconName: "download"; enabled: !!root.controller && !root.actionPending && exportPeriod.ready; onClicked: root.pick("export", exportButton) }
+        StyledText { width: parent.width; visible: text !== ""; text: root.messageFor("export") || exportPeriod.feedback; color: root.feedbackError || exportPeriod.queryFailed ? Theme.error : Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WrapAnywhere }
     }
-    DButton { text: I18n.trFor(root.pluginId, "Advanced"); iconName: root.advanced ? "expand_less" : "expand_more"; variant: "text"; onClicked: root.advanced = !root.advanced }
+    DButton { maximumWidth: parent.width; buttonHeight: Theme.buttonHeightXS; text: I18n.trFor(root.pluginId, "Advanced"); iconName: root.advanced ? "expand_less" : "expand_more"; variant: "text"; onClicked: root.advanced = !root.advanced }
     ArchiveSection {
+        compact: true
         width: parent.width
         visible: root.advanced
         title: I18n.trFor(root.pluginId, "Archive storage")
@@ -110,14 +123,14 @@ Column {
         DTextField { id: typedPath; width: parent.width; labelText: I18n.trFor(root.pluginId, "File path"); placeholderText: "/home/user/wellbeing.json" }
         Flow {
             width: parent.width; spacing: Theme.spacingS; enabled: !!root.controller && !root.actionPending
-            DButton { text: I18n.trFor(root.pluginId, "Save backup"); variant: "text"; enabled: typedPath.text.startsWith("/"); onClicked: root.execute("backup", typedPath.text) }
-            DButton { text: I18n.trFor(root.pluginId, "Export CSV"); variant: "text"; enabled: typedPath.text.startsWith("/") && exportPeriod.ready; onClicked: root.execute("export", typedPath.text) }
-            DButton { text: I18n.trFor(root.pluginId, "Restore backup"); variant: "text"; enabled: typedPath.text.startsWith("/"); onClicked: root.execute("restore", typedPath.text) }
+            DButton { maximumWidth: parent.width; buttonHeight: Theme.buttonHeightXS; text: I18n.trFor(root.pluginId, "Save backup"); variant: "tonal"; enabled: typedPath.text.startsWith("/"); onClicked: root.execute("backup", typedPath.text) }
+            DButton { maximumWidth: parent.width; buttonHeight: Theme.buttonHeightXS; text: I18n.trFor(root.pluginId, "Export CSV"); variant: "tonal"; enabled: typedPath.text.startsWith("/") && exportPeriod.ready; onClicked: root.execute("export", typedPath.text) }
+            DButton { maximumWidth: parent.width; buttonHeight: Theme.buttonHeightXS; text: I18n.trFor(root.pluginId, "Restore backup"); variant: "text"; enabled: typedPath.text.startsWith("/"); onClicked: root.execute("restore", typedPath.text) }
         }
         DButton {
             text: I18n.trFor(root.pluginId, "Delete archive"); iconName: "delete"; variant: "text"; danger: true; enabled: !!root.controller && !root.actionPending
             onClicked: confirmAction.showWithOptions({title: I18n.trFor(root.pluginId, "Delete the complete plugin archive?"), message: I18n.trFor(root.pluginId, "Deletes saved usage, app groups and icons. External backups and DMS data remain unchanged. Today's counters may return on the next sync."), confirmText: I18n.trFor(root.pluginId, "Delete archive"), danger: true, onConfirm: () => root.run("clear", "")})
         }
-        StyledText { width: parent.width; visible: text !== ""; text: root.messageFor("clear"); color: root.feedbackError ? Theme.error : Theme.surfaceVariantText; wrapMode: Text.WrapAnywhere }
+        StyledText { width: parent.width; visible: text !== ""; text: root.messageFor("clear"); color: root.feedbackError ? Theme.error : Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WrapAnywhere }
     }
 }

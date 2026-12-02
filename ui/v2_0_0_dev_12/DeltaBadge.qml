@@ -1,4 +1,4 @@
-// Neutral comparison tag separates time and percentage without judging usage changes; depends on DMS theme and coverage metadata.
+// Shared percentage badge with the exact change on hover or keyboard focus.
 import QtQuick
 import qs.Common
 import qs.DCommon.Common as DCommon
@@ -10,46 +10,32 @@ Rectangle {
     property var delta: null
     property var comparison: null
     property string period: "day"
-    property color foreground: Theme.surfaceVariantText
     property string metric: "screen_time"
     readonly property bool available: delta?.seconds !== null && delta?.seconds !== undefined
+    readonly property bool hasBaseline: available && delta.percent != null
     readonly property bool changed: available && delta.seconds !== 0
-    readonly property color ink: changed ? foreground : Theme.surfaceVariantText
+    readonly property bool showTrend: hasBaseline && changed
+    readonly property bool darkSurface: (Theme.surfaceContainerHigh.r * 0.299 + Theme.surfaceContainerHigh.g * 0.587 + Theme.surfaceContainerHigh.b * 0.114) < 0.5
+    property color decreaseColor: darkSurface ? "#66BB6A" : "#1B7A37"
+    property color increaseColor: Theme.error
+    readonly property color ink: !showTrend ? Theme.surfaceVariantText : delta.seconds < 0 ? decreaseColor : increaseColor
     readonly property real horizontalPadding: Theme.spacingS
     readonly property real verticalPadding: Theme.spacingXS
-    readonly property string timeText: available ? Format.deltaTime(delta, metric) : I18n.trFor("wellbeingInsights", "No comparison")
-    readonly property bool hasPercentage: available && delta.percent != null
-    readonly property string percentageText: hasPercentage ? Format.deltaPercent(delta) : ""
-    readonly property string labelText: available ? Format.delta(delta, metric) : timeText
-    readonly property string tooltipText: {
-        let reason = "";
-        if (comparison?.reason === "all_time")
-            reason = I18n.trFor("wellbeingInsights", "All time has no previous period.");
-        else if (comparison?.reason === "no_current_records")
-            reason = I18n.trFor("wellbeingInsights", "No tracking data in the selected period.");
-        else if (!available)
-            reason = I18n.trFor("wellbeingInsights", "No records for the previous period.");
-        else if (delta.percent === null || delta.percent === undefined)
-            reason = I18n.trFor("wellbeingInsights", "The previous value is zero; a percentage cannot be calculated.");
-        else {
-            switch (period) {
-            case "day": reason = I18n.trFor("wellbeingInsights", "Compared with the previous day."); break;
-            case "week": reason = I18n.trFor("wellbeingInsights", "Compared with the previous week."); break;
-            case "month": reason = I18n.trFor("wellbeingInsights", "Compared with the previous month."); break;
-            case "year": reason = I18n.trFor("wellbeingInsights", "Compared with the previous year."); break;
-            default: reason = I18n.trFor("wellbeingInsights", "Compared with the previous period.");
-            }
-        }
-        const explanation = (available ? Format.delta(delta, metric) + "\n" : "") + reason;
-        if (!comparison) return explanation;
-        return explanation + "\n" + I18n.trFor("wellbeingInsights", "Recorded days: %1/%2 selected, %3/%4 previous.").arg(comparison.current_observed_days).arg(comparison.current_calendar_days).arg(comparison.previous_observed_days).arg(comparison.previous_calendar_days);
+    objectName: "digitalActivityDeltaBadge"
+    readonly property string labelText: {
+        if (!available) return I18n.trFor("wellbeingInsights", "No comparison");
+        if (!changed) return I18n.trFor("wellbeingInsights", "No change");
+        return hasBaseline ? Format.deltaPercent(delta) : I18n.trFor("wellbeingInsights", "No baseline");
     }
-    implicitWidth: timeGroup.implicitWidth + (hasPercentage ? content.spacing + percentage.implicitWidth : 0) + horizontalPadding * 2
-    implicitHeight: content.implicitHeight + verticalPadding * 2
+    readonly property string tooltipText: available ? Format.deltaTime(delta, metric) : ""
+    readonly property real singleLineWidth: Math.ceil(label.implicitWidth + horizontalPadding * 2
+        + Theme.iconSizeSmall + Theme.spacingXS) + 2
+    implicitWidth: singleLineWidth
+    implicitHeight: Math.max(label.implicitHeight, Theme.iconSizeSmall) + verticalPadding * 2
     radius: Math.min(height / 2, Theme.cornerRadius)
-    color: Theme.withAlpha(ink, hover.hovered || activeFocus ? Theme.stateLayerFocus * 1.5 : Theme.stateLayerFocus * 0.75)
+    color: Theme.withAlpha(ink, hover.hovered || activeFocus ? 0.22 : root.showTrend ? 0.13 : 0.08)
     border.width: activeFocus ? Theme.outlineWidth * 2 : Theme.outlineWidth
-    border.color: Theme.withAlpha(ink, activeFocus ? 0.7 : hover.hovered ? 0.35 : 0.2)
+    border.color: Theme.withAlpha(ink, activeFocus ? 0.75 : hover.hovered ? 0.45 : root.showTrend ? 0.28 : 0.18)
     activeFocusOnTab: visible
     Accessible.role: Accessible.StaticText
     Accessible.name: labelText
@@ -57,60 +43,31 @@ Rectangle {
     onActiveFocusChanged: { if (activeFocus) showTooltip(); else if (!hover.hovered) tooltip.hide(); }
     onVisibleChanged: if (!visible) tooltip.hide()
 
-    function showTooltip() { tooltip.show(tooltipText, root, 0, 0, "top"); }
+    function showTooltip() { if (tooltipText) tooltip.show(tooltipText, root, 0, 0, "top"); }
     Behavior on color { enabled: root.visible && !DCommon.Style.reduceMotion; ColorAnimation { duration: Theme.shortDuration } }
-    DTooltipV2 { id: tooltip; multiline: true }
+    DTooltipV2 { id: tooltip }
     HoverHandler { id: hover; onHoveredChanged: { if (hovered) root.showTooltip(); else if (!root.activeFocus) tooltip.hide(); } }
 
-    // Keeping the percentage in its own group wraps whole values on narrow cards.
-    Flow {
-        id: content
-        x: root.horizontalPadding
-        y: root.verticalPadding
-        width: Math.max(1, root.width - root.horizontalPadding * 2)
-        spacing: Theme.spacingXS
-        Item {
-            id: timeGroup
-            implicitWidth: Theme.iconSizeSmall + Theme.spacingXS + timeLabel.implicitWidth
-            width: Math.min(implicitWidth, content.width)
-            height: Math.max(Theme.iconSizeSmall, timeLabel.implicitHeight) + Theme.spacingXS
-            DIcon {
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                name: !root.available ? "info" : !root.changed ? "horizontal_rule" : root.delta.seconds > 0 ? "trending_up" : "trending_down"
-                size: Theme.iconSizeSmall
-                color: root.ink
-            }
-            StyledText {
-                id: timeLabel
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(1, parent.width - Theme.iconSizeSmall - Theme.spacingXS)
-                text: root.timeText
-                font.pixelSize: Theme.fontSizeSmall
-                font.weight: Theme.fontWeightMedium
-                wrapMode: Text.WrapAnywhere
-                color: root.ink
-            }
-        }
-        Rectangle {
-            id: percentage
-            visible: root.hasPercentage
-            implicitWidth: percentLabel.implicitWidth + Theme.spacingS
-            width: Math.min(implicitWidth, content.width)
-            height: percentLabel.implicitHeight + Theme.spacingXS
-            radius: Math.min(height / 2, Theme.cornerRadius)
-            color: Theme.withAlpha(root.ink, Theme.stateLayerFocus)
-            StyledText {
-                id: percentLabel
-                anchors.centerIn: parent
-                width: Math.max(1, parent.width - Theme.spacingS)
-                text: root.percentageText
-                font.pixelSize: Theme.fontSizeSmall
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WrapAnywhere
-                color: root.ink
-            }
-        }
+    DIcon {
+        id: trendIcon
+        anchors.left: parent.left
+        anchors.leftMargin: root.horizontalPadding
+        anchors.verticalCenter: parent.verticalCenter
+        name: !root.available ? "info" : !root.showTrend ? "horizontal_rule" : root.delta.seconds > 0 ? "trending_up" : "trending_down"
+        size: Theme.iconSizeSmall
+        color: root.ink
+    }
+    StyledText {
+        id: label
+        anchors.left: trendIcon.right
+        anchors.leftMargin: Theme.spacingXS
+        anchors.right: parent.right
+        anchors.rightMargin: root.horizontalPadding
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.labelText
+        font.pixelSize: Theme.fontSizeSmall
+        font.weight: Theme.fontWeightMedium
+        color: root.ink
+        wrapMode: Text.WordWrap
     }
 }

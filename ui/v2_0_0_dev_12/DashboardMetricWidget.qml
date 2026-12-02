@@ -43,6 +43,6 @@ Card {
         anchors.bottom: parent.bottom
         spacing: Theme.spacingXS
         StyledText { objectName: "wellbeingMetricValue"; width: parent.width; text: Format.reportValue(root.report, "total"); color: root.contentColor; font.pixelSize: root.valueSize; minimumPixelSize: Theme.fontSizeLarge; fontSizeMode: Text.HorizontalFit; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        DeltaBadge { visible: root.showComparison && root.tall && parent.parent.height >= implicitHeight + root.valueSize + Theme.spacingXS * 2; metric: root.metric; delta: root.report?.total_delta; comparison: root.report?.comparison }
+        DeltaBadge { visible: root.showComparison && root.tall && parent.parent.height >= implicitHeight + root.valueSize + Theme.spacingXS * 2; metric: root.metric; delta: root.report?.total_delta; comparison: root.report?.comparison; period: root.report?.period ?? "day" }
     }
 }

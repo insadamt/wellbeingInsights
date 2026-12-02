@@ -26,7 +26,7 @@ Column {
         if (!days.some(day => day.key === next)) browse(next);
         Qt.callLater(() => {
             const index = root.days.findIndex(day => day.key === root.focusKey);
-            const item = index >= 0 ? dayItems.itemAt(index) : null;
+            const item = index >= 0 ? dayItems.itemAt(index)?.button : null;
             if (!item) return;
             item.forceActiveFocus();
             let scroll = root.parent;
@@ -49,6 +49,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 text: Qt.locale().dayName((root.firstDay + index + 6) % 7 + 1, Locale.ShortFormat)
                 font.pixelSize: Theme.fontSizeSmall
+                font.weight: Theme.fontWeightMedium
                 color: Theme.surfaceVariantText
             }
         }
@@ -61,30 +62,48 @@ Column {
         Repeater {
             id: dayItems
             model: root.days
-            DButton {
+            Item {
+                id: dayCell
                 required property var modelData
                 required property int index
+                readonly property alias button: dayButton
+                readonly property bool highlighted: Calendar.highlighted(modelData.key, root.draft, root.firstDay)
+                readonly property bool endpoint: highlighted && (
+                    root.draft.kind === "day" && modelData.key === root.draft.anchor
+                    || root.draft.kind === "custom" && (modelData.key === root.draft.start || modelData.key === root.draft.end))
                 width: (grid.width - grid.spacing * 6) / 7
-                buttonHeight: Theme.buttonHeightXS
-                text: String(modelData.day)
-                variant: Calendar.highlighted(modelData.key, root.draft, root.firstDay) ? "tonal" : "text"
-                opacity: modelData.inMonth ? 1 : 0.5
-                enabled: modelData.key <= root.today && !!Dates.parseDate(modelData.key)
-                focusPolicy: activeFocus || modelData.key === root.tabKey ? Qt.StrongFocus : Qt.ClickFocus
-                tooltipText: Dates.parseDate(modelData.key)?.toLocaleDateString(Qt.locale(), Locale.LongFormat) ?? ""
-                Accessible.name: tooltipText
-                Accessible.selected: Calendar.highlighted(modelData.key, root.draft, root.firstDay)
-                onClicked: { root.focusKey = modelData.key; root.chosen(modelData.key); }
-                Keys.onLeftPressed: root.moveFocus(modelData.key, I18n.isRtl ? 1 : -1)
-                Keys.onRightPressed: root.moveFocus(modelData.key, I18n.isRtl ? -1 : 1)
-                Keys.onUpPressed: root.moveFocus(modelData.key, -7)
-                Keys.onDownPressed: root.moveFocus(modelData.key, 7)
+                height: Theme.buttonHeightXS
+
                 Rectangle {
                     anchors.fill: parent
-                    color: "transparent"
-                    radius: height / 2
-                    border.width: parent.modelData.key === root.today ? Theme.outlineWidth : 0
-                    border.color: Theme.primary
+                    visible: dayCell.highlighted && !dayCell.endpoint
+                    radius: Theme.cornerRadius
+                    color: Theme.withAlpha(Theme.primary, 0.14)
+                }
+                DButton {
+                    id: dayButton
+                    anchors.fill: parent
+                    buttonHeight: Theme.buttonHeightXS
+                    text: String(dayCell.modelData.day)
+                    variant: dayCell.endpoint ? "filled" : "text"
+                    opacity: dayCell.modelData.inMonth ? 1 : 0.45
+                    enabled: dayCell.modelData.key <= root.today && !!Dates.parseDate(dayCell.modelData.key)
+                    focusPolicy: activeFocus || dayCell.modelData.key === root.tabKey ? Qt.StrongFocus : Qt.ClickFocus
+                    tooltipText: Dates.parseDate(dayCell.modelData.key)?.toLocaleDateString(Qt.locale(), Locale.LongFormat) ?? ""
+                    Accessible.name: tooltipText
+                    Accessible.selected: dayCell.highlighted
+                    onClicked: { root.focusKey = dayCell.modelData.key; root.chosen(dayCell.modelData.key); }
+                    Keys.onLeftPressed: root.moveFocus(dayCell.modelData.key, I18n.isRtl ? 1 : -1)
+                    Keys.onRightPressed: root.moveFocus(dayCell.modelData.key, I18n.isRtl ? -1 : 1)
+                    Keys.onUpPressed: root.moveFocus(dayCell.modelData.key, -7)
+                    Keys.onDownPressed: root.moveFocus(dayCell.modelData.key, 7)
+                    Rectangle {
+                        anchors.fill: parent
+                        color: "transparent"
+                        radius: height / 2
+                        border.width: dayCell.modelData.key === root.today ? Theme.outlineWidth : 0
+                        border.color: Theme.primary
+                    }
                 }
             }
         }

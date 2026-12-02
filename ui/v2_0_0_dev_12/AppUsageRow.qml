@@ -1,111 +1,179 @@
-// Icon-led app statistics row; depends on DMS icon lookup, grouped-list roles, and delta badges.
+// App cards group identity and share separately from results; no shared table columns.
+pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import "Presentation.js" as Format
+import "UsageListLayout.js" as UsageLayout
 
 DListItem {
     id: root
     property var app: ({id: "", seconds: 0, share: 0, delta: null})
+    property int rank: 0
     property string metric: "screen_time"
-    readonly property string formattedValue: Format.measurement(app.observed === false ? null : app.seconds, metric)
-    signal inspectRequested(string appId)
-    onClicked: inspectRequested(app.canonical_id ?? app.id)
-    Accessible.description: I18n.trFor("wellbeingInsights", "View statistics")
-    tooltipText: I18n.trFor("wellbeingInsights", "View statistics")
     property var comparison: null
     property string period: "day"
     property bool omitComparison: false
-    readonly property bool compact: width < Theme.fontSizeMedium * 35
+    readonly property var layout: UsageLayout.cardDimensions(width, Theme.fontSizeMedium, Theme.spacingM, Theme.spacingS)
     readonly property string appName: app.name ?? WellbeingService.appName(app.id)
-    height: Math.max(Theme.iconSizeLarge, compact ? nameBlock.implicitHeight : numbers.implicitHeight) + Theme.spacingM * 2
-    surfaceColor: Theme.surfaceContainerHigh
-    Accessible.name: appName + ", " + formattedValue + ", " + Format.delta(app.delta, metric)
+    readonly property string formattedValue: Format.measurement(app.observed === false ? null : app.seconds, metric)
+    readonly property real shareRatio: Math.min(1, Math.max(0, (app.share ?? 0) / 100))
+    readonly property string shareText: app.observed === false ? "—" : (app.share ?? 0).toLocaleString(Qt.locale(), "f", 1) + "%"
+    signal inspectRequested(string appId)
+    onClicked: inspectRequested(app.canonical_id ?? app.id)
+    Accessible.name: appName + ", " + formattedValue + ", " + shareText
+    Accessible.description: I18n.trFor("wellbeingInsights", "View statistics")
+        + (omitComparison || app.delta?.seconds == null ? "" : ". " + Format.delta(app.delta, metric))
+    height: (layout.stacked ? stacked.implicitHeight : cardRow.implicitHeight) + Theme.spacingM * 2
+    surfaceColor: Theme.withAlpha(Theme.surfaceText, 0.055)
 
-    DIcon { anchors.right: parent.right; anchors.rightMargin: Theme.spacingM; anchors.verticalCenter: parent.verticalCenter; name: "chevron_right"; size: Theme.iconSizeSmall; color: Theme.surfaceVariantText }
-    ArchivedAppIcon {
-        id: appIcon
-        anchors.left: parent.left
-        anchors.leftMargin: Theme.spacingM
-        anchors.verticalCenter: parent.verticalCenter
-        app: root.app
-        iconSize: Theme.iconSizeLarge
+    component ChangePill: DeltaBadge {
+        metric: root.metric
+        delta: root.app.delta
+        comparison: root.comparison
+        period: root.period
+        visible: !root.omitComparison
     }
-    Column {
-        id: nameBlock
-        anchors.left: appIcon.right
-        anchors.leftMargin: Theme.spacingM
-        anchors.verticalCenter: parent.verticalCenter
-        width: root.compact ? parent.width - x - Theme.spacingM - Theme.iconSizeSmall - Theme.spacingS : parent.width * 0.40 - x
-        spacing: Theme.spacingS
-        StyledText {
-            width: parent.width
-            text: root.appName
-            font.weight: Theme.fontWeightMedium
-            color: root.contentColor
-            elide: Text.ElideRight
-        }
-        Row {
-            spacing: Theme.spacingS
-            StyledText {
-                text: root.app.observed === false ? "—" : root.app.share.toLocaleString(Qt.locale(), "f", 1) + "%"
-                color: root.supportingContentColor
-                font.pixelSize: Theme.fontSizeSmall
-            }
-            StyledText {
-                visible: root.compact
-                text: root.formattedValue
-                color: root.contentColor
-                font.pixelSize: Theme.fontSizeSmall
-            }
-        }
-        DeltaBadge { width: Math.min(implicitWidth, parent.width); visible: root.compact && !root.omitComparison; metric: root.metric; delta: root.app.delta; comparison: root.comparison; period: root.period }
-        Rectangle {
-            visible: root.compact
-            width: parent.width
-            height: Theme.spacingXS
-            radius: height / 2
-            color: Theme.withAlpha(Theme.surfaceVariantText, 0.12)
-            Rectangle {
-                width: parent.width * Math.min(1, Math.max(0, root.app.share / 100))
-                height: parent.height
-                radius: parent.radius
-                color: Theme.surfaceVariantText
-            }
-        }
-    }
-    Rectangle {
-        visible: !root.compact
-        anchors.left: nameBlock.right
-        anchors.leftMargin: Theme.spacingL
-        anchors.right: numbers.left
-        anchors.rightMargin: Theme.spacingL
-        anchors.verticalCenter: parent.verticalCenter
-        height: Theme.spacingS
+
+    component ShareBar: Rectangle {
+        height: Math.max(3, Theme.outlineWidth * 3)
         radius: height / 2
-        color: Theme.withAlpha(Theme.surfaceVariantText, 0.12)
+        color: Theme.withAlpha(Theme.outline, 0.24)
         Rectangle {
-            width: parent.width * Math.min(1, Math.max(0, root.app.share / 100))
+            width: parent.width * root.shareRatio
             height: parent.height
             radius: parent.radius
-            color: Theme.surfaceVariantText
+            color: Theme.primary
         }
     }
-    Column {
-        id: numbers
-        visible: !root.compact
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.spacingM + Theme.iconSizeSmall + Theme.spacingS
+
+    component Identity: Row {
+        layoutDirection: I18n.isRtl ? Qt.RightToLeft : Qt.LeftToRight
+        spacing: Theme.spacingS
+        StyledText {
+            id: identityRank
+            visible: root.rank > 0
+            width: Math.max(Theme.fontSizeMedium * 2, implicitWidth)
+            text: "#" + root.rank
+            color: root.supportingContentColor
+            font.pixelSize: Theme.fontSizeSmall
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        ArchivedAppIcon {
+            app: root.app
+            iconSize: Theme.iconSizeLarge
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        StyledText {
+            width: Math.max(0, parent.width - Theme.iconSizeLarge
+                - (identityRank.visible ? identityRank.width + parent.spacing : 0) - parent.spacing)
+            text: root.appName
+            color: root.contentColor
+            font.weight: Theme.fontWeightMedium
+            elide: Text.ElideRight
+            anchors.verticalCenter: parent.verticalCenter
+        }
+    }
+
+    component UsageChevron: DIcon {
+        name: I18n.isRtl ? "chevron_left" : "chevron_right"
+        size: Theme.iconSizeSmall
+        color: root.supportingContentColor
+    }
+    component ShareLabel: StyledText {
+        text: root.shareText
+        color: root.supportingContentColor
+        font.pixelSize: Theme.fontSizeSmall
+        elide: Text.ElideRight
+    }
+
+    Row {
+        id: cardRow
+        x: Theme.spacingM
+        visible: !root.layout.stacked
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.spacingS
-        width: Math.min(root.width * 0.42, Math.max(root.omitComparison ? 0 : badge.implicitWidth, Theme.fontSizeMedium * 8))
-        StyledText {
-            anchors.right: parent.right
-            text: root.formattedValue
-            font.weight: Theme.fontWeightMedium
-            color: root.contentColor
+        layoutDirection: I18n.isRtl ? Qt.RightToLeft : Qt.LeftToRight
+        Identity { width: root.layout.identity; anchors.verticalCenter: parent.verticalCenter }
+        Column {
+            width: root.layout.share
+            spacing: Theme.spacingXS
+            anchors.verticalCenter: parent.verticalCenter
+            ShareLabel {
+                width: parent.width
+                text: root.app.observed === false ? "—" : I18n.trFor("wellbeingInsights", "%1 of usage").arg(root.shareText)
+            }
+            ShareBar { width: parent.width }
         }
-        DeltaBadge { id: badge; anchors.right: parent.right; width: Math.min(implicitWidth, parent.width); visible: !root.omitComparison; metric: root.metric; delta: root.app.delta; comparison: root.comparison; period: root.period }
+        Column {
+            width: root.layout.results
+            spacing: Theme.spacingXS
+            anchors.verticalCenter: parent.verticalCenter
+            StyledText {
+                width: parent.width
+                text: root.formattedValue
+                horizontalAlignment: I18n.isRtl ? Qt.AlignLeft : Qt.AlignRight
+                font.weight: Theme.fontWeightMedium
+                color: root.contentColor
+                elide: Text.ElideRight
+            }
+            ChangePill {
+                anchors.right: I18n.isRtl ? undefined : parent.right
+                anchors.left: I18n.isRtl ? parent.left : undefined
+                width: Math.min(singleLineWidth, parent.width)
+            }
+        }
+        UsageChevron { width: root.layout.chevron; anchors.verticalCenter: parent.verticalCenter }
+    }
+
+    Column {
+        id: stacked
+        x: Theme.spacingM
+        width: root.layout.inner
+        spacing: Theme.spacingS
+        visible: root.layout.stacked
+        anchors.verticalCenter: parent.verticalCenter
+        Row {
+            width: parent.width
+            spacing: Theme.spacingS
+            layoutDirection: I18n.isRtl ? Qt.RightToLeft : Qt.LeftToRight
+            Identity { width: Math.max(0, parent.width - root.layout.chevron - parent.spacing) }
+            UsageChevron { width: root.layout.chevron; anchors.verticalCenter: parent.verticalCenter }
+        }
+        Item {
+            width: parent.width
+            height: Math.max(compactStats.implicitHeight, compactShare.implicitHeight)
+            Row {
+                id: compactStats
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(0, parent.width - compactShare.width - Theme.spacingS)
+                spacing: Theme.spacingS
+                layoutDirection: I18n.isRtl ? Qt.RightToLeft : Qt.LeftToRight
+                StyledText {
+                    id: compactValue
+                    width: Math.min(implicitWidth, parent.width * (compactDelta.visible ? 0.48 : 1))
+                    text: root.formattedValue
+                    color: root.contentColor
+                    font.weight: Theme.fontWeightMedium
+                    elide: Text.ElideRight
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                ChangePill {
+                    id: compactDelta
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(0, Math.min(singleLineWidth, parent.width - compactValue.width - parent.spacing))
+                }
+            }
+            ShareLabel {
+                id: compactShare
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, parent.width * 0.24)
+                horizontalAlignment: I18n.isRtl ? Qt.AlignLeft : Qt.AlignRight
+            }
+        }
+        ShareBar { width: parent.width }
     }
 }

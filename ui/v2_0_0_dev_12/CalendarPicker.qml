@@ -1,4 +1,4 @@
-// Draft-based visual date/range editor; depends on CalendarGrid and DMS form controls.
+// Draft-based visual date/range editor with custom presets; depends on CalendarGrid and DMS form controls.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -14,14 +14,14 @@ DCard {
     property var draft: ({kind: "day", anchor: today})
     property string displayMonth: today
     property string mode: "days"
-    property bool typeDates: false
-    property string errorText: ""
-    property real maximumHeight: 420
+    property real maximumHeight: 460
     readonly property bool twoMonths: draft.kind === "custom" && width >= 600 && mode === "days"
     readonly property bool valid: Dates.validSelection(draft, today)
     readonly property string previousLabel: mode === "years" ? I18n.trFor(pluginId, "Previous years") : mode === "months" ? I18n.trFor(pluginId, "Previous year") : I18n.trFor(pluginId, "Previous month")
     readonly property string nextLabel: mode === "years" ? I18n.trFor(pluginId, "Next years") : mode === "months" ? I18n.trFor(pluginId, "Next year") : I18n.trFor(pluginId, "Next month")
     implicitHeight: Math.min(maximumHeight, editor.implicitHeight + footer.implicitHeight + pad * 2 + Theme.spacingM)
+    border.width: Theme.outlineWidth
+    border.color: Theme.withAlpha(Theme.outline, 0.3)
     signal applied(var selection)
     signal cancelled()
 
@@ -29,16 +29,13 @@ DCard {
         draft = Object.assign({}, selection);
         displayMonth = (selection.kind === "custom" ? selection.start : selection.anchor) || today;
         mode = selection.kind === "month" ? "months" : selection.kind === "year" ? "years" : "days";
-        typeDates = false;
-        errorText = "";
-        syncInputs();
     }
-    function syncInputs() {
-        anchorInput.text = draft.anchor || today;
-        startInput.text = draft.start || "";
-        endInput.text = draft.end || "";
+    function choose(key) { draft = Calendar.choose(draft, key); }
+    function applyPresetDays(daysBack) {
+        const start = Calendar.shiftDay(today, -daysBack);
+        draft = {kind: "custom", start: start, end: today};
+        displayMonth = start;
     }
-    function choose(key) { draft = Calendar.choose(draft, key); errorText = ""; syncInputs(); }
     function adjacentMonth(direction) {
         const count = mode === "years" ? 144 : mode === "months" ? 12 : 1;
         const next = Calendar.shiftMonth(displayMonth, direction * count);
@@ -49,21 +46,7 @@ DCard {
         if (next) displayMonth = next;
     }
     function apply() {
-        const next = !typeDates ? draft : draft.kind === "custom" ? {kind: "custom", start: startInput.text.trim(), end: endInput.text.trim()} : {kind: draft.kind, anchor: anchorInput.text.trim()};
-        if (!Dates.validSelection(next, today)) { errorText = I18n.trFor(pluginId, "Enter valid dates in order, no later than today."); return; }
-        applied(Object.assign({}, next));
-    }
-    function toggleDateInput() {
-        typeDates = !typeDates;
-        errorText = "";
-        if (typeDates) {
-            const field = draft.kind === "custom" ? startInput : anchorInput;
-            field.forceActiveFocus();
-            Qt.callLater(() => {
-                const top = field.mapToItem(editorScroll.contentItem, 0, 0).y;
-                editorScroll.revealRange(top, top + field.height + errorLabel.implicitHeight);
-            });
-        }
+        if (valid) applied(Object.assign({}, draft));
     }
     Keys.onEscapePressed: event => { root.cancelled(); event.accepted = true; }
     Keys.onPressed: event => {
@@ -84,18 +67,50 @@ DCard {
             id: editor
             width: parent.width
             spacing: Theme.spacingS
-            Row {
+            Flow {
+                width: parent.width
                 spacing: Theme.spacingXS
-                visible: !root.typeDates
-                DActionButton { iconName: I18n.isRtl ? "chevron_right" : "chevron_left"; enabled: !!root.adjacentMonth(-1); tooltipText: root.previousLabel; onClicked: root.moveMonth(-1) }
-                DButton { text: Dates.parseDate(root.displayMonth).toLocaleDateString(Qt.locale(), "MMMM"); tooltipText: I18n.trFor(root.pluginId, "Choose month"); Accessible.name: tooltipText + " (" + text + ")"; variant: "text"; onClicked: root.mode = "months" }
-                DButton { text: root.displayMonth.slice(0, 4); tooltipText: I18n.trFor(root.pluginId, "Choose year"); Accessible.name: tooltipText + " (" + text + ")"; variant: "text"; onClicked: root.mode = "years" }
-                DActionButton { iconName: I18n.isRtl ? "chevron_left" : "chevron_right"; enabled: !!root.adjacentMonth(1); tooltipText: root.nextLabel; onClicked: root.moveMonth(1) }
+                visible: root.draft.kind === "custom"
+                DButton { buttonHeight: Theme.buttonHeightXS; variant: "tonal"; text: I18n.trFor(root.pluginId, "Last 7 days"); onClicked: root.applyPresetDays(6) }
+                DButton { buttonHeight: Theme.buttonHeightXS; variant: "tonal"; text: I18n.trFor(root.pluginId, "Last 30 days"); onClicked: root.applyPresetDays(29) }
+                DButton {
+                    buttonHeight: Theme.buttonHeightXS; variant: "tonal"
+                    text: I18n.trFor(root.pluginId, "This month")
+                    onClicked: {
+                        const start = root.today.slice(0, 7) + "-01";
+                        root.draft = {kind: "custom", start: start, end: root.today};
+                        root.displayMonth = start;
+                    }
+                }
+            }
+            Item {
+                width: parent.width
+                height: Math.max(navRow.implicitHeight, rangeSummary.implicitHeight)
+                Row {
+                    id: navRow
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.spacingXS
+                    DActionButton { iconName: I18n.isRtl ? "chevron_right" : "chevron_left"; enabled: !!root.adjacentMonth(-1); tooltipText: root.previousLabel; onClicked: root.moveMonth(-1) }
+                    DButton { buttonHeight: Theme.buttonHeightXS; text: Dates.parseDate(root.displayMonth).toLocaleDateString(Qt.locale(), "MMMM"); tooltipText: I18n.trFor(root.pluginId, "Choose month"); Accessible.name: tooltipText + " (" + text + ")"; variant: "text"; onClicked: root.mode = "months" }
+                    DButton { buttonHeight: Theme.buttonHeightXS; text: root.displayMonth.slice(0, 4); tooltipText: I18n.trFor(root.pluginId, "Choose year"); Accessible.name: tooltipText + " (" + text + ")"; variant: "text"; onClicked: root.mode = "years" }
+                    DActionButton { iconName: I18n.isRtl ? "chevron_left" : "chevron_right"; enabled: !!root.adjacentMonth(1); tooltipText: root.nextLabel; onClicked: root.moveMonth(1) }
+                }
+                StyledText {
+                    id: rangeSummary
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.draft.kind === "custom" && parent.width - navRow.implicitWidth > Theme.fontSizeMedium * 10
+                    text: root.draft.end ? Dates.periodLabel(root.draft, "custom", Qt.locale()) : I18n.trFor(root.pluginId, "Choose an end date")
+                    color: Theme.primary
+                    font.pixelSize: Theme.fontSizeSmall
+                    font.weight: Theme.fontWeightMedium
+                }
             }
             Row {
                 width: parent.width
                 spacing: Theme.spacingM
-                visible: !root.typeDates && root.mode === "days"
+                visible: root.mode === "days"
                 CalendarGrid {
                     width: root.twoMonths ? (parent.width - parent.spacing) / 2 : parent.width
                     displayMonth: root.displayMonth
@@ -118,7 +133,7 @@ DCard {
             }
             Grid {
                 width: parent.width
-                visible: !root.typeDates && root.mode !== "days"
+                visible: root.mode !== "days"
                 columns: 3
                 spacing: Theme.spacingS
                 Repeater {
@@ -142,33 +157,28 @@ DCard {
                     }
                 }
             }
-            StyledText {
-                width: parent.width
-                visible: root.draft.kind === "custom" && !root.typeDates
-                text: root.draft.end ? Dates.periodLabel(root.draft, "custom", Qt.locale()) : I18n.trFor(root.pluginId, "Choose an end date")
-                color: Theme.primary
-            }
-            Row {
-                spacing: Theme.spacingS
-                DButton { text: I18n.trFor(root.pluginId, "Today"); visible: !root.typeDates; variant: "text"; onClicked: { root.draft = root.draft.kind === "custom" ? {kind: "custom", start: root.today, end: root.today} : {kind: root.draft.kind, anchor: root.today}; root.displayMonth = root.today; root.syncInputs(); } }
-                DButton { text: root.typeDates ? I18n.trFor(root.pluginId, "Show calendar") : I18n.trFor(root.pluginId, "Type dates"); variant: "text"; onClicked: root.toggleDateInput() }
-            }
-            DTextField { id: anchorInput; width: parent.width; visible: root.typeDates && root.draft.kind !== "custom"; labelText: I18n.trFor(root.pluginId, "Date (YYYY-MM-DD)"); onAccepted: root.apply() }
-            Row {
-                width: parent.width
-                visible: root.typeDates && root.draft.kind === "custom"
-                spacing: Theme.spacingS
-                DTextField { id: startInput; width: (parent.width - parent.spacing) / 2; labelText: I18n.trFor(root.pluginId, "From · YYYY-MM-DD"); onAccepted: root.apply() }
-                DTextField { id: endInput; width: (parent.width - parent.spacing) / 2; labelText: I18n.trFor(root.pluginId, "To · YYYY-MM-DD"); onAccepted: root.apply() }
-            }
-            StyledText { id: errorLabel; width: parent.width; visible: root.errorText !== ""; text: root.errorText; color: Theme.error; wrapMode: Text.WordWrap }
+
         }
     }
-    Row {
+    Item {
         id: footer
         anchors.bottom: parent.bottom
-        spacing: Theme.spacingS
-        DButton { text: I18n.trFor(root.pluginId, "Apply"); enabled: root.valid || root.typeDates; onClicked: root.apply() }
-        DButton { text: I18n.trFor(root.pluginId, "Cancel"); variant: "text"; onClicked: root.cancelled() }
+        width: parent.width
+        height: Math.max(utilityRow.implicitHeight, commitRow.implicitHeight)
+        Row {
+            id: utilityRow
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.spacingXS
+            DButton { buttonHeight: Theme.buttonHeightXS; text: I18n.trFor(root.pluginId, "Today"); variant: "text"; onClicked: { root.draft = root.draft.kind === "custom" ? {kind: "custom", start: root.today, end: root.today} : {kind: root.draft.kind, anchor: root.today}; root.displayMonth = root.today; } }
+        }
+        Row {
+            id: commitRow
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.spacingS
+            DButton { buttonHeight: Theme.buttonHeightXS; text: I18n.trFor(root.pluginId, "Cancel"); variant: "text"; onClicked: root.cancelled() }
+            DButton { buttonHeight: Theme.buttonHeightXS; text: I18n.trFor(root.pluginId, "Apply"); variant: "filled"; enabled: root.valid; onClicked: root.apply() }
+        }
     }
 }

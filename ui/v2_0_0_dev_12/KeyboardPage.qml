@@ -1,4 +1,4 @@
-// Shows scoped keyboard reports and collector status. Historical queries are issued only while visible.
+// Scoped keyboard reports with streamlined toolbar and above-the-fold analytics.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -10,9 +10,6 @@ Item {
     objectName: "digitalActivityKeyboard"
     property var controller: null
     property bool live: false
-    property bool externalBack: false
-    readonly property string backDestination: managing ? management.backDestination : ""
-    property bool managing: false
     property var selection: ({kind: "day", anchor: Dates.dateKey(new Date())})
     property string keyboardMetric: "presses"
     readonly property var metricValues: ["presses", "repeats"]
@@ -90,7 +87,6 @@ Item {
         function onResultsChanged() { root.accept(); }
         function onKeyboardChanged() { root.refresh(); }
         function onArchiveChanged() { if (!root.controller?.results.keyboardReport) root.refresh(); }
-
     }
 
     DFlickable {
@@ -104,14 +100,40 @@ Item {
             id: body
             width: parent.width
             spacing: Theme.spacingM
-            StyledText {
-                text: I18n.trFor("wellbeingInsights", "Keyboard")
-                font.pixelSize: Theme.fontSizeLarge
-                font.weight: Theme.fontWeightMedium
+
+            Grid {
+                id: controlsBar
+                objectName: "digitalActivityKeyboardToolbar"
+                width: parent.width
+                columns: width >= Theme.fontSizeMedium * 30 ? 2 : 1
+                spacing: Theme.spacingS
+                StyledText {
+                    width: controlsBar.columns === 2 ? controlsBar.width - selectorTrigger.width - controlsBar.spacing : controlsBar.width
+                    height: selectorTrigger.height
+                    verticalAlignment: Text.AlignVCenter
+                    text: I18n.trFor("wellbeingInsights", "Keyboard activity")
+                    font.pixelSize: Theme.fontSizeLarge + 3
+                    font.weight: Theme.fontWeightMedium
+                    elide: Text.ElideRight
+                }
+                DButton {
+                    id: selectorTrigger
+                    width: controlsBar.columns === 2 ? Math.min(220, controlsBar.width * 0.44) : controlsBar.width
+                    text: root.devices.find(item => item.id === root.deviceId)?.label
+                        ?? I18n.trFor("wellbeingInsights", "All keyboards")
+                    Accessible.name: I18n.trFor("wellbeingInsights", "Keyboard") + ": " + text
+                    iconName: "expand_more"
+                    variant: "tonal"
+                    buttonHeight: Theme.buttonHeightXS
+                    onClicked: selector.openDropdownMenu()
+                }
             }
             DDropdown {
                 id: selector
-                width: parent.width
+                showTrigger: false
+                popupAnchorItem: selectorTrigger
+                focusReturnTarget: selectorTrigger
+                dropdownWidth: Math.max(160, selectorTrigger.width)
                 options: [I18n.trFor("wellbeingInsights", "All keyboards"), ...root.devices.map(item => item.label)]
                 optionValues: ["", ...root.devices.map(item => item.id)]
                 currentValue: root.deviceId
@@ -121,29 +143,10 @@ Item {
                     root.refresh();
                 }
             }
-            Row {
-                width: parent.width
-                spacing: Theme.spacingS
-                visible: root.status !== "tracking"
-                readonly property bool actionable: ["disabled", "permission_denied", "setup_required", "incompatible", "unavailable", "session_unavailable"].includes(root.status)
-                StyledText {
-                    width: Math.max(0, parent.width - (retry.visible ? retry.width + parent.spacing : 0))
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: I18n.trFor("wellbeingInsights", root.collectorMessages[root.status] ?? "Keyboard collector unavailable")
-                    color: Theme.surfaceText
-                    wrapMode: Text.WordWrap
-                }
-                DButton {
-                    id: retry
-                    visible: parent.actionable
-                    variant: "text"
-                    text: root.status === "disabled" ? I18n.trFor("wellbeingInsights", "Enable") : I18n.trFor("wellbeingInsights", "Retry")
-                    onClicked: root.statusAction()
-                }
-            }
             DDropdown {
+                id: metricSelector
                 objectName: "keyboardMetricSelector"
-                width: parent.width
+                visible: false
                 options: root.metricLabels
                 optionValues: root.metricValues
                 currentValue: root.keyboardMetric
@@ -154,46 +157,202 @@ Item {
                     root.refresh();
                 }
             }
+
+            Rectangle {
+                id: statusCard
+                width: parent.width
+                visible: root.status !== "tracking"
+                readonly property bool actionable: ["disabled", "permission_denied", "setup_required", "incompatible", "unavailable", "session_unavailable"].includes(root.status)
+                readonly property bool isError: ["permission_denied", "setup_required", "incompatible", "archive_error"].includes(root.status)
+                implicitHeight: statusRow.implicitHeight + Theme.spacingS * 2
+                radius: Theme.cornerRadius
+                color: isError ? Theme.withAlpha(Theme.error, 0.12) : Theme.withAlpha(Theme.outline, 0.12)
+                border.width: Theme.outlineWidth
+                border.color: isError ? Theme.withAlpha(Theme.error, 0.35) : Theme.withAlpha(Theme.outline, 0.25)
+                Flow {
+                    id: statusRow
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: Theme.spacingM
+                    spacing: Theme.spacingS
+                    Row {
+                        id: statusCopy
+                        width: Math.max(0, statusRow.width - (retry.visible && statusRow.width >= Theme.fontSizeMedium * 30 ? retry.width + statusRow.spacing : 0))
+                        spacing: Theme.spacingS
+                        DIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: statusCard.isError ? "warning" : "info"
+                            size: Theme.iconSizeSmall
+                            color: statusCard.isError ? Theme.error : Theme.surfaceVariantText
+                        }
+                        StyledText {
+                            width: Math.max(0, statusCopy.width - Theme.iconSizeSmall - statusCopy.spacing)
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: I18n.trFor("wellbeingInsights", root.collectorMessages[root.status] ?? "Keyboard collector unavailable")
+                            color: Theme.surfaceText
+                            font.pixelSize: Theme.fontSizeSmall
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                    DButton {
+                        id: retry
+                        visible: statusCard.actionable
+                        maximumWidth: statusRow.width
+                        buttonHeight: Theme.buttonHeightXS
+                        variant: "tonal"
+                        text: root.status === "disabled" ? I18n.trFor("wellbeingInsights", "Enable") : I18n.trFor("wellbeingInsights", "Retry")
+                        onClicked: root.statusAction()
+                    }
+                }
+            }
+
             PeriodNavigation {
                 id: period
                 width: parent.width
                 live: root.live
                 selection: root.selection
+                compactSelector: true
+                singleRowMinimum: 610
+                periodControlsWidth: 350
                 report: root.report
                 today: root.today
                 firstDay: root.controller?.firstDayOfWeek ?? 1
                 onSelectionRequested: next => { root.selection = next; root.refresh(); }
             }
-            Row {
-                visible: !period.editorOpen
+            DCard {
+                id: summary
+                objectName: "digitalActivityKeyboardSummary"
                 width: parent.width
-                spacing: Theme.spacingS
-                MetricTile {
-                    width: Math.max(1, (parent.width - parent.spacing) / 2)
-                    label: root.metricLabels[root.metricValues.indexOf(root.keyboardMetric)]
-                    iconName: "keyboard"
-                    value: root.number(root.report?.current?.total)
-                    showDelta: false
-                    detail: {
-                        if (!root.measured) return I18n.trFor("wellbeingInsights", "No tracking data");
-                        const delta = root.report?.delta;
-                        if (!delta) return "";
-                        const sign = delta.value > 0 ? "+" : "";
-                        const change = sign + root.number(delta.value);
-                        const percent = delta.percent === null ? "" : " (" + sign + root.number(delta.percent, 1) + "%)";
-                        return I18n.trFor("wellbeingInsights", "%1 vs previous period").arg(change + percent);
+                visible: !period.editorOpen
+                readonly property bool daily: root.selection.kind === "day"
+                readonly property string metricLabel: root.metricLabels[root.metricValues.indexOf(root.keyboardMetric)]
+                readonly property int valueSize: Math.round(Math.max(Theme.fontSizeLarge + 6, Math.min(48, width * 0.075)))
+                readonly property var delta: root.report?.delta ?? null
+                implicitHeight: metrics.implicitHeight + pad * 2
+                color: Theme.surfaceContainerHigh
+                border.width: Theme.outlineWidth
+                border.color: Theme.withAlpha(Theme.outline, 0.28)
+
+                Column {
+                    id: metrics
+                    width: parent.width
+                    spacing: Theme.spacingS
+                    Grid {
+                        id: summaryHeader
+                        width: parent.width
+                        columns: width >= Theme.fontSizeMedium * 33 ? 2 : 1
+                        spacing: Theme.spacingS
+                        Row {
+                            width: summaryHeader.columns === 2 ? summaryHeader.width - metricToggle.width - summaryHeader.spacing : summaryHeader.width
+                            height: metricToggle.height
+                            spacing: Theme.spacingXS
+                            DIcon {
+                                visible: summary.daily
+                                name: "keyboard"
+                                size: Theme.iconSizeSmall
+                                color: summary.mutedColor
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - (summary.daily ? Theme.iconSizeSmall + parent.spacing : 0)
+                                text: summary.daily ? summary.metricLabel : I18n.trFor("wellbeingInsights", "Keyboard statistics")
+                                elide: Text.ElideRight
+                                color: summary.mutedColor
+                            }
+                        }
+                        DButtonGroup {
+                            id: metricToggle
+                            width: summaryHeader.columns === 2 ? Math.min(240, summaryHeader.width * 0.56) : summaryHeader.width
+                            fillWidth: true
+                            size: "small"
+                            buttonPadding: Theme.spacingS
+                            checkEnabled: false
+                            currentIndex: root.metricValues.indexOf(root.keyboardMetric)
+                            model: root.metricLabels
+                            onSelectionChanged: (index, selected) => {
+                                if (selected && root.metricValues[index] !== root.keyboardMetric)
+                                    metricSelector.valueChanged(root.metricValues[index]);
+                            }
+                        }
+                    }
+                    Grid {
+                        id: figures
+                        width: parent.width
+                        columns: !summary.daily && width >= Theme.fontSizeMedium * 25 ? 2 : 1
+                        spacing: Theme.spacingM
+                        readonly property real figureWidth: (width - spacing * (columns - 1)) / columns
+                        Column {
+                            width: figures.figureWidth
+                            spacing: Theme.spacingXS
+                            Row {
+                                width: parent.width
+                                visible: !summary.daily
+                                spacing: Theme.spacingXS
+                                DIcon { name: "keyboard"; size: Theme.iconSizeSmall; color: summary.mutedColor }
+                                StyledText {
+                                    width: parent.width - Theme.iconSizeSmall - parent.spacing
+                                    text: root.keyboardMetric === "presses" ? I18n.trFor("wellbeingInsights", "Total key presses")
+                                        : I18n.trFor("wellbeingInsights", "Total key repeats")
+                                    color: summary.mutedColor
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            StyledText {
+                                width: parent.width
+                                text: root.number(root.report?.current?.total)
+                                font.pixelSize: summary.valueSize
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: Theme.fontSizeMedium
+                                color: summary.contentColor
+                            }
+                            DeltaBadge {
+                                visible: root.measured
+                                delta: summary.delta ? {seconds: summary.delta.value, percent: summary.delta.percent} : null
+                                metric: "openings"
+                            }
+                        }
+                        Column {
+                            objectName: "digitalActivityKeyboardAverage"
+                            visible: !summary.daily
+                            width: figures.figureWidth
+                            spacing: Theme.spacingXS
+                            Row {
+                                width: parent.width
+                                spacing: Theme.spacingXS
+                                DIcon { name: "bar_chart"; size: Theme.iconSizeSmall; color: summary.mutedColor }
+                                StyledText {
+                                    width: parent.width - Theme.iconSizeSmall - parent.spacing
+                                    text: I18n.trFor("wellbeingInsights", "Daily average")
+                                    color: summary.mutedColor
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            StyledText {
+                                width: parent.width
+                                text: root.number(root.report?.current?.average)
+                                font.pixelSize: summary.valueSize
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: Theme.fontSizeMedium
+                                color: summary.contentColor
+                            }
+                            StyledText {
+                                visible: root.measured
+                                width: parent.width
+                                text: root.report?.current?.observed_days === 1
+                                    ? I18n.trFor("wellbeingInsights", "1 observed day")
+                                    : I18n.trFor("wellbeingInsights", "%1 observed days").arg(root.number(root.report?.current?.observed_days))
+                                color: summary.mutedColor
+                                wrapMode: Text.WordWrap
+                            }
+                        }
                     }
                 }
-                MetricTile {
-                    width: Math.max(1, (parent.width - parent.spacing) / 2)
-                    label: I18n.trFor("wellbeingInsights", "Average per observed day")
-                    iconName: "today"
-                    value: root.number(root.report?.current?.average, 1)
-                    showDelta: false
-                }
             }
-            KeyboardTrend { width: parent.width; visible: !period.editorOpen; points: root.report?.timeline ?? [] }
-            KeyboardHeatmap { width: parent.width; visible: !period.editorOpen; counts: root.report?.current?.counts ?? {}; observed: root.measured }
+            KeyboardTrend { width: parent.width; visible: !period.editorOpen; points: root.report?.timeline ?? []; hourly: summary.daily }
+            KeyboardHeatmap { width: parent.width; visible: !period.editorOpen; counts: root.report?.current?.counts ?? {}; observed: root.measured; repeats: root.keyboardMetric === "repeats" }
+
         }
     }
 }

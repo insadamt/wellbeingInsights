@@ -1,4 +1,4 @@
-// Full-page app statistics and history; depends on app_query reports, shared chart, and DMS icons.
+// Full-page app statistics, source filter chips, and history; depends on app_query reports and shared chart.
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
@@ -16,13 +16,28 @@ DCard {
     property string sourceId: ""
     property bool live: false
     property int iconRevision: 0
-    property string backLabel: I18n.trFor("wellbeingInsights", "Back")
+    readonly property var sources: report?.app?.sources ?? []
+    readonly property var activeSource: sources.find(source => source.raw_id === sourceId) ?? null
     onAppIdChanged: scroll.contentY = 0
-    signal closeRequested()
     signal periodRequested(var selection)
     signal mergeRequested(string appId)
     signal sourceRequested(string sourceId)
-    function focusBack() { backButton.forceActiveFocus(); }
+    color: "transparent"
+    border.width: 0
+    function baseSourceLabel(source) {
+        const name = source.name || source.raw_id;
+        const installations = {native: "Native", flatpak: "Flatpak", appimage: "AppImage", snap: "Snap", web: "Web"};
+        const editions = {beta: "Beta", development: "Development", dev: "Development", nightly: "Nightly"};
+        const type = installations[String(source.source || "").toLowerCase()];
+        const edition = editions[String(source.edition || "").toLowerCase()];
+        const qualifiers = [type, edition].filter(value => !!value).map(value => I18n.trFor("wellbeingInsights", value));
+        return qualifiers.length ? name + " · " + qualifiers.join(" · ") : name;
+    }
+    function sourceLabel(source) {
+        const label = baseSourceLabel(source);
+        return sources.filter(other => baseSourceLabel(other) === label).length > 1
+            ? label + " (" + source.raw_id + ")" : label;
+    }
     function sourceIcon(source) {
         if (source.icon_url)
             return "image:" + decodeURIComponent(source.icon_url.replace(/^file:\/\//, ""));
@@ -38,45 +53,104 @@ DCard {
     ReportTransition { id: transition; incoming: root.report; live: root.live }
     Item {
         id: detailActions
+        objectName: "wellbeingDetailActions"
         width: parent.width
-        height: Math.max(actionButtons.implicitHeight, filterButton.visible ? filterButton.implicitHeight : 0)
-        Flow {
-            id: actionButtons
-            anchors.left: parent.left
-            anchors.right: filterButton.visible ? filterButton.left : parent.right
-            anchors.rightMargin: filterButton.visible ? Theme.spacingS : 0
-            spacing: Theme.spacingS
-            DButton { id: backButton; maximumWidth: parent.width; wrapText: true; iconName: I18n.isRtl ? "arrow_forward" : "arrow_back"; text: I18n.trFor("wellbeingInsights", "Back"); variant: "text"; onClicked: root.closeRequested() }
-            DButton { maximumWidth: parent.width; wrapText: true; text: I18n.trFor("wellbeingInsights", "Combine with another app"); iconName: "merge"; variant: "tonal"; enabled: !!root.report?.app; onClicked: root.mergeRequested(root.report.app.canonical_id) }
+        readonly property bool stacked: width < Theme.fontSizeMedium * 41
+        readonly property real gap: Theme.spacingS
+        height: identity.height + (stacked && filterButton.visible ? gap + filterButton.height : 0)
+
+        Row {
+            id: identity
+            width: Math.max(0, detailActions.width - menuButton.width - detailActions.gap
+                - (!detailActions.stacked && filterButton.visible ? filterButton.width + detailActions.gap : 0))
+            spacing: detailActions.gap
+            layoutDirection: I18n.isRtl ? Qt.RightToLeft : Qt.LeftToRight
+            ArchivedAppIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                app: root.report?.app ?? ({id: root.appId})
+                iconSize: Theme.iconSizeLarge
+            }
+            Column {
+                width: Math.max(0, identity.width - Theme.iconSizeLarge - identity.spacing)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.spacingXS
+                StyledText {
+                    width: parent.width
+                    text: root.report?.app?.name ?? root.appId
+                    font.pixelSize: detailActions.stacked ? Theme.fontSizeLarge : Theme.fontSizeXXLarge
+                    font.weight: Theme.fontWeightMedium
+                    wrapMode: Text.Wrap
+                }
+                StyledText {
+                    width: parent.width
+                    visible: root.sources.length > 1
+                    text: I18n.trFor("wellbeingInsights", "Merged from %1 sources").arg(root.sources.length)
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: Theme.fontSizeSmall
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
+        DActionButton {
+            id: menuButton
+            anchors.right: parent.right
+            y: Math.max(0, (identity.height - height) / 2)
+            iconName: "more_horiz"
+            enabled: !!root.report?.app
+            tooltipText: I18n.trFor("wellbeingInsights", "App actions")
+            Accessible.name: tooltipText
+            onClicked: appActions.openDropdownMenu()
         }
         DButton {
             id: filterButton
             objectName: "wellbeingDetailFilterButton"
+            visible: root.sources.length > 1
             anchors.right: parent.right
-            anchors.top: parent.top
-            visible: (root.report?.app?.sources?.length ?? 0) > 1
-            iconName: "filter_alt"
+            anchors.rightMargin: detailActions.stacked ? 0 : menuButton.width + detailActions.gap
+            y: detailActions.stacked ? identity.height + detailActions.gap : Math.max(0, (identity.height - height) / 2)
+            iconName: "expand_more"
+            text: root.sourceId
+                ? (root.activeSource ? root.baseSourceLabel(root.activeSource) : root.sourceId)
+                : I18n.trFor("wellbeingInsights", "All sources")
+            maximumWidth: detailActions.stacked ? parent.width : parent.width * 0.34
+            wrapText: detailActions.stacked
+            buttonHeight: Theme.buttonHeightXS
             variant: root.sourceId ? "filled" : "tonal"
-            Accessible.name: I18n.trFor("wellbeingInsights", "Filter apps")
-            Accessible.description: root.sourceId ? I18n.trFor("wellbeingInsights", "Filter active") : I18n.trFor("wellbeingInsights", "All apps")
+            tooltipText: root.activeSource ? root.sourceLabel(root.activeSource) : I18n.trFor("wellbeingInsights", "Filter by source")
+            Accessible.name: I18n.trFor("wellbeingInsights", "Filter by source")
+            Accessible.description: tooltipText
             onClicked: sourceFilter.openDropdownMenu()
         }
-        DDropdown {
-            id: sourceFilter
-            objectName: "wellbeingDetailSourceFilter"
-            showTrigger: false
-            popupAnchorItem: filterButton
-            focusReturnTarget: filterButton
-            alignPopupRight: true
-            dropdownWidth: 320
-            emptyText: I18n.trFor("wellbeingInsights", "All apps")
-            options: [I18n.trFor("wellbeingInsights", "All apps")].concat((root.report?.app?.sources ?? []).map(source => (source.name || source.raw_id) + " (" + source.raw_id + ")"))
-            optionValues: [""].concat((root.report?.app?.sources ?? []).map(source => source.raw_id))
-            optionIcons: ["apps"]
-            optionImages: { root.iconRevision; return [""].concat((root.report?.app?.sources ?? []).map(source => root.sourceIcon(source))); }
-            currentValue: root.sourceId
-            onValueChanged: value => root.sourceRequested(value)
+    }
+    DDropdown {
+        id: appActions
+        showTrigger: false
+        popupAnchorItem: menuButton
+        focusReturnTarget: menuButton
+        alignPopupRight: true
+        dropdownWidth: Math.min(260, detailActions.width)
+        options: [I18n.trFor("wellbeingInsights", "Combine with another app")]
+        optionValues: ["combine"]
+        onValueChanged: value => {
+            currentValue = "";
+            if (value === "combine" && root.report?.app) root.mergeRequested(root.report.app.canonical_id);
         }
+    }
+    DDropdown {
+        id: sourceFilter
+        objectName: "wellbeingDetailSourceFilter"
+        showTrigger: false
+        popupAnchorItem: filterButton
+        focusReturnTarget: filterButton
+        alignPopupRight: true
+        dropdownWidth: Math.min(320, detailActions.width)
+        emptyText: I18n.trFor("wellbeingInsights", "All sources")
+        options: [I18n.trFor("wellbeingInsights", "All sources")].concat(root.sources.map(source => root.sourceLabel(source)))
+        optionValues: [""].concat(root.sources.map(source => source.raw_id))
+        optionIcons: ["apps"]
+        optionImages: { root.iconRevision; return [""].concat(root.sources.map(source => root.sourceIcon(source))); }
+        currentValue: root.sourceId
+        onValueChanged: value => root.sourceRequested(value)
     }
     DFlickable {
         id: scroll
@@ -92,14 +166,8 @@ DCard {
             width: parent.width
             spacing: Theme.spacingM
             Row {
-                width: parent.width
-                spacing: Theme.spacingS
-                ArchivedAppIcon { anchors.verticalCenter: parent.verticalCenter; app: root.report?.app ?? ({id: root.appId}); iconSize: Theme.iconSizeLarge }
-                StyledText { width: Math.max(0, parent.width - Theme.iconSizeLarge - parent.spacing); text: root.report?.app?.name ?? root.appId; font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium; wrapMode: Text.Wrap }
-            }
-            Row {
-                height: Theme.iconSizeSmall
-                opacity: root.loading ? 1 : 0
+                visible: root.loading
+                height: visible ? Theme.iconSizeSmall : 0
                 spacing: Theme.spacingS
                 DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && root.loading }
                 StyledText { text: I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.surfaceVariantText }

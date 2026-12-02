@@ -1,4 +1,4 @@
-// Neutral metric card with a clear value hierarchy; depends on DMS card roles and DeltaBadge.
+// Elevated metric card with tonal icon badge, responsive hero layout, and DeltaBadge.
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
@@ -16,27 +16,106 @@ DCard {
     property bool omitComparison: false
     property bool showDelta: true
     property bool prominent: false
+    property bool horizontalHero: false
     Accessible.name: label + ", " + value
-    color: Theme.surfaceContainerHigh
+    color: prominent ? Qt.tint(Theme.surfaceContainerHigh, Theme.withAlpha(Theme.primary, 0.06)) : Theme.surfaceContainerHigh
     border.width: Theme.outlineWidth
-    border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
-    implicitHeight: labels.implicitHeight + pad * 2
+    border.color: prominent ? Theme.withAlpha(Theme.primary, 0.3) : Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
+    implicitHeight: (horizontalHero ? heroLayout.implicitHeight : labels.implicitHeight) + pad * 2
     radius: Theme.cornerRadius
+
+    Item {
+        id: heroLayout
+        visible: root.horizontalHero
+        width: parent.width
+        implicitHeight: Math.max(leftHero.implicitHeight, rightHero.implicitHeight)
+        Column {
+            id: leftHero
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(0, parent.width - rightHero.width - Theme.spacingM)
+            spacing: Theme.spacingS
+            Row {
+                width: parent.width
+                spacing: Theme.spacingS
+                Rectangle {
+                    width: 28; height: 28
+                    radius: Math.min(Theme.cornerRadius, 8)
+                    color: Theme.withAlpha(root.prominent ? Theme.primary : Theme.surfaceVariantText, 0.14)
+                    anchors.verticalCenter: parent.verticalCenter
+                    DIcon { anchors.centerIn: parent; name: root.iconName; size: Theme.iconSizeSmall; color: root.prominent ? Theme.primary : root.contentColor }
+                }
+                StyledText {
+                    width: Math.max(0, parent.width - 28 - Theme.spacingS)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.label
+                    color: root.mutedColor
+                    font.pixelSize: Theme.fontSizeSmall
+                    font.weight: Theme.fontWeightMedium
+                    elide: Text.ElideRight
+                }
+            }
+            StyledText {
+                width: parent.width
+                text: root.value
+                font.pixelSize: Theme.fontSizeDisplay
+                font.weight: Theme.fontWeightMedium
+                color: root.contentColor
+                minimumPixelSize: Theme.fontSizeLarge
+                fontSizeMode: Text.HorizontalFit
+                elide: Text.ElideRight
+            }
+        }
+        Column {
+            id: rightHero
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(parent.width * 0.45, Math.max(heroBadge.singleLineWidth, heroDetail.implicitWidth))
+            spacing: Theme.spacingXS
+            DeltaBadge {
+                id: heroBadge
+                anchors.right: parent.right
+                width: Math.min(singleLineWidth, parent.width)
+                visible: root.showDelta && !root.omitComparison
+                metric: root.metric
+                delta: root.delta
+                comparison: root.comparison
+                period: root.period
+            }
+            StyledText {
+                id: heroDetail
+                anchors.right: parent.right
+                visible: !root.showDelta && root.detail !== ""
+                text: root.detail || "—"
+                color: root.mutedColor
+                font.pixelSize: Theme.fontSizeSmall
+                elide: Text.ElideRight
+            }
+        }
+    }
 
     Column {
         id: labels
+        visible: !root.horizontalHero
         width: parent.width
-        spacing: Theme.spacingM
+        spacing: Theme.spacingS
         Row {
             width: parent.width
             spacing: Theme.spacingS
-            DIcon { name: root.iconName; size: Theme.iconSizeMedium; color: root.contentColor }
+            Rectangle {
+                width: 28; height: 28
+                radius: Math.min(Theme.cornerRadius, 8)
+                color: Theme.withAlpha(root.prominent ? Theme.primary : Theme.surfaceVariantText, 0.14)
+                anchors.verticalCenter: parent.verticalCenter
+                DIcon { anchors.centerIn: parent; name: root.iconName; size: Theme.iconSizeSmall; color: root.prominent ? Theme.primary : root.contentColor }
+            }
             StyledText {
-                width: parent.width - Theme.iconSizeMedium - Theme.spacingS
+                width: Math.max(0, parent.width - 28 - Theme.spacingS)
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.label
                 color: root.mutedColor
                 font.pixelSize: Theme.fontSizeSmall
+                font.weight: Theme.fontWeightMedium
                 elide: Text.ElideRight
             }
         }
@@ -51,7 +130,7 @@ DCard {
             elide: Text.ElideRight
         }
         DeltaBadge {
-            width: Math.min(implicitWidth, parent.width)
+            width: Math.min(singleLineWidth, parent.width)
             visible: root.showDelta && !root.omitComparison
             metric: root.metric
             delta: root.delta

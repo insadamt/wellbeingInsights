@@ -1,4 +1,4 @@
-// Event-driven rounded line chart with real calendar gaps; depends on DMS widgets and monotone Curve helpers.
+// Event-driven rounded line chart with floating callout tooltip and real calendar gaps.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -26,10 +26,14 @@ DCard {
         return Math.max(step, Math.ceil(maximum / step) * step);
     }
     readonly property bool scrollable: (period === "custom" || period === "all") && buckets.length > 24
-    readonly property real plotHeight: Theme.fontSizeMedium * 9
-    readonly property real pointPadding: Theme.spacingS
+    readonly property string today: Format.dateKey(new Date())
+    readonly property int recordedPoints: buckets.reduce((count, bucket) =>
+        count + (bucket.observed_days && (bucket.date.length === 7 ? bucket.date + "-01" : bucket.date) <= today ? 1 : 0), 0)
+    readonly property real plotHeight: Theme.fontSizeMedium * (recordedPoints < 2 ? 5.5 : width < Theme.fontSizeMedium * 42 ? 7.5 : 9)
+    readonly property real yAxisWidth: Math.max(58, Theme.fontSizeSmall * 4.8)
+    readonly property real pointPadding: Theme.spacingM
     readonly property real chartWidth: Math.max(plot?.width ?? 0, scrollable ? buckets.length * Theme.spacingXL * 2 : 0)
-    readonly property var lines: live ? Curve.segments(buckets, chartWidth, plotHeight, scaleMaximum, pointPadding, Format.dateKey(new Date())) : []
+    readonly property var lines: live ? Curve.segments(buckets, chartWidth, plotHeight, scaleMaximum, pointPadding, today) : []
     readonly property var points: lines.reduce((all, group) => { for (const point of group) all.push(point); return all; }, [])
     readonly property var curves: lines.map(group => Curve.cubics(group))
     readonly property var highlighted: targetPoint ? Curve.inspect(lines, animatedX, curves) : null
@@ -38,10 +42,11 @@ DCard {
     readonly property real renderScale: 2
     readonly property var visibleTicks: axisTicks()
     readonly property color strokeColor: Theme.primary
-    readonly property color fillColor: Theme.withAlpha(strokeColor, 0.08)
+    readonly property color fillColor: Theme.withAlpha(strokeColor, 0.14)
     signal bucketActivated(var selection)
     title: I18n.trFor(pluginId, metric === "screen_time" ? "Usage over time" : Format.metricLabel(metric))
-    implicitHeight: plotHeight + Theme.fontSizeSmall * 2 + Theme.buttonHeightXS + pad * 2 + Theme.fontSizeMedium + Theme.spacingL * 2
+    color: Theme.surfaceContainerHigh
+    implicitHeight: chartContent.implicitHeight + pad * 2 + Theme.fontSizeMedium + Theme.spacingM
     border.width: Theme.outlineWidth
     border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
     onLinesChanged: { highlightedIndex = -1; targetPoint = null; animateMovement = false; repaint(); }
@@ -55,11 +60,13 @@ DCard {
     }
 
     function axisTicks() {
-        if (!live || !buckets.length) return [];
-        const slot = (chartWidth - pointPadding * 2) / Math.max(1, buckets.length - 1);
+        if (!live || !buckets.length || !plot || plot.width <= pointPadding * 2) return [];
+        if (buckets.length === 1) return [{bucket: buckets[0], index: 0}];
+        const slot = (chartWidth - pointPadding * 2) / (buckets.length - 1);
         const first = Math.max(0, Math.floor((plot.contentX - pointPadding) / slot));
         const last = Math.min(buckets.length - 1, Math.ceil((plot.contentX + plot.width - pointPadding) / slot));
-        const stride = Math.max(1, Math.ceil((last - first + 1) / 7));
+        const capacity = Math.max(2, Math.min(7, Math.floor(plot.width / (Theme.fontSizeSmall * 4.4))));
+        const stride = Math.max(1, Math.ceil((last - first + 1) / capacity));
         const ticks = [];
         for (let index = first; index <= last; index += stride) ticks.push({bucket: buckets[index], index: index});
         return ticks;
@@ -89,36 +96,38 @@ DCard {
     }
 
     Column {
+        id: chartContent
         width: parent.width
-        spacing: Theme.spacingS
+        spacing: Theme.spacingXS
         StyledText {
             width: parent.width
-            height: Theme.buttonHeightXS
-            verticalAlignment: Text.AlignVCenter
-            text: root.inspectedBucket ? Format.periodLabel({start: Format.bucketSelection(root.inspectedBucket).anchor, end: Format.bucketSelection(root.inspectedBucket).anchor}, root.inspectedBucket.date.length === 7 ? "month" : "day", Qt.locale()) + " · " + Format.measurement(root.inspectedBucket.seconds, root.metric) : root.points.length ? I18n.trFor(root.pluginId, "Select a point to open its period") : I18n.trFor(root.pluginId, "No tracking data for this period")
+            visible: root.recordedPoints === 0
+            text: I18n.trFor(root.pluginId, "No tracking data for this period")
             color: root.mutedColor
             font.pixelSize: Theme.fontSizeSmall
-            elide: Text.ElideRight
+            wrapMode: Text.Wrap
         }
         Item {
             width: parent.width
-            height: root.plotHeight + Theme.fontSizeSmall * 2 + Theme.spacingM
+            height: root.plotHeight + Theme.fontSizeSmall * 2 + Theme.spacingS
             Repeater {
                 model: 3
                 StyledText {
                     required property int index
                     y: root.pointPadding + index * (root.plotHeight - root.pointPadding * 2) / 2 - height / 2
-                    width: Theme.fontSizeSmall * 4
+                    width: root.yAxisWidth - Theme.spacingS
+                    horizontalAlignment: Text.AlignRight
                     text: Format.measurement(root.scaleMaximum * (1 - index / 2), root.metric)
                     font.pixelSize: Theme.fontSizeSmall
                     color: root.mutedColor
+                    elide: Text.ElideRight
                 }
             }
             DFlickable {
                 id: plot
                 onContentXChanged: root.repaint()
                 anchors.left: parent.left
-                anchors.leftMargin: Theme.fontSizeSmall * 4
+                anchors.leftMargin: root.yAxisWidth
                 anchors.right: parent.right
                 height: parent.height
                 horizontal: true
@@ -138,9 +147,9 @@ DCard {
                             required property int index
                             x: root.pointPadding
                             y: root.pointPadding + index * (root.plotHeight - root.pointPadding * 2) / 2
-                            width: parent.width - root.pointPadding * 2
+                            width: Math.max(0, parent.width - root.pointPadding * 2)
                             height: Theme.outlineWidth
-                            color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus)
+                            color: Theme.withAlpha(Theme.outline, index === 2 ? 0.3 : 0.16)
                         }
                     }
                     Canvas {
@@ -182,6 +191,14 @@ DCard {
                                     gradient.addColorStop(0, root.fillColor);
                                     gradient.addColorStop(1, Theme.withAlpha(root.strokeColor, 0));
                                     ctx.fillStyle = gradient; ctx.fill();
+                                    if (root.points.length <= 35) {
+                                        ctx.fillStyle = root.strokeColor;
+                                        for (const pt of group) {
+                                            ctx.beginPath();
+                                            ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
+                                            ctx.fill();
+                                        }
+                                    }
                                 } else {
                                     ctx.beginPath(); ctx.arc(group[0].x, group[0].y, Theme.spacingXS, 0, Math.PI * 2);
                                     ctx.fillStyle = root.strokeColor; ctx.fill();
@@ -195,24 +212,50 @@ DCard {
                         y: root.pointPadding
                         width: Theme.outlineWidth
                         height: root.plotHeight - root.pointPadding * 2
-                        color: Theme.withAlpha(root.strokeColor, 0.4)
+                        color: Theme.withAlpha(root.strokeColor, 0.45)
                     }
                     Rectangle {
                         visible: !!root.highlighted
                         x: (root.highlighted?.x ?? 0) - width / 2
                         y: (root.highlighted?.y ?? 0) - height / 2
-                        width: Theme.spacingS
+                        width: Theme.spacingS + 4
                         height: width
                         radius: width / 2
                         color: root.strokeColor
                         border.width: Theme.outlineWidthFocused
-                        border.color: Theme.surfaceText
+                        border.color: Theme.surfaceContainerHigh
+                    }
+                    Rectangle {
+                        id: callout
+                        visible: !!root.highlighted && !!root.inspectedBucket
+                        readonly property real rawX: (root.highlighted?.x ?? 0) - width / 2
+                        x: Math.max(plot.contentX + 4, Math.min(plot.contentX + plot.width - width - 4, rawX))
+                        y: Math.max(4, Math.min(root.plotHeight - height - 4, (root.highlighted?.y ?? 0) - height - 10))
+                        width: calloutText.implicitWidth + Theme.spacingM * 2
+                        height: calloutText.implicitHeight + Theme.spacingXS * 2
+                        radius: Theme.cornerRadius
+                        color: Theme.surfaceContainerHigh
+                        border.width: Theme.outlineWidth
+                        border.color: Theme.withAlpha(root.strokeColor, 0.5)
+                        StyledText {
+                            id: calloutText
+                            anchors.centerIn: parent
+                            text: root.inspectedBucket
+                                ? Format.periodLabel({start: Format.bucketSelection(root.inspectedBucket).anchor, end: Format.bucketSelection(root.inspectedBucket).anchor}, root.inspectedBucket.date.length === 7 ? "month" : "day", Qt.locale())
+                                  + " · " + Format.measurement(root.inspectedBucket.seconds, root.metric)
+                                : ""
+                            font.pixelSize: Theme.fontSizeSmall
+                            font.weight: Theme.fontWeightMedium
+                            color: Theme.surfaceText
+                        }
                     }
                     MouseArea {
                         anchors.fill: parent
                         height: root.plotHeight
                         hoverEnabled: true
+                        cursorShape: root.points.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onPositionChanged: mouse => root.inspectAt(mouse.x)
+                        onExited: if (!focusTarget.activeFocus) { root.highlightedIndex = -1; root.targetPoint = null; }
                         onWheel: wheel => root.routeWheel(wheel)
                         onClicked: mouse => {
                             root.inspectAt(mouse.x);
@@ -240,7 +283,8 @@ DCard {
                 id: focusTarget
                 anchors.fill: plot
                 activeFocusOnTab: root.live && root.points.length > 0
-                Accessible.name: I18n.trFor(root.pluginId, "Usage trend. Use arrow keys to explore and Enter to open a point.")
+                Accessible.name: I18n.trFor(root.pluginId, "Usage trend")
+                Accessible.description: I18n.trFor(root.pluginId, "Use arrow keys to explore and Enter to open a point.")
                 onActiveFocusChanged: if (activeFocus) root.focusPoint(0)
                 Keys.onLeftPressed: root.focusPoint(-1)
                 Keys.onRightPressed: root.focusPoint(1)

@@ -1,4 +1,4 @@
-// Seven-day activity widget; depends on bounded archive queries and the live Today snapshot.
+// Seven-day activity widget with Today emphasis and per-bar hover tooltips.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -35,22 +35,49 @@ Card {
     }
     Connections { target: root.controller; enabled: root.live; function onArchiveChanged() { root.refresh(); } }
     Row {
+        visible: !!root.report
         width: parent.width
         height: parent.height
         spacing: Theme.spacingXS
         Repeater {
             model: root.buckets
             Column {
+                id: barColumn
                 required property var modelData
+                readonly property bool isToday: modelData.date === root.controller?.currentDate
+                readonly property string tipText: Qt.formatDate(Format.parseDate(modelData.date), "ddd, d MMM") + " · "
+                    + (modelData.observed_days ? Format.measurement(modelData.seconds, root.metric) : I18n.trFor("wellbeingInsights", "No tracking data"))
                 width: Math.max(0, (parent.width - parent.spacing * 6) / 7)
                 height: parent.height
                 spacing: Theme.spacingXS
                 Item {
                     width: parent.width
                     height: Math.max(0, parent.height - day.implicitHeight - parent.spacing)
-                    Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; width: Math.max(2, Math.min(36, parent.width * 0.55)); height: modelData.observed_days ? Math.max(2, parent.height * modelData.seconds / root.maximum) : 0; radius: Math.min(width, height) / 2; color: root.accentColor }
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Math.max(4, Math.min(36, parent.width * 0.55))
+                        height: barColumn.modelData.observed_days ? Math.max(3, parent.height * barColumn.modelData.seconds / root.maximum) : 0
+                        radius: Math.min(width / 2, 6)
+                        color: barHover.hovered || barColumn.isToday ? root.accentColor : Theme.withAlpha(root.accentColor, 0.45)
+                    }
+                    DTooltipV2 { id: barTip }
+                    HoverHandler {
+                        id: barHover
+                        onHoveredChanged: if (hovered) barTip.show(barColumn.tipText, barColumn, 0, 0, "top"); else barTip.hide()
+                    }
                 }
-                StyledText { id: day; width: parent.width; text: Qt.formatDate(Format.parseDate(modelData.date), parent.width < Theme.fontSizeMedium * 2.5 ? "d" : "ddd"); horizontalAlignment: Text.AlignHCenter; color: root.mutedColor; font.pixelSize: parent.width < Theme.fontSizeMedium * 2 ? Theme.fontSizeSmall : Theme.fontSizeMedium; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                StyledText {
+                    id: day
+                    width: parent.width
+                    text: Qt.formatDate(Format.parseDate(barColumn.modelData.date), parent.width < Theme.fontSizeMedium * 2.5 ? "d" : "ddd")
+                    horizontalAlignment: Text.AlignHCenter
+                    color: barColumn.isToday ? root.contentColor : root.mutedColor
+                    font.weight: barColumn.isToday ? Theme.fontWeightMedium : Font.Normal
+                    font.pixelSize: parent.width < Theme.fontSizeMedium * 2 ? Theme.fontSizeSmall : Theme.fontSizeMedium
+                    elide: Text.ElideRight
+                    wrapMode: Text.NoWrap
+                }
             }
         }
     }

@@ -41,6 +41,8 @@ ShellRoot {
     Plugin.InsightsDaemon { id: daemon; pluginId: "wellbeingInsights"; pluginService: service }
     FloatingWindow {
         visible: true; implicitWidth: 680; implicitHeight: 700
+        UI.DeltaBadge { id: badgeFixture; visible: false; period: "week" }
+        UI.StatisticsCards { id: metricFixture; width: 690; visible: false }
         AppIconRenderer { id: iconRenderer; iconValue: root.testedIcon; iconSize: 24; opacity: 0 }
         Plugin.InsightsTab { id: dashboard; anchors.fill: parent; pluginId: "wellbeingInsights"; pluginService: service; live: true }
         Plugin.InsightsCard { id: dashboardCard; anchors.bottom: parent.bottom; width: 210; height: 140; pluginId: "wellbeingInsights"; pluginService: service }
@@ -78,6 +80,35 @@ ShellRoot {
             try {
                 if (root.stage === 0) {
                     if (!daemon.todaySnapshot || daemon.busy || daemon.pending.length) return;
+                    metricFixture.appMode = true;
+                    metricFixture.report = {period: "month", metric: "screen_time",
+                        current: {total: 27060, share: 5, average: 900, active_days: 7, calendar_days: 30, observed_days: 30}};
+                    if (metricFixture.headlineEntries.length !== 2 || metricFixture.supportingEntries.length !== 3
+                        || metricFixture.headlineEntries[1].ratio !== 0.05 || metricFixture.supportingEntries[2].ratio !== 7 / 30)
+                        throw new Error("App stats tiering or progress ratio is wrong");
+                    metricFixture.report = {period: "day", metric: "screen_time", current: {total: 260, share: 5}};
+                    if (metricFixture.supportingEntries.length !== 0) throw new Error("Day created supporting stats");
+                    metricFixture.appMode = false;
+                    metricFixture.report = {period: "week", metric: "openings", current: {total: 29, observed_days: 2}};
+                    if (metricFixture.headlineEntries.length !== 1 || metricFixture.supportingEntries.length !== 2)
+                        throw new Error("Openings did not keep one headline");
+                    badgeFixture.delta = {seconds: -71040, percent: -79.5};
+                    if (badgeFixture.labelText !== "−79.5%" || badgeFixture.tooltipText !== "−19h 44m")
+                        throw new Error("Badge did not separate percentage and exact change");
+                    if (String(badgeFixture.ink) !== String(badgeFixture.decreaseColor))
+                        throw new Error("Decrease did not use the configured decrease tone");
+                    badgeFixture.delta = {seconds: 60, percent: 10};
+                    if (String(badgeFixture.ink) !== String(badgeFixture.increaseColor))
+                        throw new Error("Increase did not use the configured increase tone");
+                    badgeFixture.delta = {seconds: 60, percent: null};
+                    if (badgeFixture.labelText !== "No baseline" || badgeFixture.tooltipText !== "+1m" || badgeFixture.showTrend
+                        || String(badgeFixture.ink) !== String(Theme.surfaceVariantText))
+                        throw new Error("Badge lost the exact change without a percentage baseline");
+                    badgeFixture.delta = {seconds: 0, percent: 0};
+                    if (badgeFixture.labelText !== "No change") throw new Error("Badge displayed a false change");
+                    badgeFixture.delta = null;
+                    if (badgeFixture.labelText !== "No comparison" || badgeFixture.tooltipText !== "") throw new Error("Badge treated missing data as zero");
+
                     if (daemon.independentWindow || daemon.windowCreated) throw new Error("Full window was preloaded");
                     const todayApps = root.locate(dashboard, item => item.objectName === "wellbeingTodayApps");
                     if (!todayApps || todayApps.count !== 160) return;
@@ -163,15 +194,23 @@ ShellRoot {
                     usageSearch.text = "";
                     if (overview.filtering || overview.model !== 160) throw new Error("Clearing search did not restore the overview");
                     const periods = root.locate(root.navigation(), item => typeof item.selectItem === "function");
-                    if (!periods || periods.width !== root.navigation().width || periods.height <= 0) throw new Error("Period segments did not fill the toolbar");
+                    if (!periods || periods.width <= 0 || periods.width > root.navigation().width || periods.height <= 0) throw new Error("Period segments did not fill the toolbar");
                     periods.selectItem(1);
                     if (root.view.selection.kind !== "week") throw new Error("Period segment did not commit selection");
                     periods.selectItem(0);
                     periods.selectItem(5);
                     if (!root.navigation().editorOpen || root.view.selection.kind !== "day") throw new Error("Custom period did not preserve committed selection");
                     root.view.handleKeyEvent({key: Qt.Key_Escape});
+                    const toolbarHeight = root.navigation().height;
                     root.navigation().openEditor("custom");
                     if (!root.view.calendarCreated) throw new Error("Calendar did not load on demand");
+                    if (root.navigation().height !== toolbarHeight) throw new Error("Floating date picker resized the toolbar");
+                    root.view.handleKeyEvent({key: Qt.Key_Escape});
+                    if (root.view.calendarCreated || root.view.selection.kind !== "day")
+                        throw new Error("Cancel did not discard the uncommitted date range");
+                    root.navigation().openEditor("day");
+                    if (!root.view.calendarCreated || root.navigation().height !== toolbarHeight)
+                        throw new Error("Single-date picker did not float");
                     root.view.handleKeyEvent({key: Qt.Key_Escape});
                     root.view.select({kind: "month", anchor: root.today}); root.stage = 2;
                 } else if (root.stage === 2) {
@@ -351,7 +390,23 @@ ShellRoot {
                     if (root.apps.loading || !root.apps.report) return;
                     if (root.locate(root.manager,item=>item.objectName === "wellbeingCatalogList").count === 0 || Math.abs(root.locate(root.manager,item=>item.objectName === "wellbeingCatalogList").contentY - 120) > 1) throw new Error("Hidden catalog lost its model or scroll position");
                     if (root.apps.width >= 820 || root.view.currentSection !== "apps") throw new Error("Narrow app inspection left Apps");
-                    if (!root.apps.handleEscape() || root.apps.inspecting) throw new Error("Back did not return to catalog");
+                    const inlineBack = root.locate(root.apps, item => item.objectName === "digitalActivityBack" && item.visible);
+                    const windowContent = daemon.independentWindow.contentItem;
+                    const back = root.view.externalBack
+                        ? root.locate(windowContent, item => item.objectName === "digitalActivityBack" && item.visible)
+                        : inlineBack;
+                    const calendar = root.locate(root.apps, item => typeof item.openEditor === "function" && item.visible);
+                    if (!back || !calendar || back.mapToItem(root.apps, 0, 0).y >= calendar.mapToItem(root.apps, 0, 0).y)
+                        throw new Error("Shared Back is not above the period selector");
+                    if (root.view.externalBack && (inlineBack || back.parent.title !== "Digital Activity"))
+                        throw new Error("Standalone Back is not in the title bar");
+                    back.clicked();
+                    if (root.apps.inspecting) throw new Error("Back did not return to catalog");
+                    root.stage = 47;
+                } else if (root.stage === 47) {
+                    if (root.manager.loading) return;
+                    const catalogList = root.locate(root.manager, item => item.objectName === "wellbeingCatalogList");
+                    if (Math.abs(catalogList.contentY - 120) > 1) throw new Error("Back did not restore the Apps catalog position");
                     root.view.openArchive(); root.stage=13;
                 } else if (root.stage === 18) {
                     const period = root.locate(root.archiveControls, item => typeof item.initialSelection !== "undefined" && typeof item.refresh === "function");
@@ -384,7 +439,7 @@ ShellRoot {
                     if (root.view.detailLoading || !root.view.detailReport) return;
                     root.continuityPanel = root.locate(root.view, item => item.objectName === "wellbeingAppDetails");
                     const scroll = root.locate(root.continuityPanel, item => item.objectName === "wellbeingDetailScroll");
-                    scroll.contentY = 24; root.retainedDetailY = scroll.contentY;
+                    scroll.contentY = Math.min(24, Math.max(0, scroll.contentHeight - scroll.height)); root.retainedDetailY = scroll.contentY;
                     root.view.closeApp(); root.view.navigate("archive"); root.view.navigate("insights"); root.stage = 31;
                 } else if (root.stage === 31) {
                     if (root.view.overviewLoading) return;
@@ -439,7 +494,15 @@ ShellRoot {
                     const picker = root.locate(root.view, item => item.objectName === "digitalActivityMetric");
                     if (picker.currentValue !== "switches" || root.view.report.current.start !== root.today)
                         throw new Error("Reopening did not keep the selected metric and reset the period");
-                    root.view.switchArea("devices");
+                    const primary = root.locate(root.view, item => item.objectName === "digitalActivityPrimaryNavigation");
+                    const devicesTab = root.locate(primary, item => item.objectName === "digitalActivityDevicesTab");
+                    const settingsGear = root.locate(root.view, item => item.objectName === "digitalActivitySettingsGear");
+                    if (!devicesTab || !settingsGear || Math.abs(primary.x + primary.width / 2 - primary.parent.width / 2) > 1
+                        || primary.x + primary.width > settingsGear.x)
+                        throw new Error("Primary tabs are not centered or overlap Settings");
+                    if (primary.height > 44 || primary.width >= 240 || devicesTab.text !== "Devices")
+                        throw new Error("Primary tabs are not compact, or hid their labels at desktop width");
+                    devicesTab.clicked();
                     root.stage = 140;
                 } else if (root.stage === 140) {
                     const keyboard = root.locate(root.view, item => item.objectName === "digitalActivityKeyboard");
@@ -447,6 +510,33 @@ ShellRoot {
                     if (root.view.currentArea !== "devices" || keyboard.report.current.total !== 6
                             || keyboard.report.current.counts["113"] !== 2 || !root.locate(keyboard, item => item.objectName === "digitalActivityHeatmap"))
                         throw new Error("Keyboard metrics and heatmap did not reach the Devices destination");
+                    const average = root.locate(keyboard, item => item.objectName === "digitalActivityKeyboardAverage");
+                    const trend = root.locate(keyboard, item => item.objectName === "digitalActivityKeyboardTrend");
+                    const heatmap = root.locate(keyboard, item => item.objectName === "digitalActivityHeatmap");
+                    const extras = root.locate(heatmap, item => item.objectName === "digitalActivityKeyboardExtras");
+                    const ranking = root.locate(heatmap, item => item.objectName === "digitalActivityKeyboardRankings");
+                    if (average.visible || !trend.hourly || trend.points.length !== 24 || trend.points[0].value !== null
+                        || heatmap.topKeys.length !== 2 || heatmap.extrasExpanded)
+                        throw new Error("Day keyboard dashboard is not showing the hourly, single-metric view");
+                    extras.clicked();
+                    if (!heatmap.extrasExpanded || !root.locate(heatmap, item => item.iconName === "volume_off"))
+                        throw new Error("Media keys did not expand with icons");
+                    extras.clicked();
+                    const firstKey = root.locate(heatmap, item => item.code === 30);
+                    firstKey.activated();
+                    if (heatmap.selectedCode !== 30 || !firstKey.selected) throw new Error("Heatmap key selection is not linked to the rankings");
+                    if (!ranking.visible || ranking.columns < 1) throw new Error("Key rankings did not appear");
+                    keyboard.selection = {kind: "month", anchor: root.today};
+                    keyboard.refresh();
+                    root.stage = 139;
+                } else if (root.stage === 139) {
+                    const keyboard = root.locate(root.view, item => item.objectName === "digitalActivityKeyboard");
+                    const average = root.locate(keyboard, item => item.objectName === "digitalActivityKeyboardAverage");
+                    const trend = root.locate(keyboard, item => item.objectName === "digitalActivityKeyboardTrend");
+                    if (!keyboard.report?.timeline?.[0]?.label || keyboard.report.timeline[0].label.length !== 10) return;
+                    if (!average.visible || trend.hourly || keyboard.report.current.average !== 6)
+                        throw new Error("Month keyboard dashboard did not show the average and daily buckets");
+                    keyboard.selection = {kind: "day", anchor: root.today};
                     root.locate(keyboard, item => item.objectName === "keyboardMetricSelector").valueChanged("repeats");
                     root.stage = 141;
                 } else if (root.stage === 141) {
