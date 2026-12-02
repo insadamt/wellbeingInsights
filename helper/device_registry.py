@@ -58,116 +58,124 @@ def migrate_legacy(db):
                 db.execute("INSERT OR IGNORE INTO device_legacy_sources(source) VALUES(?)", (row["id"],))
 
 
+# ============================================================
+# Hardware ownership
+# ============================================================
+
+HARDWARE_TABLES = ("device_hardware", "device_history", "device_evidence")
+HARDWARE_SCHEMA = (
+    """CREATE TABLE device_hardware(id TEXT PRIMARY KEY, name TEXT NOT NULL,
+       kind TEXT NOT NULL CHECK(kind IN ('keyboard','mouse','touchpad')),
+       transport TEXT NOT NULL CHECK(transport IN ('usb','bluetooth','unknown')),
+       device TEXT REFERENCES device_entities(id), original_device TEXT REFERENCES device_entities(id),
+       legacy INTEGER NOT NULL DEFAULT 0 CHECK(legacy IN (0,1)),
+       present INTEGER NOT NULL DEFAULT 0 CHECK(present IN (0,1)), last_seen TEXT,
+       CHECK((device IS NULL)=(original_device IS NULL)))""",
+    "CREATE INDEX device_hardware_owner ON device_hardware(device,id)",
+    """CREATE TABLE device_history(scope TEXT NOT NULL CHECK(scope IN ('keyboard','pointing')),
+       source TEXT NOT NULL, hardware TEXT NOT NULL REFERENCES device_hardware(id),
+       reader INTEGER NOT NULL DEFAULT 0 CHECK(reader IN (0,1)), PRIMARY KEY(scope,source)) WITHOUT ROWID""",
+    "CREATE INDEX device_history_hardware ON device_history(hardware,scope,source)",
+    """CREATE TABLE device_evidence(scope TEXT NOT NULL CHECK(scope IN ('keyboard','pointing')),
+       source TEXT NOT NULL, hardware TEXT NOT NULL REFERENCES device_hardware(id),
+       PRIMARY KEY(scope,source,hardware)) WITHOUT ROWID""",
+)
+
+
+def promote_legacy_history(db):
+    # Keep each saved device and its source coverage intact until exact hardware evidence appears.
+    for row in db.execute("""SELECT DISTINCT e.id,e.name,e.kind FROM device_entities e
+                            JOIN device_links l ON l.device=e.id"""):
+        identifier = uuid.uuid5(uuid.NAMESPACE_URL, "digital-activity:legacy:" + row["id"]).hex
+        db.execute("INSERT INTO device_hardware VALUES(?,?,?,'unknown',?,?,1,0,NULL)",
+                   (identifier, row["name"], row["kind"], row["id"], row["id"]))
+        db.execute("""INSERT INTO device_history(scope,source,hardware)
+                    SELECT scope,source,? FROM device_links WHERE device=?""", (identifier, row["id"]))
+    db.execute("DELETE FROM device_links")
+    db.execute("DELETE FROM device_observer")
+
+
 def approved(db):
-    return [row[0] for row in db.execute("""SELECT source FROM device_links JOIN device_entities
-        ON device=id WHERE scope='keyboard' AND kind='keyboard' ORDER BY source""")]
+    return [row[0] for row in db.execute("""SELECT source FROM device_history h
+        JOIN device_hardware m ON m.id=h.hardware
+        WHERE h.scope='keyboard' AND h.reader=1 AND m.device IS NOT NULL ORDER BY source""")]
 
 
-def require_entity(db, identifier):
+def membership(db, device):
+    return ",".join(row[0] for row in db.execute(
+        "SELECT id FROM device_hardware WHERE device=? ORDER BY id", (device,)))
+
+
+def reviewed_device(db, identifier, signature):
     identifier = opaque(identifier)
-    row = db.execute("SELECT * FROM device_entities WHERE id=?", (identifier,)).fetchone()
-    if row is None:
-        raise ValueError("Device no longer available")
-    return row
+    current = membership(db, identifier)
+    if not current or current != signature:
+        raise ValueError("Device changed. Review it again.")
+    return db.execute("SELECT * FROM device_entities WHERE id=?", (identifier,)).fetchone()
 
 
-def selected_sources(db, request):
-    sources = request.get("sources")
-    if not isinstance(sources, list) or not sources or len(sources) > 256:
-        raise ValueError("Select at least one interface")
-    selected = set()
-    for item in sources:
-        scope, source = item["scope"], opaque(item["source"])
-        if scope not in ("keyboard", "pointing") or (scope, source) in selected:
-            raise ValueError("Invalid interface selection")
-        if not db.execute("SELECT 1 FROM device_interfaces WHERE scope=? AND source=?", (scope, source)).fetchone():
-            raise ValueError("The detected interface selection changed")
-        selected.add((scope, source))
-    return selected
+def add_device(db, request):
+    hardware = opaque(request["hardware"])
+    row = db.execute("""SELECT kind FROM device_hardware
+        WHERE id=? AND device IS NULL AND present=1 AND legacy=0""", (hardware,)).fetchone()
+    observer = db.execute("SELECT 1 FROM device_observer WHERE slot=1 AND available=1 AND session=?",
+                          (request["session"],)).fetchone()
+    if not row or not observer:
+        raise ValueError("Device is no longer available to add")
+    identifier = create_entity(db, request["name"], row["kind"])
+    db.execute("UPDATE device_hardware SET device=?,original_device=? WHERE id=?", (identifier, identifier, hardware))
+    return identifier
 
 
-def set_connection_mode(db, request, selected):
-    mode = request.get("connection_mode", "")
-    if mode not in ("", "usb", "dongle"):
-        raise ValueError("Choose USB or wireless dongle")
-    if not mode:
-        return
-    for scope, source in selected:
-        rows = db.execute("""SELECT c.id,c.transport FROM device_connections c JOIN device_interfaces i
-            ON i.connection=c.id WHERE scope=? AND source=?""", (scope, source)).fetchall()
-        for row in rows:
-            if row["transport"] != "usb":
-                raise ValueError("Only USB connections can be marked as a dongle")
-            db.execute("UPDATE device_connections SET user_transport=? WHERE id=?", (mode, row["id"]))
+def merge_devices(db, request):
+    members = request["members"]
+    if not isinstance(members, list) or not 2 <= len(members) <= 64:
+        raise ValueError("Choose at least two devices")
+    devices = [reviewed_device(db, item["id"], item["membership"]) for item in members]
+    primary = devices[0]
+    if len({row["id"] for row in devices}) != len(devices) or any(row["kind"] != primary["kind"] for row in devices):
+        raise ValueError("Choose different devices of the same type")
+    db.execute("UPDATE device_entities SET name=? WHERE id=?", (name(request["name"], device_name="device"), primary["id"]))
+    db.executemany("UPDATE device_hardware SET device=? WHERE device=?", ((primary["id"], row["id"]) for row in devices[1:]))
+    return primary["id"]
 
 
-def verify_new_connection(db, connection, selected):
-    connection = opaque(connection)
-    sources = db.execute("""SELECT i.scope,i.source FROM device_interfaces i
-        JOIN device_connections c ON c.id=i.connection
-        LEFT JOIN device_links l ON l.scope=i.scope AND l.source=i.source
-        WHERE c.id=? AND c.present=1 AND l.device IS NULL""", (connection,))
-    # A stale Add draft must never move a source that another action already saved.
-    if selected != {(row["scope"], row["source"]) for row in sources}:
-        raise ValueError("Device changed. Go back and select it again.")
-
-
-def update_connection_mode(db, device, connection, mode):
-    if mode not in ("", "usb", "dongle"):
-        raise ValueError("Choose a connection type")
-    updated = db.execute("""UPDATE device_connections SET user_transport=?
-        WHERE id=? AND transport='usb' AND EXISTS (
-            SELECT 1 FROM device_interfaces i JOIN device_links l USING(scope,source)
-            WHERE i.connection=device_connections.id AND l.device=?)""", (mode, opaque(connection), device))
-    if not updated.rowcount:
-        raise ValueError("USB connection no longer belongs to this device")
+def separate_device(db, device, request):
+    hardware = opaque(request["hardware"])
+    row = db.execute("SELECT * FROM device_hardware WHERE id=? AND device=?", (hardware, device["id"])).fetchone()
+    if not row or request["membership"].count(",") == 0:
+        raise ValueError("Choose a linked identity to separate")
+    label = name(request["name"], device_name="device")
+    target = row["original_device"]
+    remaining = device["id"]
+    if target == remaining:
+        # As with Wellbeing apps, move the remaining group so the original UUID can leave intact.
+        remaining = create_entity(db, device["name"], device["kind"])
+        db.execute("UPDATE device_hardware SET device=? WHERE device=? AND id<>?",
+                   (remaining, device["id"], hardware))
+    elif membership(db, target):
+        target = create_entity(db, label, device["kind"])
+    db.execute("UPDATE device_entities SET name=? WHERE id=?", (label, target))
+    db.execute("UPDATE device_hardware SET device=?,original_device=? WHERE id=?", (target, target, hardware))
+    return remaining
 
 
 def manage(db, request):
     operation = request["operation"]
     with db:
         db.execute("BEGIN IMMEDIATE")
-        if operation in ("device_add", "device_assign"):
-            selected = selected_sources(db, request)
-            if operation == "device_add" and "connection" in request:
-                verify_new_connection(db, request["connection"], selected)
-            set_connection_mode(db, request, selected)
-            identifier = (create_entity(db, request["name"], request["kind"]) if operation == "device_add"
-                          else require_entity(db, request["device"])["id"])
-            for scope, source in selected:
-                db.execute("""INSERT INTO device_links VALUES(?,?,?) ON CONFLICT(scope,source)
-                    DO UPDATE SET device=excluded.device""", (scope, source, identifier))
-        elif operation == "device_update":
-            identifier = require_entity(db, request["device"])["id"]
-            if "connection" in request:
-                update_connection_mode(db, identifier, request["connection"], request["connection_mode"])
-            else:
-                db.execute("UPDATE device_entities SET name=?,kind=? WHERE id=?",
-                           (name(request["name"], device_name="device"), kind(request["kind"]), identifier))
+        if operation == "device_add":
+            identifier = add_device(db, request)
         elif operation == "device_merge":
-            members = request["members"]
-            if not isinstance(members, list) or len(set(members)) != len(members) or len(members) < 2:
-                raise ValueError("Choose at least two devices")
-            primary = require_entity(db, members[0])
-            identifier = primary["id"]
-            merged_kind = kind(request.get("kind", primary["kind"]))
-            db.execute("UPDATE device_entities SET name=?,kind=? WHERE id=?",
-                       (name(request["name"], device_name="device"), merged_kind, identifier))
-            for member in members[1:]:
-                require_entity(db, member)
-                db.execute("UPDATE device_links SET device=? WHERE device=?", (identifier, member))
-                db.execute("DELETE FROM device_entities WHERE id=?", (member,))
-        elif operation == "device_separate":
-            previous = require_entity(db, request["device"])
-            selected = selected_sources(db, request)
-            for scope, source in selected:
-                row = db.execute("SELECT device FROM device_links WHERE scope=? AND source=?", (scope, source)).fetchone()
-                if row is None or row["device"] != previous["id"]:
-                    raise ValueError("The device assignment changed")
-            identifier = create_entity(db, request["name"], request.get("kind", previous["kind"]))
-            for scope, source in selected:
-                db.execute("UPDATE device_links SET device=? WHERE scope=? AND source=?", (identifier, scope, source))
+            identifier = merge_devices(db, request)
         else:
-            raise ValueError("Unknown device action")
-        db.execute("DELETE FROM device_entities WHERE id NOT IN (SELECT device FROM device_links)")
+            device = reviewed_device(db, request["device"], request["membership"])
+            identifier = device["id"]
+            if operation == "device_update":
+                db.execute("UPDATE device_entities SET name=? WHERE id=?",
+                           (name(request["name"], device_name="device"), identifier))
+            elif operation == "device_separate":
+                identifier = separate_device(db, device, request)
+            else:
+                raise ValueError("Unknown device action")
     return {"selection": identifier, "approved": approved(db)}

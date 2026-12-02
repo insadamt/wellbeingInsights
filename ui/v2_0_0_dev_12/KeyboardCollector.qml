@@ -102,7 +102,7 @@ Item {
                 }
             }
             if (session && message.excluded?.length) devicesExcluded(message.excluded);
-        } else if (message.type === "hello" && message.version === 3) {
+        } else if (message.type === "hello" && message.version === 4) {
             if (!transport.running || (archiveKey && !waitingBarrier)) return;
             session = message.session;
             observationSequence = 0;

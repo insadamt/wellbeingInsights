@@ -54,6 +54,7 @@ mod tests {
             owner: "/physical/mouse".into(),
             parent: "/physical/mouse".into(),
             fingerprint: "usb-serial:mouse".into(),
+            hardware: Default::default(),
             name: "USB Mouse".into(),
         };
         let first_id = inventory(std::slice::from_ref(&mouse), "seat0", b"host key")[0]

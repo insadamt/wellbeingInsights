@@ -30,7 +30,7 @@ def execute(db, request):
         return query(db, request)
     if operation == "app_query":
         return app_query(db, request)
-    if operation in ("device_add", "device_assign", "device_update", "device_merge", "device_separate"):
+    if operation in ("device_add", "device_update", "device_merge", "device_separate"):
         return device_manage(db, request)
     operations = {"device_observe": device_observe, "device_catalog": device_catalog,"app_list": app_page, "catalog_list": catalog_page, "catalog_sources": source_page,
                   "catalog_update": update_metadata, "suggestions": suggestions, "dismiss_suggestion": dismiss_suggestion,

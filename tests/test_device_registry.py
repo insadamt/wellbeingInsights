@@ -1,24 +1,32 @@
-"""Verify approval, reversible source assignments, observed connection timing, and schema-6 migration."""
+"""Exercise stable hardware, reversible ownership, and legacy SQLite or JSON migration."""
 
-from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
+import sys
 import tempfile
 import unittest
+from contextlib import closing
 from unittest.mock import patch
+from uuid import UUID
 
-from test_archive import connect, execute
-from keyboard_store import HOLD_TABLES
-from device_registry import TABLES
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
+from device_registry import HARDWARE_TABLES
+from main import execute
 import schema
+from store import connect
 
 
 class DeviceRegistryTests(unittest.TestCase):
     SESSION = "a" * 32
-    KEY = "b" * 64
-    POINTER = "c" * 64
-    CONNECTION = "d" * 64
+    USB = "1" * 64
+    RADIO = "2" * 64
+    MOUSE = "3" * 64
+    OLD = "4" * 64
+    OTHER_OLD = "5" * 64
+    SAVED = "c" * 32
+    OTHER_SAVED = "d" * 32
+    TODAY = "2026-12-01"
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -30,143 +38,177 @@ class DeviceRegistryTests(unittest.TestCase):
     def request(self, operation, **fields):
         return execute(self.db, {"operation": operation, **fields})
 
-    def sources(self):
-        return [{"scope": "keyboard", "source": self.KEY}, {"scope": "pointing", "source": self.POINTER}]
+    def detection(self, identity, transport="usb", kind="keyboard", previous=()):
+        return {"id": identity, "name": "Same printed name", "kind": kind, "transport": transport,
+                "sources": [identity] if kind == "keyboard" else [], "previous": list(previous)}
 
-    def snapshot(self, sequence=1, connections=True, session=None):
-        interfaces = [dict(item, name="Gaming Mouse", kind="keyboard" if item["scope"] == "keyboard" else "mouse")
-                      for item in self.sources()]
-        devices = None if connections is None else ([{
-            "id": self.CONNECTION, "parent": "e" * 64, "name": "Gaming Mouse", "transport": "usb",
-            "interfaces": interfaces}] if connections else [])
+    def observe(self, sequence, connections, session=None):
         return self.request("device_observe", session=session or self.SESSION, sequence=sequence,
-                            observed_at=f"2026-12-01T12:{sequence:02d}:00+00:00", connections=devices)
+                            observed_at=f"{self.TODAY}T12:{sequence:02d}:00+00:00", connections=connections)
 
     def catalog(self):
         return self.request("device_catalog", session=self.SESSION)
 
-    def test_pending_mouse_keyboard_interfaces_require_explicit_approval(self):
-        self.assertEqual(self.snapshot()["approved"], [])
-        mouse = self.request("device_add", sources=self.sources(), name="My mouse", kind="mouse")
-        self.assertEqual(mouse["approved"], [])
-        key = self.request("device_update", device=mouse["selection"], name="Keyboard", kind="keyboard")
-        self.assertEqual(key["approved"], [self.KEY])
-        self.assertEqual(self.request("device_update", device=mouse["selection"],
-                                     name="My mouse", kind="mouse")["approved"], [])
+    def saved(self, identity):
+        return next(device for device in self.catalog()["devices"] if device["id"] == identity)
 
-    def test_adding_a_connection_cannot_reassign_saved_sources_or_add_an_offline_device(self):
-        self.snapshot()
-        saved = self.request("device_add", sources=self.sources()[:1], name="Saved", kind="keyboard")
-        draft = {"connection": self.CONNECTION, "sources": self.sources(), "name": "New", "kind": "mouse"}
-        with self.assertRaisesRegex(ValueError, "Device changed"):
-            self.request("device_add", **draft)
-        draft["sources"] = self.sources()[1:]
-        self.snapshot(2, False)
-        with self.assertRaisesRegex(ValueError, "Device changed"):
-            self.request("device_add", **draft)
-        self.snapshot(3)
-        added = self.request("device_add", **draft)
-        self.assertNotEqual(added["selection"], saved["selection"])
-        self.assertEqual(added["approved"], [self.KEY])
-        with self.assertRaisesRegex(ValueError, "Device changed"):
-            self.request("device_add", **draft)
-        self.assertEqual({device["name"] for device in self.catalog()["devices"]}, {"Saved", "New"})
+    def add(self, hardware, name):
+        return self.request("device_add", hardware=hardware, session=self.SESSION, name=name)["selection"]
 
-    def test_merge_and_separate_preserve_source_history(self):
-        self.snapshot()
+    def record(self, *devices):
         self.request("keyboard_begin", session=self.SESSION)
         self.request("keyboard_record", session=self.SESSION, sequence=1, devices=[
-            {"id": self.KEY, "name": "Gaming Mouse", "hours": [
-                {"date": "2026-12-01", "hour": 12, "utc_offset": 0, "counts": {"30": 5}}]}])
-        keyboard = self.request("device_add", sources=self.sources()[:1], name="Keys", kind="keyboard")["selection"]
-        mouse = self.request("device_add", sources=self.sources()[1:], name="Mouse", kind="mouse")["selection"]
-        self.request("device_merge", members=[mouse, keyboard], name="One mouse")
-        self.assertEqual(self.catalog()["approved"], [])
-        split = self.request("device_separate", device=mouse, sources=self.sources()[:1],
-                             name="Keys again", kind="keyboard")
-        self.assertEqual(split["approved"], [self.KEY])
-        report = self.request("keyboard_query", device="device:" + split["selection"], today="2026-12-01")
-        self.assertEqual(report["current"]["total"], 5)
-        self.assertEqual(self.db.execute("SELECT SUM(presses) FROM keyboard_counts").fetchone()[0], 5)
+            {"id": source, "name": "Keyboard", "hours": [{"date": self.TODAY, "hour": 12,
+              "utc_offset": 0, "counts": {"30": count}, "repeats": {"30": count * 2}, "holds": {"30": 1}}]}
+            for source, count in devices])
 
-    def test_observation_gaps_never_invent_disconnect_or_original_connection_time(self):
-        self.snapshot()
-        first = self.catalog()["connections"][0]
-        self.assertEqual(first["uncertain"], 1)
-        self.snapshot(2)
-        self.assertEqual(self.catalog()["connections"][0]["detected_since"], first["detected_since"])
-        self.snapshot(3, None)
-        self.assertEqual(self.catalog()["connections"][0]["status"], "unavailable")
-        self.snapshot(4)
-        self.assertEqual(self.catalog()["connections"][0]["uncertain"], 1)
-        self.snapshot(5, False)
-        self.assertEqual(self.catalog()["connections"][0]["status"], "disconnected")
-        self.snapshot(6)
-        connected = self.catalog()["connections"][0]
-        self.assertEqual(connected["uncertain"], 0)
-        self.assertEqual(connected["last_connected"], "2026-12-01T12:06:00+00:00")
-        self.snapshot(7, None)
-        self.snapshot(8, session="f" * 32)
-        self.assertEqual(self.catalog()["connections"][0]["status"], "unavailable")
+    def total(self, device="", metric="presses"):
+        return self.request("keyboard_query", device="device:" + device if device else "", today=self.TODAY,
+                            keyboard_metric=metric)["current"]["total"]
 
-    def test_v7_backup_preserves_assignments_and_invalid_restore_is_atomic(self):
-        self.snapshot()
-        self.request("device_add", sources=self.sources(), name="Mouse", kind="mouse")
+    def members(self, *ids):
+        return [{"id": identifier, "membership": self.saved(identifier)["membership"]} for identifier in ids]
+
+    def seed_v8(self, filename, owners):
+        self.record((self.OLD, 5), (self.OTHER_OLD, 7))
+        old_path = self.path.with_name(filename)
+        with closing(sqlite3.connect(old_path)) as old, old:
+            self.db.backup(old)
+            for table in reversed(HARDWARE_TABLES):
+                old.execute(f"DROP TABLE {table}")
+            for identifier in sorted(set(owners.values())):
+                old.execute("INSERT INTO device_entities VALUES(?,?,'keyboard')", (identifier, "Legacy " + identifier[0]))
+            for source, owner in owners.items():
+                old.execute("INSERT INTO device_links VALUES('keyboard',?,?)", (source, owner))
+            old.execute("PRAGMA user_version=8")
+        return old_path
+
+    def use_archive(self, path):
+        self.db = connect(path)
+        self.addCleanup(self.db.close)
+
+    def test_unregistered_only_and_add_is_tied_to_current_connection(self):
+        mouse = self.detection(self.MOUSE, kind="mouse")
+        self.assertEqual(self.observe(1, [mouse])["approved"], [])
+        self.assertEqual(self.catalog()["detections"], [dict(id=self.MOUSE, name="Same printed name", kind="mouse",
+            transport="usb", status="connected", last_seen=f"{self.TODAY}T12:01:00+00:00")])
+        self.observe(2, [])
+        with self.assertRaisesRegex(ValueError, "no longer available"):
+            self.add(self.MOUSE, "Mouse")
+        self.observe(3, [mouse])
+        with self.assertRaisesRegex(ValueError, "no longer available"):
+            self.request("device_add", hardware=self.MOUSE, session="f" * 32, name="Mouse")
+        identifier = self.add(self.MOUSE, "My mouse")
+        self.assertEqual(UUID(identifier).version, 4)
+        self.assertEqual(self.catalog()["detections"], [])
+        with self.assertRaisesRegex(ValueError, "no longer available"):
+            self.add(self.MOUSE, "Duplicate")
+        self.observe(4, None)
+        self.assertEqual(self.saved(identifier)["identities"][0]["status"], "unavailable")
+        self.observe(5, [mouse])
+        self.assertEqual(self.saved(identifier)["identities"][0]["status"], "connected")
+        self.assertEqual(len(self.catalog()["devices"]), 1)
+
+    def test_merge_separate_and_rename_leave_each_activity_table_unchanged(self):
+        self.observe(1, [self.detection(self.USB), self.detection(self.RADIO, "bluetooth")])
+        usb, radio = self.add(self.USB, "USB keys"), self.add(self.RADIO, "Bluetooth keys")
+        self.assertEqual({device["name"] for device in self.catalog()["devices"]}, {"USB keys", "Bluetooth keys"})
+        self.record((self.USB, 5), (self.RADIO, 7))
+        tables = ("keyboard_counts", "keyboard_repeats", "keyboard_holds")
+        counts = lambda: [[tuple(row) for row in self.db.execute(f"SELECT * FROM {table} ORDER BY source")] for table in tables]
+        original = counts()
+        self.request("device_merge", members=self.members(usb, radio), name="Desk keyboard")
+        self.assertEqual({item["transport"] for item in self.saved(usb)["identities"]}, {"usb", "bluetooth"})
+        self.assertEqual(self.total(usb), 12)
+        self.assertEqual(self.total(usb, "repeats"), 24)
+        self.assertEqual(self.total(usb, "holds"), 2)
+        self.assertEqual(counts(), original)
+        self.request("device_separate", device=usb, hardware=self.RADIO, name="Radio keys",
+                     membership=self.saved(usb)["membership"])
+        self.assertEqual((self.total(usb), self.total(radio), self.total()), (5, 7, 12))
+        self.request("device_merge", members=self.members(usb, radio), name="Desk keyboard")
+        remainder = self.request("device_separate", device=usb, hardware=self.USB, name="USB returned",
+                                 membership=self.saved(usb)["membership"])["selection"]
+        self.assertNotEqual(remainder, usb)
+        self.assertEqual((self.total(usb), self.total(remainder)), (5, 7))
+        self.request("device_update", device=usb, membership=self.saved(usb)["membership"], name="Renamed keys")
+        self.assertEqual(self.saved(usb)["name"], "Renamed keys")
+        self.assertEqual(counts(), original)
+
+    def test_merge_rejects_incompatible_devices_and_stale_membership_atomically(self):
+        self.observe(1, [self.detection(self.USB), self.detection(self.RADIO, "bluetooth"), self.detection(self.MOUSE, kind="mouse")])
+        usb, radio, mouse = self.add(self.USB, "USB"), self.add(self.RADIO, "Radio"), self.add(self.MOUSE, "Mouse")
+        with self.assertRaisesRegex(ValueError, "same type"):
+            self.request("device_merge", members=self.members(usb, mouse), name="Invalid")
+        reviewed = self.members(usb, radio)
+        self.request("device_merge", members=reviewed, name="Merged")
+        with self.assertRaisesRegex(ValueError, "Review it again"):
+            self.request("device_merge", members=reviewed, name="Stale")
+        with self.assertRaisesRegex(ValueError, "Review it again"):
+            self.request("device_separate", device=usb, hardware=self.USB, name="Stale", membership=reviewed[0]["membership"])
+        self.assertEqual(len(self.saved(usb)["identities"]), 2)
+
+    def test_upgrade_reuses_exact_history_and_retains_unmatched_history(self):
+        old = self.seed_v8("v8.sqlite3", {self.OLD: self.SAVED, self.OTHER_OLD: self.SAVED})
+        with patch.object(schema, "HARDWARE_SCHEMA", (*schema.HARDWARE_SCHEMA, "invalid ddl")):
+            with self.assertRaises(sqlite3.OperationalError):
+                connect(old)
+        with closing(sqlite3.connect(old)) as raw:
+            self.assertEqual(raw.execute("PRAGMA user_version").fetchone()[0], 8)
+            self.assertEqual(raw.execute("SELECT SUM(presses) FROM keyboard_counts").fetchone()[0], 12)
+        self.use_archive(old)
+        self.assertTrue(list(self.path.parent.glob("before-schema-9-*.sqlite3")))
+        self.assertEqual(self.saved(self.SAVED)["identities"][0]["transport"], "unknown")
+        result = self.observe(1, [self.detection(self.USB, previous=[self.OLD])])
+        self.assertEqual(result["approved"], [self.USB])
+        self.assertEqual(self.catalog()["detections"], [])
+        device = self.saved(self.SAVED)
+        self.assertEqual({row["transport"] for row in device["identities"]}, {"unknown", "usb"})
+        self.assertEqual(self.total(self.SAVED), 12)
+        self.request("device_separate", device=self.SAVED, hardware=self.USB, name="Identified", membership=device["membership"])
+        self.assertEqual(self.total(), 12)
+        totals = {device["name"]: self.total(device["id"]) for device in self.catalog()["devices"]}
+        self.assertEqual(totals, {"Legacy c": 7, "Identified": 5})
+
+    def test_migration_refuses_two_owners_for_one_model_and_one_source_for_two_models(self):
+        self.use_archive(self.seed_v8("ambiguous.sqlite3", {self.OLD: self.SAVED, self.OTHER_OLD: self.OTHER_SAVED}))
+        usb = self.detection(self.USB, previous=[self.OLD, self.OTHER_OLD])
+        radio = self.detection(self.RADIO, "bluetooth", previous=[self.OLD, self.OTHER_OLD])
+        self.assertEqual(self.observe(1, [usb])["approved"], [])
+        self.assertEqual(self.observe(2, [usb, radio])["approved"], [])
+        self.assertEqual(self.observe(3, [self.detection(self.RADIO, "bluetooth", previous=[self.OLD])])["approved"], [])
+        self.assertEqual({device["id"] for device in self.catalog()["devices"]}, {self.SAVED, self.OTHER_SAVED})
+        self.assertEqual((self.total(self.SAVED), self.total(self.OTHER_SAVED)), (5, 7))
+
+    def test_backup_round_trip_preserves_membership_and_rejects_invalid_restore(self):
+        self.observe(1, [self.detection(self.USB), self.detection(self.RADIO, "bluetooth")])
+        usb, radio = self.add(self.USB, "USB keys"), self.add(self.RADIO, "Radio keys")
+        self.record((self.USB, 5), (self.RADIO, 7))
+        self.request("device_merge", members=self.members(usb, radio), name="Combined")
         path = self.path.with_suffix(".json")
         self.request("backup", path=str(path))
         payload = json.loads(path.read_text())
-        self.assertEqual(payload["version"], 8)
-        self.request("clear", confirm=True, today="2026-12-01")
+        self.assertEqual(payload["version"], 9)
+        self.request("clear", confirm=True, today=self.TODAY)
         self.request("restore", confirm=True, path=str(path))
-        self.assertEqual(self.catalog()["devices"][0]["name"], "Mouse")
-        self.assertEqual(self.catalog()["connections"][0]["status"], "unavailable")
-        payload["devices"]["device_links"][0]["device"] = "0" * 32
+        self.assertEqual(self.saved(usb)["identities"][0]["status"], "unavailable")
+        self.assertEqual(self.total(usb), 12)
+        payload["devices"]["device_history"][0]["hardware"] = "0" * 64
         path.write_text(json.dumps(payload))
         with self.assertRaises(ValueError):
             self.request("restore", confirm=True, path=str(path))
-        self.assertEqual(self.catalog()["devices"][0]["name"], "Mouse")
+        self.assertEqual(self.total(usb), 12)
 
-    def test_explicit_dongle_mode_survives_inventory_refresh_and_backup(self):
-        self.snapshot()
-        added = self.request("device_add", sources=self.sources(), name="Mouse", kind="mouse",
-                             connection=self.CONNECTION)["selection"]
-        self.request("device_update", device=added, connection=self.CONNECTION, connection_mode="dongle")
-        self.snapshot(2)
-        self.assertEqual(self.catalog()["connections"][0]["transport"], "dongle")
-        with self.assertRaises(ValueError):
-            self.request("device_assign", sources=self.sources(), device="0" * 32)
-        self.assertEqual(self.catalog()["devices"][0]["name"], "Mouse")
-        self.request("device_update", device=added, connection=self.CONNECTION, connection_mode="")
-        self.assertEqual(self.catalog()["connections"][0]["transport"], "usb")
-
-    def test_legacy_approval_and_migration_rollback(self):
-        self.request("keyboard_begin", session=self.SESSION)
-        self.request("keyboard_record", session=self.SESSION, sequence=1,
-                     devices=[{"id": self.KEY, "name": "Saved keyboard", "hours": []}])
-        legacy = self.path.with_name("legacy.sqlite3")
-        with closing(sqlite3.connect(legacy)) as old:
-            self.db.backup(old)
-            for table in reversed(TABLES + HOLD_TABLES):
-                old.execute(f"DROP TABLE {table}")
-            old.execute("PRAGMA user_version=6")
-        with patch.object(schema, "DEVICE_SCHEMA", (*schema.DEVICE_SCHEMA, "invalid ddl")):
-            with self.assertRaises(sqlite3.OperationalError):
-                connect(legacy)
-        with closing(sqlite3.connect(legacy)) as old:
-            self.assertEqual(old.execute("PRAGMA user_version").fetchone()[0], 6)
-        with closing(connect(legacy)) as upgraded:
-            result = execute(upgraded, {"operation": "device_catalog"})
-            self.assertEqual(result["approved"], [self.KEY])
-            self.assertEqual(result["devices"][0]["name"], "Saved keyboard")
-            connection = dict(id=self.CONNECTION,parent="e"*64,name="Saved keyboard",transport="usb",
-                interfaces=[dict(scope="keyboard",source=source,name="Keys",kind="keyboard",legacy_source=self.KEY)
-                            for source in ("1"*64,"2"*64)])
-            reply = execute(upgraded, dict(operation="device_observe",session=self.SESSION,sequence=1,
-                observed_at="2026-12-01T12:00:00+00:00",connections=[connection]))
-            self.assertEqual(set(reply["approved"]), {self.KEY, "1"*64, "2"*64})
-            connection["interfaces"].append(dict(scope="keyboard",source="3"*64,name="New source",
-                                                kind="keyboard",legacy_source=self.KEY))
-            reply = execute(upgraded, dict(operation="device_observe",session=self.SESSION,sequence=2,
-                observed_at="2026-12-01T12:01:00+00:00",connections=[connection]))
-            self.assertNotIn("3"*64, reply["approved"])
-        self.assertTrue(list(legacy.parent.glob("before-schema-8-*.sqlite3")))
+    def test_restore_legacy_json_preserves_device_uuid_without_inferring_transport(self):
+        self.use_archive(self.seed_v8("legacy-backup.sqlite3", {self.OLD: self.SAVED}))
+        path = self.path.with_suffix(".json")
+        self.request("backup", path=str(path))
+        payload = json.loads(path.read_text())
+        payload["version"] = 8
+        for table in HARDWARE_TABLES:
+            del payload["devices"][table]
+        payload["devices"]["device_links"].append({"scope": "keyboard", "source": self.OLD, "device": self.SAVED})
+        path.write_text(json.dumps(payload))
+        self.request("restore", confirm=True, path=str(path))
+        self.assertEqual(self.saved(self.SAVED)["identities"][0]["transport"], "unknown")
+        self.assertEqual(self.total(self.SAVED), 5)

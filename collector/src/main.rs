@@ -2,6 +2,7 @@
 
 mod devices;
 mod discovery;
+mod hardware;
 mod hotplug;
 mod identity;
 mod keyboard;
@@ -35,7 +36,7 @@ use tokio::{
 use zbus::Connection;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const PROTOCOL: u32 = 3;
+const PROTOCOL: u32 = 4;
 const TIMEOUT: Duration = Duration::from_secs(2);
 const BATCH_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -107,17 +108,17 @@ async fn collect(
             if authorized {
                 let inventory = discovery::interfaces().ok();
                 if let Some(inventory) = inventory {
-                    connections = Some(devices::inventory(
+                    let detected = devices::inventory(
                         &inventory.sources,
                         &inventory.keyboards,
                         &session.seat,
                         &salt,
-                    ));
+                        &approved,
+                    );
+                    connections = Some(detected.connections);
                     devices = Some(inventory.pointing);
-                    let candidates =
-                        devices::approved_readers(inventory.keyboards, &approved, &salt);
                     keyboards.refresh(
-                        candidates,
+                        detected.readers,
                         &inventory.excluded,
                         &session.seat,
                         &salt,
@@ -166,8 +167,7 @@ async fn collect(
                             !source.bytes().all(|byte| byte.is_ascii_hexdigit())) {
                             return Err("Invalid device approval".into());
                         }
-                        // Close removed readers before any more queued input can be consumed.
-                        keyboards.close(&mut totals);
+                        // The next refresh drops removed readers before polling input again.
                         approved = sources.into_iter().collect();
                         refresh = true;
                     }

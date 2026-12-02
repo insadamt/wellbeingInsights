@@ -29,12 +29,11 @@ def batch(sequence, count):
 def status(devices):
     emit({"type": "status", "state": "tracking", "connected": ["b" * 64], "pointing": devices,
           "observed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-          "connections": [{"id": item["id"], "parent": "f" * 64, "name": item["name"],
-                           "transport": "usb", "interfaces": [{"scope": "pointing", "source": item["id"],
-                            "name": item["name"], "kind": item["kind"]}]} for item in devices]})
+          "connections": [{"id": item["id"], "name": item["name"], "transport": "usb",
+                           "kind": item["kind"], "sources": [], "previous": []} for item in devices]})
 
 
-emit({"type": "hello", "version": 3, "session": ("a" if original else "c") * 32})
+emit({"type": "hello", "version": 4, "session": ("a" if original else "c") * 32})
 status([MOUSE, TOUCHPAD])
 if original:
     batch(1, count)

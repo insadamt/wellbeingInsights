@@ -90,7 +90,7 @@ import sys
 def reply(**message):
     print(json.dumps(message), flush=True)
 
-reply(type="hello", version=3, session="a" * 32)
+reply(type="hello", version=4, session="a" * 32)
 for line in sys.stdin:
     if json.loads(line)["type"] == "barrier":
         reply(type="barrier")
@@ -143,18 +143,22 @@ def main():
         ):
             subprocess.run(["python3", str(plugin / "helper/main.py")], input=json.dumps(request),
                            env=env, text=True, capture_output=True, check=True)
-        # Seed a genuine v6-style approved catalog plus current and pending interface evidence.
+        # Seed model-level detections without touching the live collector or archive.
         seed = """from store import connect,archive_path
-from device_registry import migrate_legacy
+from device_registry import manage
 from device_presence import observe
 db=connect(archive_path())
-with db: migrate_legacy(db)
+session='a'*32
 connections=[]
-for source,kind,label in [('d'*64,'mouse','Fixture USB mouse'),('e'*64,'touchpad','Fixture touchpad'),('f'*64,'mouse','Pending Bluetooth mouse'),('9'*64,'mouse','Spare receiver')]:
- connections.append(dict(id=source,parent='a'*64,name=label,transport='bluetooth' if source=='f'*64 else 'usb',
- interfaces=[dict(scope='pointing',source=source,name=label,kind=kind)]))
-connections[2]['interfaces'].append(dict(scope='keyboard',source='7'*64,name='Media keys',kind='keyboard'))
-observe(db,dict(session='a'*32,sequence=1,observed_at='2026-12-01T00:00:00+00:00',connections=connections))
+for digit,kind,transport,label in [('b','keyboard','unknown','Fixture keyboard'),
+ ('d','mouse','usb','Fixture USB mouse'),('e','touchpad','unknown','Fixture touchpad'),
+ ('f','mouse','bluetooth','Pending Bluetooth mouse'),('9','mouse','usb','Spare receiver')]:
+ source=digit*64
+ connections.append(dict(id=source,name=label,transport=transport,kind=kind,
+  sources=[source] if kind=='keyboard' else [],previous=[]))
+observe(db,dict(session=session,sequence=1,observed_at='2026-12-01T00:00:00+00:00',connections=connections))
+for item in connections[:3]:
+ manage(db,dict(operation='device_add',session=session,hardware=item['id'],name=item['name']))
 db.close()
 """
         subprocess.run(["python3", "-c", seed], env={**env, "PYTHONPATH": str(plugin / "helper")},

@@ -14,12 +14,12 @@ from schema import ensure_source
 from catalog import app_info
 from keyboard_store import TABLES as KEYBOARD_TABLES, restore_backup as restore_keyboard, write_backup as write_keyboard
 from pointing_store import TABLES as POINTING_TABLES, backup_data as pointing_backup, restore_backup as restore_pointing
-from device_registry import TABLES as DEVICE_TABLES, migrate_legacy
+from device_registry import HARDWARE_TABLES, TABLES as DEVICE_TABLES, migrate_legacy, promote_legacy_history
 from device_backup import backup_data as device_backup, restore as restore_devices
 from icons import asset_directory, decode_asset, encoded_assets, save_icon
 
 FORMAT = "wellbeingInsights"
-BACKUP_VERSION = 8
+BACKUP_VERSION = 9
 CATALOG_TABLES = {
     "identities": ("id", "name", "icon"),
     "sources": ("raw_id", "identity_id", "original_id", "name", "icon", "desktop_id", "component_id", "source", "edition"),
@@ -85,7 +85,7 @@ def backup(db, payload):
 
 
 def validated_backup(data):
-    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, 4, 5, 6, 7, BACKUP_VERSION):
+    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, 4, 5, 6, 7, 8, BACKUP_VERSION):
         raise ValueError("Unsupported backup format or version")
     rows = data.get("days")
     meta = data.get("metadata")
@@ -182,9 +182,11 @@ def restore(db, payload):
                 if data["version"] >= 6:
                     restore_pointing(candidate, data.get("pointing"))
                 if data["version"] >= 7:
-                    restore_devices(candidate, data.get("devices"))
+                    restore_devices(candidate, data.get("devices"), data["version"])
                 else:
                     migrate_legacy(candidate)
+                if data["version"] < 9:
+                    promote_legacy_history(candidate)
                 for key, value in meta.items():
                     set_metadata(candidate, key, value)
             return install_candidate(db, candidate, decoded, len(rows))
@@ -231,7 +233,7 @@ def export_csv(db, payload):
 
 def clear_archive(db, today):
     with db:
-        for table in (*reversed(DEVICE_TABLES), "keyboard_receipt", *reversed(KEYBOARD_TABLES), *reversed(POINTING_TABLES)):
+        for table in (*reversed(HARDWARE_TABLES), *reversed(DEVICE_TABLES), "keyboard_receipt", *reversed(KEYBOARD_TABLES), *reversed(POINTING_TABLES)):
             db.execute(f"DELETE FROM {table}")
         for table in ("app_snapshots", "snapshots", "snapshot_cursor", "daily_activity", "activity_days", "activity_receipts", "daily_apps", "merges", "dismissed", "sources", "identities", "days", "metadata"):
             db.execute(f"DELETE FROM {table}")

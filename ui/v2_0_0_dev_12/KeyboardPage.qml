@@ -8,7 +8,6 @@ import "Presentation.js" as Dates
 Item {
     id: root
     objectName: "digitalActivityKeyboard"
-    signal collectorSetupRequested()
     property var controller: null
     property bool live: false
     property bool externalBack: false
@@ -75,7 +74,6 @@ Item {
         }
     }
     function handleEscape() {
-        if (managing) { if (!management.handleEscape()) managing = false; return true; }
         if (period.editorOpen) { period.cancelEditor(); return true; }
         return false;
     }
@@ -100,7 +98,6 @@ Item {
         anchors.fill: parent
         contentWidth: width
         contentHeight: body.implicitHeight
-        visible: !root.managing
         clip: true
 
         Column {
@@ -112,33 +109,16 @@ Item {
                 font.pixelSize: Theme.fontSizeLarge
                 font.weight: Theme.fontWeightMedium
             }
-            DButton {
-                text: I18n.trFor("wellbeingInsights", "Add device")
-                iconName: "add"
-                onClicked: { root.managing = true; management.begin("add", null); }
-            }
-            Row {
+            DDropdown {
+                id: selector
                 width: parent.width
-                spacing: Theme.spacingS
-                DDropdown {
-                    id: selector
-                    width: Math.max(0, parent.width - manage.width - parent.spacing)
-                    options: [I18n.trFor("wellbeingInsights", "All keyboards"), ...root.devices.map(item => item.label)]
-                    optionValues: ["", ...root.devices.map(item => item.id)]
-                    currentValue: root.deviceId
-                    onValueChanged: value => {
-                        if (value === root.deviceId) return;
-                        root.deviceId = value;
-                        root.refresh();
-                    }
-                }
-                DActionButton {
-                    id: manage
-                    iconName: "edit"
-                    enabled: root.catalog.length > 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    tooltipText: I18n.trFor("wellbeingInsights", "Manage keyboards")
-                    onClicked: root.managing = true
+                options: [I18n.trFor("wellbeingInsights", "All keyboards"), ...root.devices.map(item => item.label)]
+                optionValues: ["", ...root.devices.map(item => item.id)]
+                currentValue: root.deviceId
+                onValueChanged: value => {
+                    if (value === root.deviceId) return;
+                    root.deviceId = value;
+                    root.refresh();
                 }
             }
             Row {
@@ -177,7 +157,7 @@ Item {
             PeriodNavigation {
                 id: period
                 width: parent.width
-                live: root.live && !root.managing
+                live: root.live
                 selection: root.selection
                 report: root.report
                 today: root.today
@@ -215,16 +195,5 @@ Item {
             KeyboardTrend { width: parent.width; visible: !period.editorOpen; points: root.report?.timeline ?? [] }
             KeyboardHeatmap { width: parent.width; visible: !period.editorOpen; counts: root.report?.current?.counts ?? {}; observed: root.measured }
         }
-    }
-    DeviceHub {
-        id: management
-        anchors.fill: parent
-        visible: root.managing
-        live: root.live && root.managing
-        controller: root.controller
-        showBack: true
-        externalBack: root.externalBack
-        onBackRequested: root.managing = false
-        onCollectorSetupRequested: root.collectorSetupRequested()
     }
 }

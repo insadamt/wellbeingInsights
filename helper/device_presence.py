@@ -1,9 +1,11 @@
-"""Record observed UTC connection transitions and build the shared device setup catalog."""
+"""Reconcile collector observations with saved hardware and expose a device-level catalog."""
 
 import datetime as dt
 
 from device_registry import approved, kind
 from device_store import integer, name, opaque
+
+TRANSPORTS = ("usb", "bluetooth", "unknown")
 
 
 def timestamp(value):
@@ -11,6 +13,83 @@ def timestamp(value):
     if parsed.tzinfo is None:
         raise ValueError("Connection observations require a time zone")
     return parsed.astimezone(dt.timezone.utc).isoformat()
+
+
+def identities(values):
+    if not isinstance(values, list) or len(values) > 256:
+        raise ValueError("Invalid hardware evidence")
+    return {opaque(value) for value in values}
+
+
+# ============================================================
+# Collector reconciliation
+# ============================================================
+
+
+def record_observations(db, connections, now):
+    if not isinstance(connections, list) or len(connections) > 256:
+        raise ValueError("Invalid device inventory")
+    present, reader_map = set(), {}
+    for connection in connections:
+        identifier = opaque(connection["id"])
+        if identifier in present or connection["transport"] not in TRANSPORTS:
+            raise ValueError("Invalid hardware identity")
+        present.add(identifier)
+        device_kind = kind(connection["kind"])
+        label = name(connection["name"], device_name="device")
+        saved = db.execute("""INSERT INTO device_hardware(id,name,kind,transport,present,last_seen)
+                    VALUES(?,?,?,?,1,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,present=1,
+                    last_seen=MAX(COALESCE(device_hardware.last_seen,excluded.last_seen),excluded.last_seen)
+                    RETURNING kind""", (identifier, label, device_kind, connection["transport"], now)).fetchone()
+        if saved["kind"] != device_kind:
+            continue
+        scope = "keyboard" if device_kind == "keyboard" else "pointing"
+        readers = identities(connection["sources"])
+        if scope != "keyboard" and readers:
+            raise ValueError("Unexpected keyboard reader")
+        if reader_map.keys() & readers:
+            raise ValueError("A reader cannot belong to multiple devices")
+        reader_map.update(dict.fromkeys(readers, identifier))
+        previous = readers | identities(connection["previous"])
+        db.executemany("""INSERT OR IGNORE INTO device_evidence(scope,source,hardware)
+            SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM device_history h JOIN device_hardware m ON m.id=h.hardware
+            WHERE h.scope=? AND h.source=? AND m.legacy=1)""",
+            ((scope, source, identifier, scope, source) for source in previous))
+    for identifier in present:
+        reconcile_history(db, identifier)
+    for source, identifier in reader_map.items():
+        # Built-in readers can still use an exact legacy counter key while ownership is unresolved.
+        db.execute("""INSERT INTO device_history(scope,source,hardware,reader) VALUES('keyboard',?,?,1)
+            ON CONFLICT(scope,source) DO UPDATE SET reader=1 WHERE hardware=excluded.hardware OR EXISTS
+            (SELECT 1 FROM device_hardware WHERE id=device_history.hardware AND legacy=1 AND kind='keyboard')""",
+            (source, identifier))
+    for row in db.execute("SELECT source FROM device_history WHERE scope='keyboard' AND reader=1").fetchall():
+        if row["source"] not in reader_map:
+            db.execute("UPDATE device_history SET reader=0 WHERE scope='keyboard' AND source=?", (row["source"],))
+    for row in db.execute("SELECT id FROM device_hardware WHERE present=1").fetchall():
+        if row["id"] not in present:
+            db.execute("UPDATE device_hardware SET present=0 WHERE id=?", (row["id"],))
+
+
+def reconcile_history(db, identifier):
+    hardware = db.execute("SELECT * FROM device_hardware WHERE id=?", (identifier,)).fetchone()
+    candidates = db.execute("""SELECT h.scope,h.source,m.device,e.kind,
+        (SELECT COUNT(*) FROM device_evidence others WHERE others.scope=h.scope AND others.source=h.source) matches
+        FROM device_evidence d JOIN device_history h USING(scope,source)
+        JOIN device_hardware m ON m.id=h.hardware JOIN device_entities e ON e.id=m.device
+        WHERE d.hardware=? AND m.legacy=1""", (identifier,)).fetchall()
+    owners = {row["device"] for row in candidates}
+    if len(owners) != 1 or any(row["matches"] != 1 or row["kind"] != hardware["kind"] for row in candidates):
+        return
+    owner = owners.pop()
+    if hardware["device"] not in (None, owner):
+        return
+    if hardware["device"] is None:
+        db.execute("UPDATE device_hardware SET device=?,original_device=? WHERE id=?", (owner, owner, identifier))
+    for row in candidates:
+        db.execute("UPDATE device_history SET hardware=? WHERE scope=? AND source=?", (identifier, row["scope"], row["source"]))
+        db.execute("DELETE FROM device_evidence WHERE scope=? AND source=?", (row["scope"], row["source"]))
+    db.execute("DELETE FROM device_hardware WHERE legacy=1 AND NOT EXISTS (SELECT 1 FROM device_history WHERE hardware=id)")
 
 
 def observe(db, request):
@@ -23,93 +102,37 @@ def observe(db, request):
         previous = db.execute("SELECT * FROM device_observer WHERE slot=1").fetchone()
         if previous and previous["session"] == session and sequence <= previous["sequence"]:
             return {"approved": approved(db), "changed": False}
-        continuous = bool(previous and previous["session"] == session and previous["available"])
-        if previous and previous["session"] == session and now < previous["observed_at"]:
-            # Sequence order remains reliable if the wall clock is corrected during a lease.
-            now = previous["observed_at"]
         if available:
-            connections = request["connections"]
-            if not isinstance(connections, list) or len(connections) > 256:
-                raise ValueError("Invalid device inventory")
-            present = set()
-            legacy_claims = set()
-            for connection in connections:
-                identifier = opaque(connection["id"])
-                if identifier in present:
-                    raise ValueError("Duplicate connection")
-                present.add(identifier)
-                prior = db.execute("SELECT * FROM device_connections WHERE id=?", (identifier,)).fetchone()
-                still_present = continuous and prior is not None and prior["present"]
-                since = prior["detected_since"] if still_present else now
-                uncertain = prior["uncertain"] if still_present else int(not continuous)
-                last_connected = prior["last_connected"] if prior and (still_present or not continuous) else now
-                transport = connection["transport"]
-                if transport not in ("usb", "bluetooth", "internal"):
-                    raise ValueError("Invalid transport")
-                db.execute("""INSERT INTO device_connections(id,name,transport,parent,present,detected_since,last_connected,last_seen,uncertain)
-                    VALUES(?,?,?,?,1,?,?,?,?)
-                    ON CONFLICT(id) DO UPDATE SET name=excluded.name, transport=excluded.transport,
-                    parent=excluded.parent,present=1,detected_since=excluded.detected_since,
-                    last_connected=excluded.last_connected,last_seen=excluded.last_seen,uncertain=excluded.uncertain""",
-                    (identifier, name(connection["name"], device_name="connection"), transport,
-                     opaque(connection["parent"]), since, last_connected, now, uncertain))
-                interfaces = connection["interfaces"]
-                if not isinstance(interfaces, list) or len(interfaces) > 256:
-                    raise ValueError("Invalid interface inventory")
-                for interface in interfaces:
-                    scope = interface["scope"]
-                    if scope not in ("keyboard", "pointing"):
-                        raise ValueError("Invalid interface scope")
-                    legacy = interface.get("legacy_source")
-                    if legacy and scope == "keyboard" and db.execute(
-                            "SELECT 1 FROM device_legacy_sources WHERE source=? AND claimed=0", (opaque(legacy),)).fetchone():
-                        row = db.execute("SELECT device FROM device_links WHERE scope='keyboard' AND source=?", (opaque(legacy),)).fetchone()
-                        if row:
-                            legacy_claims.add(legacy)
-                            db.execute("INSERT OR IGNORE INTO device_links VALUES('keyboard',?,?)", (opaque(interface["source"]), row["device"]))
-                    db.execute("""INSERT INTO device_interfaces VALUES(?,?,?,?,?)
-                        ON CONFLICT(connection,scope,source) DO UPDATE SET name=excluded.name,kind=excluded.kind""",
-                        (identifier, scope, opaque(interface["source"]),
-                         name(interface["name"], device_name="interface"), kind(interface["kind"])))
-            db.executemany("UPDATE device_legacy_sources SET claimed=1 WHERE source=?", ((source,) for source in legacy_claims))
-            for row in db.execute("SELECT id FROM device_connections WHERE present=1").fetchall():
-                if row["id"] not in present:
-                    db.execute("UPDATE device_connections SET present=0 WHERE id=?", (row["id"],))
+            record_observations(db, request["connections"], now)
         db.execute("""INSERT INTO device_observer VALUES(1,?,?,?,?) ON CONFLICT(slot)
             DO UPDATE SET session=excluded.session,sequence=excluded.sequence,
             observed_at=excluded.observed_at,available=excluded.available""", (session, sequence, now, int(available)))
     return {"approved": approved(db), "changed": True}
 
 
+# ============================================================
+# Device catalog
+# ============================================================
+
+
 def catalog(db, request):
-    devices = [dict(row) for row in db.execute("SELECT * FROM device_entities ORDER BY name COLLATE NOCASE,id")]
-    assignments = {(row["scope"], row["source"]): row["device"] for row in db.execute("SELECT * FROM device_links")}
     observer = db.execute("SELECT * FROM device_observer WHERE slot=1").fetchone()
     available = bool(observer and observer["available"] and observer["session"] == request.get("session"))
-    connections = []
-    for row in db.execute("SELECT * FROM device_connections ORDER BY name COLLATE NOCASE,id"):
-        connection = dict(row)
-        connection["transport"] = row["user_transport"] or row["transport"]
-        connection["status"] = ("connected" if row["present"] else "disconnected") if available else "unavailable"
-        connection["interfaces"] = []
-        for interface in db.execute("SELECT * FROM device_interfaces WHERE connection=? ORDER BY scope,source", (row["id"],)):
-            item = dict(interface)
-            item["device"] = assignments.get((item["scope"], item["source"]), "")
-            connection["interfaces"].append(item)
-        connection["suggested_kind"] = next((item["kind"] for item in connection["interfaces"] if item["kind"] == "touchpad"),
-            "mouse" if any(item["kind"] == "mouse" for item in connection["interfaces"]) else "keyboard")
-        connections.append(connection)
-    for device in devices:
-        device["connections"] = [dict(connection, interfaces=[item for item in connection["interfaces"]
-            if item["device"] == device["id"]]) for connection in connections
-            if any(item["device"] == device["id"] for item in connection["interfaces"])]
-        statuses = [item["status"] for item in device["connections"]]
-        device["status"] = "connected" if "connected" in statuses else "disconnected" if available and statuses else "unavailable"
-        device["suggestions"] = []
-    # Similar names are hints only. The caller must explicitly choose every assignment.
-    for connection in connections:
-        tokens = set(connection["name"].lower().split()) - {"keyboard", "mouse", "control", "usb", "device"}
-        connection["suggestions"] = [device["id"] for device in devices
-            if tokens.intersection(device["name"].lower().split())]
-    return {"devices": devices, "connections": connections, "approved": approved(db),
+    saved, detections = {}, []
+    for row in db.execute("""SELECT h.*,e.name friendly FROM device_hardware h
+        LEFT JOIN device_entities e ON e.id=h.device ORDER BY h.id"""):
+        status = ("connected" if row["present"] else "disconnected") if available and not row["legacy"] else "unavailable"
+        identity = {"id": row["id"], "name": row["name"], "kind": row["kind"], "transport": row["transport"],
+                    "status": status, "last_seen": row["last_seen"]}
+        if row["device"]:
+            device = saved.setdefault(row["device"], {"id": row["device"], "name": row["friendly"],
+                                       "kind": row["kind"], "identities": []})
+            device["identities"].append(identity)
+        elif status == "connected":
+            detections.append(identity)
+    for device in saved.values():
+        device["membership"] = ",".join(item["id"] for item in device["identities"])
+    def order(item):
+        return item["name"].casefold(), item["id"]
+    return {"devices": sorted(saved.values(), key=order), "detections": sorted(detections, key=order),
             "request_token": request.get("request_token")}

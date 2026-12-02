@@ -1,5 +1,6 @@
 // Finds physical input interfaces and stable hardware evidence using Linux sysfs and udev.
 
+use crate::hardware::{self, Hardware};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -37,6 +38,7 @@ pub struct Interface {
     pub owner: PathBuf,
     pub parent: PathBuf,
     pub fingerprint: String,
+    pub hardware: Hardware,
     pub name: String,
 }
 
@@ -61,41 +63,37 @@ fn input_parent(path: &Path) -> Option<&Path> {
     }
 }
 
-fn bluetooth_address(value: &str) -> bool {
-    value.split(':').count() == 6
-        && value
-            .split(':')
-            .all(|part| part.len() == 2 && part.bytes().all(|byte| byte.is_ascii_hexdigit()))
+fn input_unique(input: &Path, bus: &str) -> String {
+    let uniq = text(input.join("uniq"));
+    if bus != "0005" || hardware::bluetooth_address(&uniq) {
+        return uniq;
+    }
+    input
+        .ancestors()
+        .take(6)
+        .find_map(|ancestor| {
+            text(ancestor.join("uevent")).lines().find_map(|line| {
+                line.strip_prefix("HID_UNIQ=")
+                    .filter(|value| hardware::bluetooth_address(value))
+                    .map(str::to_owned)
+            })
+        })
+        .unwrap_or(uniq)
 }
 
-fn identity(input: &Path) -> Option<(PathBuf, String)> {
-    let bus = text(input.join("id/bustype"));
+fn identity(input: &Path, bus: &str, uniq: &str, hardware: &Hardware) -> Option<(PathBuf, String)> {
     let path = input.to_str()?;
-    let mut uniq = text(input.join("uniq"));
-    if bus == "0005" && uniq.is_empty() {
-        uniq = input
-            .ancestors()
-            .take(6)
-            .find_map(|ancestor| {
-                text(ancestor.join("uevent")).lines().find_map(|line| {
-                    line.strip_prefix("HID_UNIQ=")
-                        .filter(|value| bluetooth_address(value))
-                        .map(str::to_owned)
-                })
-            })
-            .unwrap_or_default();
-    }
     if path.starts_with("/sys/devices/virtual/")
         && !(path.starts_with("/sys/devices/virtual/misc/uhid/")
             && bus == "0005"
-            && bluetooth_address(&uniq))
+            && matches!(hardware, Hardware::Bluetooth(_)))
     {
         return None;
     }
     let vendor = text(input.join("id/vendor"));
     let product = text(input.join("id/product"));
     let owner = input_parent(input)?;
-    if bus == "0005" && bluetooth_address(&uniq) {
+    if bus == "0005" && hardware::bluetooth_address(uniq) {
         return Some((
             PathBuf::from(format!("bluetooth:{}", uniq.to_lowercase())),
             format!("bluetooth:{vendor}:{product}:{}", uniq.to_lowercase()),
@@ -181,8 +179,11 @@ fn inspect(entry: fs::DirEntry) -> Option<Interface> {
         .ok()?;
     let node = PathBuf::from("/dev/input").join(filename);
     let input = entry.path().join("device").canonicalize().ok()?;
-    let (parent, fingerprint) = identity(&input)?;
     let owner = input_parent(&input)?.to_path_buf();
+    let bus = text(input.join("id/bustype"));
+    let uniq = input_unique(&input, &bus);
+    let hardware = hardware::from_input(&input, usb_device(&owner), &uniq);
+    let (parent, fingerprint) = identity(&input, &bus, &uniq, &hardware)?;
     let dev = text(entry.path().join("dev"));
     let (major, minor) = dev.split_once(':')?;
     let number_id = libc::makedev(major.parse().ok()?, minor.parse().ok()?);
@@ -223,6 +224,7 @@ fn inspect(entry: fs::DirEntry) -> Option<Interface> {
         owner,
         parent,
         fingerprint,
+        hardware,
         name: if name.is_empty() {
             pointing_kind
                 .map_or("Keyboard", PointingKind::fallback_name)
@@ -363,6 +365,7 @@ mod tests {
             owner: "/physical/usb1/keyboard".into(),
             parent: "/physical/usb1".into(),
             fingerprint: "device".into(),
+            hardware: Hardware::Unknown,
             name: "Main".into(),
         };
         let media = Interface {
@@ -410,6 +413,7 @@ mod tests {
             owner: receiver.join("keyboard"),
             parent: receiver.clone(),
             fingerprint: "receiver".into(),
+            hardware: Hardware::Unknown,
             name: "Keyboard".into(),
         };
         let mouse_keys = Interface {

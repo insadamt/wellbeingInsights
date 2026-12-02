@@ -75,6 +75,7 @@ DFloatingWindow {
             pluginService: root.pluginService
             standalone: true
             externalBack: currentArea === "devices"
+            onExternalBackFocusRequested: if (windowBack.visible) windowBack.forceActiveFocus()
             live: root.visible && !root.minimized
         }
         FloatingWindowControls { id: windowControls; targetWindow: root }

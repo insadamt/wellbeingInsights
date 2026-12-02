@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_11/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_11/ScreenTime.js" as ScreenTime
-import "ui/v2_0_0_dev_11" as UI
+import "ui/v2_0_0_dev_12/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_12/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_12" as UI
 
 Item {
     id: root
@@ -64,8 +64,7 @@ Item {
     readonly property var keyboardConnected: keyboard.connected
     readonly property var pointingConnected: keyboard.pointing?.map(device => device.id) ?? null
     readonly property string deviceSession: keyboard.session
-    readonly property string pointingState: keyboard.pointingState
-    property int pointingWriteSerial: 0
+    property int deviceObservationSerial: 0
     property var excludedKeyboardDevices: []
     property bool keyboardTracking: true
     property int keyboardInterval: 60
@@ -442,7 +441,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_11/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_12/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -482,7 +481,8 @@ Item {
         const actionToken = "action:" + (++actionSerial);
         const request = Object.assign({operation: operation, path: path, confirm: confirmed,
                                       today: localDate()}, range || {});
-        if (["backup", "restore", "clear", "keyboard_delete", "device_add", "device_assign", "device_update", "device_merge", "device_separate"].includes(operation)) keyboard.archive(request, actionToken);
+        if (operation === "device_add") request.session = keyboard.session;
+        if (["backup", "restore", "clear", "keyboard_delete"].includes(operation)) keyboard.archive(request, actionToken);
         else enqueue(request, actionToken);
         return actionToken;
     }
@@ -494,11 +494,6 @@ Item {
                 if (activeTask.request.session === keyboard.session) keyboard.configure(reply.result.approved);
                 devicesChanged();
             } else errorMessage = reply.error;
-            return;
-        }
-        if (activeTask.request.operation === "pointing_record") {
-            if (reply.ok && reply.result.changed) pointingCatalogChanged();
-            if (!reply.ok) errorMessage = reply.error;
             return;
         }
         if (["keyboardBegin", "keyboardWrite"].includes(activeTask.key)) {
@@ -620,7 +615,6 @@ Item {
     signal catalogChanged()
     signal activityChanged()
     signal keyboardChanged()
-    signal pointingCatalogChanged()
     signal devicesChanged()
 
     UI.KeyboardCollector {
@@ -632,7 +626,7 @@ Item {
         onSubmit: (request, key) => root.enqueue(request, key)
         onChanged: root.keyboardChanged()
         onDevicesExcluded: devices => root.excludeKeyboardDevices(devices)
-        onDeviceSnapshot: request => root.enqueue(request, "deviceObservation:" + (++root.pointingWriteSerial))
+        onDeviceSnapshot: request => root.enqueue(request, "deviceObservation:" + (++root.deviceObservationSerial))
         onArchiveUnavailable: (operation, key) => root.actionFailed(operation,
             I18n.trFor(root.pluginId, "Keyboard counts could not be saved. Try again shortly."), key)
     }

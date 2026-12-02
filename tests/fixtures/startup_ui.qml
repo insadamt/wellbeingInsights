@@ -6,7 +6,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v2_0_0_dev_11" as UI
+import "Plugin/ui/v2_0_0_dev_12" as UI
 
 ShellRoot {
     id: root
@@ -454,20 +454,21 @@ ShellRoot {
                     if (keyboard.report?.keyboard_metric !== "repeats") return;
                     if (keyboard.report.current.total !== 11 || keyboard.report.current.counts["30"] !== 11)
                         throw new Error("Repeat metrics did not replace the press report");
-                    keyboard.deviceId = "b".repeat(64);
+                    const keyboardDevice = keyboard.catalog.find(device => device.name === "Fixture keyboard");
+                    keyboard.deviceId = keyboardDevice.id;
                     keyboard.refresh();
                     root.view.switchArea("settings");
                     if (root.view.currentSection !== "archive" || keyboard.live || keyboard.token !== "")
                         throw new Error("Settings did not route to Archive or Keyboard kept reporting in the background");
                     root.view.navigate("tracking");
                     root.view.switchArea("devices");
-                    if (keyboard.deviceId !== "b".repeat(64)) throw new Error("Device selection did not survive navigation");
+                    if (keyboard.deviceId !== keyboardDevice.id) throw new Error("Device selection did not survive navigation");
                     root.view.switchArea("settings");
                     if (root.view.currentSection !== "tracking") throw new Error("Settings selection was lost");
                     root.view.switchArea("wellbeing");
                     if (root.view.currentSection !== "insights") throw new Error("Wellbeing route was lost");
                     root.view.switchArea("devices");
-                    keyboard.managing = true;
+                    root.view.navigate("manageDevices");
                     root.stage = 142;
                 } else if (root.stage >= 142) {
                     DeviceChecks.step(root);

@@ -14,16 +14,15 @@ DashTabComponent {
     readonly property var controller: pluginService?.getGlobalVar(pluginId, "controller", null) ?? null
     property bool standalone: false
     property bool externalBack: false
+    signal externalBackFocusRequested()
     readonly property string backDestination: {
         if (currentSection === "manageDevices") return deviceManager.page?.backDestination ?? "";
-        if (currentSection === "keyboard") return keyboardPage.page?.backDestination ?? "";
-        if (currentSection === "pointing") return pointingPage.page?.backDestination ?? "";
+        if (currentSection === activitySection) return I18n.trFor(pluginId, "Back to device");
         return "";
     }
     function goBack() {
         if (currentSection === "manageDevices") deviceManager.page?.handleEscape();
-        else if (currentSection === "keyboard") keyboardPage.page?.handleEscape();
-        else if (currentSection === "pointing") pointingPage.page?.handleEscape();
+        else if (currentSection === activitySection) returnToDeviceDetails();
     }
     readonly property string queryKey: standalone ? "window" : "selection"
     property var selection: ({kind: "day", anchor: Dates.dateKey(new Date())})
@@ -98,6 +97,7 @@ DashTabComponent {
         overviewToken = ""; detailToken = "";
         overviewLoading = false; detailLoading = false;
         navigation.resetEditor();
+        activitySection = "";
         currentSection = "insights";
         wellbeingSection = "insights";
         settingsSection = "archive";
@@ -165,6 +165,7 @@ DashTabComponent {
         if (section === currentSection || !sections.includes(section)) return;
         sectionDirection = sections.indexOf(section) > sections.indexOf(currentSection) ? 1 : -1;
         navigation.cancelEditor();
+        activitySection = "";
         currentSection = section;
         if (currentArea === "wellbeing") wellbeingSection = section;
         if (currentArea === "settings") settingsSection = section;
@@ -182,13 +183,34 @@ DashTabComponent {
         navigate("apps");
         if (appId && visited) appsPage.page?.selectForMerge(appId);
     }
+    property string activitySection: ""
+    property string keyboardActivityId: ""
+    property string pointingActivityId: ""
+    function openDeviceActivity(device) {
+        if (!device?.id) return;
+        const section = device.kind === "keyboard" ? "keyboard" : "pointing";
+        if (section === "keyboard") {
+            keyboardActivityId = "device:" + device.id;
+            if (keyboardPage.page) keyboardPage.page.deviceId = keyboardActivityId;
+        } else {
+            pointingActivityId = device.id;
+        }
+        navigate(section);
+        activitySection = section;
+        if (externalBack) Qt.callLater(() => root.externalBackFocusRequested());
+    }
+    function returnToDeviceDetails() {
+        navigate("manageDevices");
+        if (externalBack) Qt.callLater(() => root.externalBackFocusRequested());
+        return true;
+    }
     function openArchive() { navigate("archive"); }
     function handleKeyEvent(event) {
         if (event.key !== Qt.Key_Escape) return false;
         if (navigation.editorOpen) { navigation.cancelEditor(); return true; }
         if (currentSection === "manageDevices") return deviceManager.page?.handleEscape() ?? false;
-        if (currentSection === "keyboard") return keyboardPage.page?.handleEscape() ?? false;
-        if (currentSection === "pointing") return pointingPage.page?.handleEscape() ?? false;
+        if (currentSection === "keyboard" && keyboardPage.page?.handleEscape()) return true;
+        if (currentSection === activitySection) return returnToDeviceDetails();
         if (currentSection === "tracking") return false;
         if (currentSection === "apps") return appsPage.page?.handleEscape() ?? false;
         if (currentSection === "archive") return archivePage.page?.handleEscape() ?? false;
@@ -199,11 +221,9 @@ DashTabComponent {
     Keys.onEscapePressed: event => event.accepted = root.handleKeyEvent(event)
     Shortcut {
         sequence: StandardKey.Find
-        enabled: root.live && (root.currentSection === "insights" && usageSearch.visible || root.currentSection === "apps" && !appsPage.page?.inspecting
-            || root.currentSection === "manageDevices" && (deviceManager.page?.browsing ?? false))
+        enabled: root.live && (root.currentSection === "insights" && usageSearch.visible || root.currentSection === "apps" && !appsPage.page?.inspecting)
         onActivated: {
-            if (root.currentSection === "manageDevices") deviceManager.page?.focusSearch();
-            else if (root.currentSection === "apps") appsPage.page?.focusSearch();
+            if (root.currentSection === "apps") appsPage.page?.focusSearch();
             else usageSearch.focusSearch();
         }
     }
@@ -225,12 +245,21 @@ DashTabComponent {
         height: implicitHeight
         onSectionRequested: section => root.navigate(section)
     }
+    ActivityBackButton {
+        id: activityBack
+        anchors.left: body.left
+        anchors.top: destinations.top
+        visible: !root.externalBack && root.currentSection === root.activitySection
+        destinationLabel: root.backDestination
+        onClicked: root.returnToDeviceDetails()
+    }
     Item {
         id: body
         anchors.left: destinations.right
         anchors.leftMargin: root.sidebar ? Theme.spacingL : Theme.spacingS
         anchors.right: parent.right
-        anchors.top: destinations.top
+        anchors.top: activityBack.visible ? activityBack.bottom : destinations.top
+        anchors.topMargin: activityBack.visible ? Theme.spacingS : 0
         anchors.bottom: parent.bottom
         Item {
             anchors.fill: parent
@@ -373,6 +402,8 @@ DashTabComponent {
                 externalBack: root.externalBack
                 controller: root.controller
                 live: root.live && root.currentSection === "manageDevices"
+                onActivityRequested: device => root.openDeviceActivity(device)
+                onBackFocusRequested: root.externalBackFocusRequested()
                 onCollectorSetupRequested: root.navigate("tracking")
             }
         }
@@ -382,11 +413,15 @@ DashTabComponent {
             anchors.fill: parent
             active: root.keyboardVisited
             visible: root.currentSection === "keyboard"
+            onLoaded: {
+                if (!root.keyboardActivityId) return;
+                page.deviceId = root.keyboardActivityId;
+                root.keyboardActivityId = "";
+                page.refresh();
+            }
             sourceComponent: KeyboardPage {
-                externalBack: root.externalBack
                 controller: root.controller
                 live: root.live && root.currentSection === "keyboard"
-                onCollectorSetupRequested: root.navigate("tracking")
             }
         }
         Loader {
@@ -396,10 +431,9 @@ DashTabComponent {
             active: root.pointingVisited
             visible: root.currentSection === "pointing"
             sourceComponent: PointingPage {
-                externalBack: root.externalBack
                 controller: root.controller
+                deviceId: root.activitySection === "pointing" ? root.pointingActivityId : ""
                 live: root.live && root.currentSection === "pointing"
-                onCollectorSetupRequested: root.navigate("tracking")
             }
         }
         Loader {

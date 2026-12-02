@@ -59,7 +59,7 @@ def relay(client, control):
 def main():
     try:
         with connect(SOCKET_PATH) as client:
-            hello = {"type": "hello", "version": 3, "session": os.environ.get("XDG_SESSION_ID", "")}
+            hello = {"type": "hello", "version": 4, "session": os.environ.get("XDG_SESSION_ID", "")}
             client.sendall((json.dumps(hello) + "\n").encode())
             relay(client, sys.stdin.fileno())
     except OSError as error:

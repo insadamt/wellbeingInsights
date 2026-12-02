@@ -115,13 +115,11 @@ See the [technical report and manual checklist](docs/keyboard-v2-validation.md) 
 
 ## Device setup and connections
 
-Use **Add device** from Keyboard or Pointing Devices to review detected connections. Expand **Interfaces** to select individual input sources, or select related interfaces explicitly for a composite device. Confirm the name and type, then add an independent device or merge the selection into an existing one. Suggestions require your confirmation. Newly detected keyboard sources start recording after approval. Existing devices keep their approved assignments during upgrade.
+Open **Devices → Manage devices → Add device** to review unregistered hardware. The collector groups Linux interfaces before choosing the device type. USB devices and 2.4 GHz receivers use their USB vendor and product IDs across ports. Bluetooth uses its vendor and product IDs when available, with its address as a fallback. Identical fingerprints appear once. Different connection identities stay separate unless you merge their saved devices.
 
-Device management can rename a device, change its type, merge saved devices, or separate connections. Historical keyboard counts remain attached to their original sources. Correcting a mouse's type stops its keyboard interfaces from contributing future keyboard counts.
+The Add confirmation lets you choose a name. Saved devices can be renamed, merged with devices of the same type, or separated by linked identity. Keyboard and pointing activity open from the device details. Pointing activity shows observed presence and last-seen time. History stays associated with hardware when you merge or separate devices. Unmatched older history appears as an Unknown identity on its saved device.
 
-Connection details show current status, Connected since or Detected since, and Last connected. Detection gaps from locking, pausing, collector loss, or restart show Status unavailable. Earlier timestamps remain unknown. For USB receivers, choose **2.4 GHz dongle** during setup to distinguish receiver availability from the peripheral's power state.
-
-The updated companion uses protocol 3. Open **Settings → Tracking & limits → Update device collector** after upgrading the plugin. Earlier companions require this update before collection resumes. See the [validation report and manual checklist](docs/pointing-v2-validation.md).
+The companion now uses protocol 4. Open **Settings → Tracking & limits → Update device collector** after upgrading the plugin. Earlier companions require this update before collection resumes. See the [manual hardware checklist](docs/pointing-v2-validation.md).
 
 ## Archive, snapshots, and data controls
 
@@ -139,12 +137,12 @@ CSV has its own period/calendar selection inside Archive, initially seeded from 
 
 The available actions are:
 
-- **Save JSON backup:** version-8 JSON includes approved devices, source assignments, and connection timing alongside the existing Keyboard and Wellbeing data and icon assets. An existing destination is replaced atomically.
-- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–7 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Historical hold data is retained in version-8 backups. Legacy pointing identities require version 6. User-confirmed assignments and connection timing require version 7. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
+- **Save JSON backup:** version-9 JSON includes saved device UUIDs, hardware ownership, history links, and last observations alongside the existing Keyboard and Wellbeing data and icon assets. An existing destination is replaced atomically.
+- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–8 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Historical hold data is retained in version 8 or later. Legacy pointing identities require version 6. User-confirmed assignments and connection timing require version 7. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
 - **Export selected period as CSV:** exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
 - **Clear plugin archive:** confirmation deletes usage, catalog, combinations, snapshots, and managed icons. DMS history and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync.
 
-The first helper operation upgrades schemas 1–6 to schema 7 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
+The first helper operation upgrades schemas 1–8 to schema 9 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
 
 ## Limits
 
@@ -165,7 +163,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_11/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_12/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.

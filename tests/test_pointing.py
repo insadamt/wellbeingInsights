@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import sqlite3
 import tempfile
-from device_registry import TABLES as DEVICE_TABLES
+from device_registry import HARDWARE_TABLES, TABLES as DEVICE_TABLES
 import unittest
 
 from test_archive import connect, execute
@@ -72,10 +72,10 @@ class PointingArchiveTests(unittest.TestCase):
         legacy = self.path.with_name("legacy.sqlite3")
         with closing(sqlite3.connect(legacy)) as old:
             self.db.backup(old)
-            for table in reversed(DEVICE_TABLES + HOLD_TABLES):
+            for table in reversed(DEVICE_TABLES + HARDWARE_TABLES + HOLD_TABLES):
                 old.execute(f"DROP TABLE {table}")
             old.executescript("DROP TABLE pointing_sources; DROP TABLE pointing_groups; PRAGMA user_version=5;")
         with closing(connect(legacy)) as upgraded:
-            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 8)
+            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 9)
             self.assertEqual(upgraded.execute("SELECT id FROM keyboard_sources").fetchone()[0], "d" * 64)
             self.assertEqual(execute(upgraded, {"operation": "pointing_catalog"})["devices"], [])
