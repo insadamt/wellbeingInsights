@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Window
 import Quickshell
 import "Plugin" as Plugin
-import "Plugin/ui/v2_0_0_dev_16" as UI
+import "Plugin/ui/v2_0_0_dev_17" as UI
 
 ShellRoot {
     id: root

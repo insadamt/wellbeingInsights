@@ -2,7 +2,8 @@
 
 use super::{
     activity::{Activity, Aggregates},
-    frames::Frames,
+    frames::{Frame, Frames},
+    touch_clicks::Clicks,
 };
 use crate::discovery::{Interface, PointingKind};
 use evdev::{
@@ -13,12 +14,13 @@ use futures_util::future::{pending, select_all};
 use std::{
     cell::RefCell,
     collections::BTreeSet,
-    fs::OpenOptions,
+    fs::{File, OpenOptions},
     io,
     os::{
         fd::{AsRawFd, RawFd},
         unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt},
     },
+    path::Path,
     time::{Duration, SystemTime},
 };
 use tokio::io::unix::AsyncFd;
@@ -33,9 +35,31 @@ impl AsRawFd for Descriptor {
     }
 }
 
+pub(super) fn open_input_node(path: &Path, expected_device: u64) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.file_type().is_char_device() || metadata.rdev() != expected_device {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Input changed during discovery",
+        ));
+    }
+    Ok(file)
+}
+
+#[derive(Clone, Copy)]
+pub enum InputStream {
+    Raw,
+    TouchpadClicks,
+}
+
 struct Reader {
     interface: Interface,
     descriptor: AsyncFd<Descriptor>,
+    clicks: Option<AsyncFd<Clicks>>,
     activity: Activity,
     frames: Frames,
     high_resolution: [bool; 2],
@@ -44,18 +68,7 @@ struct Reader {
 
 impl Reader {
     fn open((interface, id): Specification) -> io::Result<Self> {
-        let file = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(&interface.node)?;
-        let metadata = file.metadata()?;
-        if !metadata.file_type().is_char_device() || metadata.rdev() != interface.dev {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "Input changed during discovery",
-            ));
-        }
-        let raw = RawDevice::from_fd(file.into())?;
+        let raw = RawDevice::from_fd(open_input_node(&interface.node, interface.dev)?.into())?;
         let relative = raw.supported_relative_axes();
         let high_resolution = [Rel::REL_WHEEL_HI_RES, Rel::REL_HWHEEL_HI_RES]
             .map(|axis| relative.is_some_and(|axes| axes.contains(axis)));
@@ -102,8 +115,16 @@ impl Reader {
             },
             scroll_axes,
         );
+        let clicks = if touchpad {
+            Clicks::open(&interface.node, interface.dev)
+                .and_then(AsyncFd::new)
+                .ok()
+        } else {
+            None
+        };
         Ok(Self {
             interface,
+            clicks,
             descriptor: AsyncFd::new(Descriptor(RefCell::new(raw)))?,
             activity,
             frames: Frames::new(touchpad, multitouch, resolution),
@@ -112,7 +133,38 @@ impl Reader {
         })
     }
 
-    fn consume(&mut self, totals: &mut Aggregates) -> io::Result<()> {
+    async fn ready(&self) -> InputStream {
+        if let Some(clicks) = &self.clicks {
+            tokio::select! {
+                _ = self.descriptor.readable() => InputStream::Raw,
+                _ = clicks.readable() => InputStream::TouchpadClicks,
+            }
+        } else {
+            let _ = self.descriptor.readable().await;
+            InputStream::Raw
+        }
+    }
+
+    fn consume(&mut self, stream: InputStream, totals: &mut Aggregates) -> io::Result<()> {
+        if let InputStream::TouchpadClicks = stream {
+            return self
+                .clicks
+                .as_ref()
+                .unwrap()
+                .try_io(tokio::io::Interest::READABLE, |reader| {
+                    // The raw contact and button activity already contribute to the device session.
+                    reader.drain(|button, at| {
+                        self.activity.frame(
+                            totals,
+                            at,
+                            Frame {
+                                buttons: vec![button],
+                                ..Frame::default()
+                            },
+                        )
+                    })
+                });
+        }
         self.descriptor
             .try_io(tokio::io::Interest::READABLE, |descriptor| {
                 let mut raw = descriptor.0.borrow_mut();
@@ -129,7 +181,11 @@ impl Reader {
                         }
                         (EventType::SYNCHRONIZATION, SynchronizationCode::SYN_REPORT) => {
                             if !self.resync {
-                                let frame = self.frames.finish(self.high_resolution);
+                                let mut frame = self.frames.finish(self.high_resolution);
+                                if self.clicks.is_some() {
+                                    // libinput reports both tap and hardware buttons for this touchpad.
+                                    frame.buttons.clear();
+                                }
                                 if frame.active {
                                     let at = event
                                         .timestamp()
@@ -190,19 +246,21 @@ impl Readers {
         }
     }
 
-    pub async fn ready(&self) -> usize {
+    pub async fn ready(&self) -> (usize, InputStream) {
         if self.0.is_empty() {
             return pending().await;
         }
-        let readers = self
-            .0
-            .iter()
-            .map(|reader| Box::pin(reader.descriptor.readable()));
-        select_all(readers).await.1
+        let readers = self.0.iter().map(|reader| Box::pin(reader.ready()));
+        let (stream, index, _) = select_all(readers).await;
+        (index, stream)
     }
 
-    pub fn consume(&mut self, index: usize, totals: &mut Aggregates) -> bool {
-        match self.0[index].consume(totals) {
+    pub fn consume(
+        &mut self,
+        (index, stream): (usize, InputStream),
+        totals: &mut Aggregates,
+    ) -> bool {
+        match self.0[index].consume(stream, totals) {
             Ok(()) => true,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => true,
             Err(_) => {

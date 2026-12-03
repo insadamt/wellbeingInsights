@@ -3,6 +3,7 @@
 mod activity;
 mod frames;
 mod readers;
+mod touch_clicks;
 
 pub use activity::Aggregates;
 pub use readers::{Readers, Specification};

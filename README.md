@@ -100,7 +100,7 @@ In **Apps → Merged groups**, select a group to review its members and the name
 
 **Devices → Keyboard** shows key presses and repeats separately by period for all keyboards, one keyboard, or a merged group. Native repeats are counted as received. For Ctrl, Alt, Shift, and Menu keys without native repeats, the updated collector estimates one repeat every 33 ms after a 500 ms delay and saves the total on release. For volume buttons that emit a stream of short presses, the collector recognizes the measured hold pattern and records one press followed by repeats. These counts do not send any keystrokes to applications. The heatmap uses physical key positions. Presses are assigned to an hour in the system time zone at collection, including an offset to distinguish repeated daylight-saving hours. The report uses hourly totals only. Choose a refresh interval from 1 to 3600 seconds in keyboard settings. A backup may wait for the next delivery if counts are pending. Names and groups can change without altering counts.
 
-On Linux with systemd and logind, build the companion as your ordinary user and install it for the desktop account. Build verification used Rust 1.94. The setup requires `getfacl` and `setfacl` (typically provided by the `acl` package).
+On Linux with systemd and logind, build the companion as your ordinary user and install it for the desktop account. Build verification used Rust 1.94. The build links to libinput for touchpad clicks. Install the libinput development package where your distribution ships it separately. The setup also requires `getfacl` and `setfacl` (typically provided by the `acl` package).
 
 ```bash
 cargo build --release --locked --manifest-path collector/Cargo.toml
@@ -123,7 +123,7 @@ The protocol-4 companion advertises support for pointing statistics. Open **Sett
 
 ## Pointing Devices and Screens
 
-**Pointing Devices** reports evdev clicks, buttons, estimated double clicks, scrolling, activity sessions, and raw mouse movement. Open **Mouse DPI** on the report to change each physical mouse's setting. Changing DPI recalculates every period from archived sensor counts. Touchpads use available kernel axis dimensions for estimated finger travel.
+**Pointing Devices** reports evdev clicks, buttons, estimated double clicks, scrolling, activity sessions, and raw mouse movement. Open **Mouse DPI** on the report to change each physical mouse's setting. Changing DPI recalculates every period from archived sensor counts. Touchpads use available kernel axis dimensions for estimated finger travel. On supported touchpads, one-finger taps count as left clicks and two-finger taps as right clicks.
 
 **Screens** reports compositor output use, cursor movement, switches, and heatmaps. On Hyprland 0.57, use **Devices → Screens → Enable screen provider**. The build requires matching Hyprland development headers, a C++23 compiler, and pkg-config. Hyprland may ask you to approve loading the provider. Screens can be saved, renamed, and merged through **Manage devices**. Collection runs while the Digital Activity window is closed.
 
@@ -171,7 +171,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_16/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_17/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.

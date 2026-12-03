@@ -74,7 +74,7 @@ Column {
     StyledText {
         width: parent.width
         visible: root.showsTouchpad
-        text: root.tr("Touchpad scroll and contact distance are estimates. Click totals count hardware buttons.")
+        text: root.tr("Touchpad scroll and contact distance are estimates.")
         color: Theme.surfaceVariantText
         wrapMode: Text.WordWrap
     }
