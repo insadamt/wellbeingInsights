@@ -218,6 +218,28 @@ class ScreenGeometryTests(unittest.TestCase):
                             identities({"41": newer}, identities({"41": first}, {}))["41"][0])
         self.assertAlmostEqual(sum(share for _, share in segment_cells((0, 0), (1, 1))), 1)
 
+    def test_screen_refresh_follows_live_interval_even_when_inventory_changes(self):
+        messages = []
+        with patch("screen_client.emit", messages.append), patch("screen_client.time.monotonic", return_value=100) as clock:
+            collector = Collector()
+            collector.control({"type": "set_interval", "seconds": 3})
+            collector.activity.dirty = True
+            collector.tick()
+            collector.control({"type": "ack", "sequence": 1})
+
+            collector.activity.dirty = True
+            clock.return_value = 101
+            collector.tick()
+            self.assertEqual(len(messages), 1)
+            self.assertEqual(collector.wait_seconds(), 2)
+
+            collector.control({"type": "set_interval", "seconds": 1})
+            collector.tick()
+            self.assertEqual(len(messages), 1)
+            clock.return_value = 102
+            collector.tick()
+            self.assertEqual([message["sequence"] for message in messages], [1, 2])
+
     def test_worker_replays_immutable_totals_until_ack_and_flushes_archive(self):
         collector = Collector()
         messages = []

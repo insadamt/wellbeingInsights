@@ -14,7 +14,7 @@ import uuid
 
 from screen_activity import Activity, MAX_GAP_US
 
-FLUSH_SECONDS = 60
+DEFAULT_INTERVAL = 60
 RETRY_SECONDS = 5
 MAX_PACKET = 60_000
 
@@ -35,7 +35,8 @@ class Collector:
         self.waiting_barrier = False
         self.sequence = 0
         self.pending = None
-        self.flush_at = time.monotonic() + FLUSH_SECONDS
+        self.interval = DEFAULT_INTERVAL
+        self.flush_at = time.monotonic() + self.interval
         self.sent_at = 0
         self.accept_after = 0
 
@@ -66,6 +67,11 @@ class Collector:
         kind = command.get("type")
         if kind == "ack" and self.pending and command.get("sequence") == self.sequence:
             self.pending = None
+        elif kind == "set_interval":
+            seconds = command.get("seconds")
+            if type(seconds) is int and 1 <= seconds <= 3600 and seconds != self.interval:
+                self.interval = seconds
+                self.flush_at = time.monotonic() + seconds
         elif kind == "barrier":
             self.paused = True
             self.waiting_barrier = True
@@ -83,20 +89,21 @@ class Collector:
         if not self.paused and self.available and time.monotonic_ns() // 1000 - self.last_received > MAX_GAP_US:
             self.activity.pause()
             self.status(False)
-        immediate = self.activity.dirty or self.waiting_barrier
-        has_data = bool(self.activity.hours or self.activity.grid)
-        if self.pending is None and (self.activity.dirty or (has_data and (immediate or clock >= self.flush_at))):
+        if self.pending is None and self.has_updates() and (self.waiting_barrier or not self.sequence or clock >= self.flush_at):
             self.sequence += 1
             self.pending = {"type": "batch", "session": self.session, "sequence": self.sequence,
                             "observed_at": time.time(), **self.activity.bundle(self.available)}
-            self.sent_at = 0
+            self.sent_at = clock - RETRY_SECONDS
+            self.flush_at = clock + self.interval
         if self.pending and clock >= self.sent_at + RETRY_SECONDS:
             emit(self.pending)
             self.sent_at = clock
-            self.flush_at = clock + FLUSH_SECONDS
         if self.waiting_barrier and not self.pending:
             self.waiting_barrier = False
             emit({"type": "barrier"})
+
+    def has_updates(self):
+        return bool(self.activity.dirty or self.activity.hours or self.activity.grid)
 
     def wait_seconds(self):
         deadlines = []
@@ -104,7 +111,7 @@ class Collector:
             deadlines.append((self.last_received + MAX_GAP_US) / 1_000_000)
         if self.pending:
             deadlines.append(self.sent_at + RETRY_SECONDS)
-        elif self.activity.hours or self.activity.grid:
+        elif self.has_updates():
             deadlines.append(self.flush_at)
         return max(0, min(deadlines) - time.monotonic()) if deadlines else None
 

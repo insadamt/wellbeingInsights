@@ -15,7 +15,8 @@ Column {
     readonly property bool validInterval: /^\d+$/.test(intervalField.text)
         && Number(intervalField.text) >= 1 && Number(intervalField.text) <= 3600
     readonly property string state: controller?.keyboardState ?? "unavailable"
-    readonly property bool updateRequired: controller?.pointingState === "incompatible" || state === "incompatible"
+    readonly property bool updateRequired: ["incompatible", "update_required"].includes(controller?.pointingState)
+        || state === "incompatible"
     property alias trackingActions: extraActions.data
     readonly property var labels: ({
         tracking: "Connected", connecting: "Connecting…", no_keyboard: "No keyboard connected",

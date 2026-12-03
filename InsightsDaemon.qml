@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_15/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_15/ScreenTime.js" as ScreenTime
-import "ui/v2_0_0_dev_15" as UI
+import "ui/v2_0_0_dev_16/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_16/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_16" as UI
 
 Item {
     id: root
@@ -67,8 +67,8 @@ Item {
     readonly property string pointingState: keyboard.pointingState === "ready"
         ? !keyboard.pointingMetrics ? "update_required" : keyboard.pointingReaders.length ? "tracking" : "no_reader"
         : keyboard.pointingState
-    readonly property string screenState: screens.state
-    readonly property string screenSession: screens.session
+    readonly property string screenState: keyboardTracking ? screens.state : "disabled"
+    readonly property string screenSession: keyboardTracking && screens.providerState === "tracking" ? screens.session : ""
     property int deviceObservationSerial: 0
     property var excludedKeyboardDevices: []
     property bool keyboardTracking: true
@@ -113,6 +113,8 @@ Item {
     function setKeyboardTracking(value) {
         keyboardTracking = value;
         pluginService?.savePluginData?.(pluginId, "keyboardTracking", value);
+        screensChanged();
+        devicesChanged();
     }
 
     function setKeyboardInterval(value) {
@@ -417,7 +419,7 @@ Item {
 
     function requestOperation(request, key) {
         if (["device_catalog", "pointing_query", "screen_query"].includes(request.operation))
-            request = Object.assign({}, request, {session: keyboard.session, screen_session: screens.session});
+            request = Object.assign({}, request, {session: keyboard.session, screen_session: screenSession});
         if (request.operation === "keyboard_query")
             request = Object.assign({}, request, {excluded_devices: excludedKeyboardDevices, session: keyboard.session});
         queryTokens = Object.assign({}, queryTokens, {[key]: request.request_token});
@@ -446,7 +448,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_15/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_16/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -476,7 +478,9 @@ Item {
         function diagnostics(): string {
             return JSON.stringify({busy: root.busy, operation: root.activeTask?.request.operation,
                 pending: root.pending.map(task => task.request.operation), error: root.errorMessage,
-                lastSync: root.lastSync, deviceCollectorState: keyboard.state, helperStarts: root.helperStarts, todayReady: !!root.todaySnapshot,
+                lastSync: root.lastSync, deviceCollectorState: keyboard.state,
+                pointingState: root.pointingState, screenState: root.screenState, refreshInterval: root.keyboardInterval,
+                helperStarts: root.helperStarts, todayReady: !!root.todaySnapshot,
                 windowCreated: root.windowCreated});
         }
     }
@@ -488,7 +492,7 @@ Item {
                                       today: localDate()}, range || {});
         if (operation === "device_add") {
             request.session = keyboard.session;
-            request.screen_session = screens.session;
+            request.screen_session = screenSession;
         }
         if (["backup", "restore", "clear", "keyboard_delete", "device_delete"].includes(operation)) keyboard.archive(request, actionToken);
         else enqueue(request, actionToken);
@@ -636,10 +640,12 @@ Item {
 
     UI.ScreenCollector {
         id: screens
-        enabledForPlugin: root.initialized
+        enabledForPlugin: root.initialized && root.keyboardTracking
+        intervalSeconds: root.keyboardInterval
         clientPath: decodeURIComponent(Qt.resolvedUrl("helper/screen_client.py").toString().replace(/^file:\/\//, ""))
         onSubmit: (request, key) => root.enqueue(request, key)
-        onChanged: { root.screensChanged(); root.devicesChanged(); }
+        onChanged: root.screensChanged()
+        onInventoryChanged: root.devicesChanged()
         onArchiveReady: (request, key) => root.enqueue(request, key)
         onArchiveFailed: (operation, key) => root.actionFailed(operation,
             I18n.trFor(root.pluginId, "Screen activity could not be saved. Try again shortly."), key)

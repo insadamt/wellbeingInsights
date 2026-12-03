@@ -76,13 +76,15 @@ def record(db, request):
     now = dt.datetime.fromtimestamp(request["observed_at"], dt.timezone.utc).isoformat()
     with db:
         db.execute("BEGIN IMMEDIATE")
-        previous = db.execute("SELECT session,sequence FROM screen_receipt WHERE slot=1").fetchone()
+        previous = db.execute("SELECT session,sequence,available FROM screen_receipt WHERE slot=1").fetchone()
         last = previous["sequence"] if previous and previous["session"] == session else 0
         if sequence <= last:
             return {"duplicate": True}
         if sequence != last + 1:
             raise ValueError("Missing screen batch")
         present = set(map(opaque, request["present"])) if available else set()
+        previously_present = {row[0] for row in db.execute("SELECT id FROM device_hardware WHERE kind='screen' AND present=1")}
+        inventory_changed = not last or bool(previous["available"]) != available or present != previously_present
         observed = set()
         for raw in request["devices"]:
             device = validate_metadata(raw)
@@ -95,13 +97,12 @@ def record(db, request):
                 VALUES(?,?,'screen','unknown',?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,
                 present=excluded.present,last_seen=COALESCE(excluded.last_seen,last_seen)""",
                 (identifier, device["name"], int(connected), now if connected else None))
-            db.execute("""INSERT INTO screen_sources VALUES(?,?) ON CONFLICT(id) DO UPDATE SET metadata=excluded.metadata
+            saved = db.execute("""INSERT INTO screen_sources VALUES(?,?) ON CONFLICT(id) DO UPDATE SET metadata=excluded.metadata
                 WHERE metadata<>excluded.metadata""", (identifier, json.dumps(device, ensure_ascii=False)))
+            inventory_changed |= bool(saved.rowcount)
         if present - observed:
             raise ValueError("Incomplete display inventory")
-        for (stale,) in db.execute("SELECT id FROM device_hardware WHERE kind='screen' AND present=1").fetchall():
-            if stale not in present:
-                db.execute("UPDATE device_hardware SET present=0 WHERE id=?", (stale,))
+        db.executemany("UPDATE device_hardware SET present=0 WHERE id=?", ((stale,) for stale in previously_present - present))
         add_totals(db, request)
         db.execute("INSERT OR REPLACE INTO screen_receipt VALUES(1,?,?,?)", (session, sequence, int(available)))
-    return {"changed": True}
+    return {"changed": True, "inventory_changed": inventory_changed}

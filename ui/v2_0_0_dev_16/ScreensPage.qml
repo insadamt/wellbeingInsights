@@ -15,6 +15,7 @@ PeripheralReport {
     property string distributionMetric: "active"
     property string heatmapScreen: ""
     readonly property var statusLabels: ({
+        disabled: "Device tracking is paused",
         unavailable: "Screen provider unavailable",
         unsupported: "Screen tracking requires Hyprland",
         archive_error: "Screen activity could not be saved"

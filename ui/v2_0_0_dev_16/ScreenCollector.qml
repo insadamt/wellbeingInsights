@@ -8,6 +8,7 @@ Item {
     id: root
     visible: false
     property bool enabledForPlugin: false
+    property int intervalSeconds: 60
     property string clientPath
     readonly property bool supported: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
     property string session: ""
@@ -17,16 +18,25 @@ Item {
     property bool writing: false
     property var held: []
     property bool paused: false
+    property bool stopping: false
     property bool resetAfterAction: false
     signal submit(var request, string key)
     signal archiveReady(var request, string key)
     signal archiveFailed(string operation, string key)
     signal changed()
+    signal inventoryChanged()
 
     onEnabledForPluginChanged: {
         if (enabledForPlugin) start();
-        else { retry.stop(); transport.running = false; }
+        else {
+            retry.stop();
+            if (transport.running) {
+                stopping = true;
+                send("barrier");
+            }
+        }
     }
+    onIntervalSecondsChanged: if (session) setInterval()
 
     function start() {
         if (enabledForPlugin && supported && !held.length && !batch)
@@ -37,21 +47,33 @@ Item {
         if (transport.running) transport.write(JSON.stringify({type: type, sequence: sequence}) + "\n");
     }
 
+    function setInterval() {
+        if (transport.running)
+            transport.write(JSON.stringify({type: "set_interval", seconds: intervalSeconds}) + "\n");
+    }
+
     function handle(line) {
         let message;
         try { message = JSON.parse(line); } catch (_) { transport.running = false; return; }
         if (message.type === "hello") {
             session = message.session;
-            if (held.length) send("barrier");
+            setInterval();
+            if (held.length || stopping) send("barrier");
         } else if (message.type === "status") {
             providerState = message.state;
             state = providerState;
             changed();
+            inventoryChanged();
         } else if (message.type === "batch" && !batch && message.session === session) {
             batch = Object.assign({}, message, {operation: "screen_record"});
             save();
         } else if (message.type === "barrier") {
             release();
+            if (stopping) {
+                stopping = false;
+                if (!enabledForPlugin) transport.running = false;
+                else if (!held.length) send("resume");
+            }
         }
     }
 
@@ -68,6 +90,7 @@ Item {
             batch = null;
             state = providerState;
             if (result?.changed) changed();
+            if (result?.inventory_changed) inventoryChanged();
             if (!transport.running) { release(); start(); }
         } else {
             state = "archive_error";
@@ -127,8 +150,11 @@ Item {
             root.session = "";
             root.providerState = root.supported ? "unavailable" : "unsupported";
             root.state = root.providerState;
+            root.stopping = false;
             if (!root.batch) root.release();
             if (root.enabledForPlugin) retry.restart();
+            root.changed();
+            root.inventoryChanged();
         }
     }
 }
