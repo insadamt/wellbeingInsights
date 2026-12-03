@@ -39,7 +39,7 @@ Choose **Screen time**, **App openings**, or **App switches** in the dropdown be
 
 The **overview card** is smaller, adapts its number of app rows to available height, and opens the full window.
 
-The **desktop window** has **Wellbeing**, **Devices**, and a **Settings** gear. A contextual rail gives access to Insights and Apps, Keyboard and Pointing Devices, or Archive and Tracking & limits. Each destination keeps its state during the visit, and the window title is shown once. Period/calendar controls appear only in their relevant context. General opening starts on **Today**, resetting calendar drafts, search, scroll position, and detail selection. An app-specific opening also selects Today and that app. Minimize/restore retains the current view.
+The **desktop window** has **Wellbeing**, **Devices**, and a **Settings** gear. A contextual rail gives access to Insights and Apps, Keyboard, Pointing Devices, and Screens, or Archive and Tracking & limits. Each destination keeps its state during the visit, and the window title is shown once. Period/calendar controls appear only in their relevant context. General opening starts on **Today**, resetting calendar drafts, search, scroll position, and detail selection. An app-specific opening also selects Today and that app. Minimize/restore retains the current view.
 
 Only Today data is kept warm. The full window is created on demand and its UI is released after closing, trading some opening speed for lower retained resources. Minimized windows retain their state with chart rendering inactive. Closing any view leaves background archiving running.
 
@@ -117,9 +117,17 @@ See the [technical report and manual checklist](docs/keyboard-v2-validation.md) 
 
 Open **Devices → Manage devices → Add device** to review unregistered hardware. The collector groups Linux interfaces before suggesting a device type. USB devices and 2.4 GHz receivers use their USB vendor and product IDs across ports. Bluetooth uses its vendor and product IDs when available, with its address as a fallback. Identical fingerprints appear once. Different connection identities stay separate unless you merge their saved devices.
 
-Choose a name and type when adding a device. Edit can change either later. The chosen type controls which activity page shows the device, and switching back to Keyboard makes its earlier key counts visible again. Saved devices can merge with devices of the same type or be separated by linked identity. Keyboard and pointing activity open from the device details. Pointing activity shows observed presence and last-seen time. History stays associated with hardware when you merge or separate devices. Unmatched older history appears as an Unknown identity on its saved device.
+Choose a name and type when adding a device. Edit can change either later. The chosen type controls which activity page shows the device, and switching back to Keyboard makes its earlier key counts visible again. Saved devices can merge with devices of the same type or be separated by linked identity. Keyboard, Pointing Devices, and Screens reports open from their saved device details. History stays associated with hardware when you merge or separate devices. Unmatched older history appears as an Unknown identity on its saved device.
 
-The companion now uses protocol 4. Open **Settings → Tracking & limits → Update device collector** after upgrading the plugin. Earlier companions require this update before collection resumes. See the [manual hardware checklist](docs/pointing-v2-validation.md).
+The protocol-4 companion advertises support for pointing statistics. Open **Settings → Tracking & limits → Update device collector** to add that capability. Older protocol-4 companions still collect keyboard activity.
+
+## Pointing Devices and Screens
+
+**Pointing Devices** reports evdev clicks, buttons, estimated double clicks, scrolling, activity sessions, and raw mouse movement. Open **Mouse DPI** on the report to change each physical mouse's setting. Changing DPI recalculates every period from archived sensor counts. Touchpads use available kernel axis dimensions for estimated finger travel.
+
+**Screens** reports compositor output use, cursor movement, switches, and heatmaps. On Hyprland 0.57, use **Devices → Screens → Enable screen provider**. The build requires matching Hyprland development headers, a C++23 compiler, and pkg-config. Hyprland may ask you to approve loading the provider. Screens can be saved, renamed, and merged through **Manage devices**. Collection runs while the Digital Activity window is closed.
+
+To load the already-built provider after signing into Hyprland, add its `hyprctl plugin load` command to your Hyprland startup configuration. The default path is `${XDG_DATA_HOME:-$HOME/.local/share}/digital-activity/hyprland-screens.so`. Rebuild after a Hyprland upgrade. See the [technical report and acceptance checklist](docs/peripheral-statistics-validation.md).
 
 ## Archive, snapshots, and data controls
 
@@ -137,12 +145,12 @@ CSV has its own period/calendar selection inside Archive, initially seeded from 
 
 The available actions are:
 
-- **Save JSON backup:** version-9 JSON includes saved device UUIDs, hardware ownership, history links, and last observations alongside the existing Keyboard and Wellbeing data and icon assets. An existing destination is replaced atomically.
-- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–8 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Historical hold data is retained in version 8 or later. Legacy pointing identities require version 6. User-confirmed assignments and connection timing require version 7. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
+- **Save JSON backup:** version-10 JSON includes pointing aggregates, per-mouse DPI, screen aggregates, heatmaps, device ownership, Keyboard history, Wellbeing data, and icon assets. An existing destination is replaced atomically.
+- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–9 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Historical hold data is retained in version 8 or later. Legacy pointing identities require version 6. User-confirmed assignments and connection timing require version 7. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
 - **Export selected period as CSV:** exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
 - **Clear plugin archive:** confirmation deletes usage, catalog, combinations, snapshots, and managed icons. DMS history and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync.
 
-The first helper operation upgrades schemas 1–8 to schema 9 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
+The first helper operation upgrades schemas 1–9 to schema 10 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
 
 ## Limits
 
@@ -163,7 +171,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_14/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_15/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.

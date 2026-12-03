@@ -3,6 +3,7 @@
 use crate::{
     discovery::{Interface, PointingKind},
     identity::device_id,
+    pointing::Specification,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,6 +39,8 @@ pub struct Connection {
     alternate_keyboard: Option<KeyboardEvidence>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pointing_previous: BTreeSet<String>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pointing_sources: BTreeSet<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -50,6 +53,7 @@ struct KeyboardEvidence {
 pub struct Inventory {
     pub connections: Vec<Connection>,
     pub readers: Vec<Interface>,
+    pub pointers: Vec<Specification>,
 }
 
 fn previous_reader(item: &Interface) -> String {
@@ -78,6 +82,7 @@ pub fn inventory(
     seat: &str,
     salt: &[u8],
     approved: &BTreeSet<String>,
+    approved_pointers: &BTreeSet<String>,
 ) -> Inventory {
     let mut result = Inventory::default();
     let mut connections = BTreeMap::new();
@@ -149,6 +154,14 @@ pub fn inventory(
                 }
             } else {
                 add_previous_pointers(connection, &matching, kind, salt);
+                add_pointers(
+                    &mut result,
+                    connection,
+                    &matching,
+                    kind,
+                    salt,
+                    approved_pointers,
+                );
             }
         }
     }
@@ -200,6 +213,14 @@ pub fn inventory(
             connection.previous = previous_keys;
             connection.pointing_previous = previous_pointers;
         } else {
+            add_pointers(
+                &mut result,
+                connection,
+                &siblings,
+                kind,
+                salt,
+                approved_pointers,
+            );
             connection.previous = previous_pointers;
             if !connection.sources.is_empty() {
                 connection.alternate_keyboard = Some(KeyboardEvidence {
@@ -211,6 +232,32 @@ pub fn inventory(
     }
     result.connections = connections.into_values().collect();
     result
+}
+
+fn add_pointers(
+    inventory: &mut Inventory,
+    connection: &mut Connection,
+    interfaces: &[&Interface],
+    kind: Kind,
+    salt: &[u8],
+    approved: &BTreeSet<String>,
+) {
+    let id = device_id(
+        salt,
+        &format!("pointing-source:{}:{}", connection.id, kind.namespace()),
+    );
+    let mut parents = BTreeSet::new();
+    for interface in interfaces
+        .iter()
+        .filter(|item| pointing_kind(item) == Some(kind))
+    {
+        if parents.insert(&interface.parent) {
+            connection.pointing_sources.insert(id.clone());
+            if approved.contains(&id) {
+                inventory.pointers.push(((*interface).clone(), id.clone()));
+            }
+        }
+    }
 }
 
 fn add_connection<'a>(
@@ -245,6 +292,7 @@ fn add_connection<'a>(
             previous: BTreeSet::new(),
             alternate_keyboard: None,
             pointing_previous: BTreeSet::new(),
+            pointing_sources: BTreeSet::new(),
         }
     })
 }
@@ -318,7 +366,14 @@ mod tests {
             Hardware::Bluetooth("0005:046d:b123".into()),
         );
         let inputs = [first.clone(), second.clone(), bluetooth];
-        let devices = inventory(&inputs, &inputs, "seat0", b"host", &BTreeSet::new());
+        let devices = inventory(
+            &inputs,
+            &inputs,
+            "seat0",
+            b"host",
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+        );
         assert_eq!(devices.connections.len(), 2);
         assert!(devices.readers.is_empty());
         let usb = devices
@@ -329,7 +384,7 @@ mod tests {
         assert_eq!(usb.sources, BTreeSet::from([usb.id.clone()]));
         for item in [first, second] {
             let one = std::slice::from_ref(&item);
-            let moved = inventory(one, one, "seat0", b"host", &usb.sources);
+            let moved = inventory(one, one, "seat0", b"host", &usb.sources, &BTreeSet::new());
             assert_eq!(moved.connections[0].id, usb.id);
             assert_eq!(moved.readers.len(), 1);
         }
@@ -354,6 +409,7 @@ mod tests {
             "seat0",
             b"key",
             &BTreeSet::new(),
+            &BTreeSet::new(),
         );
         assert_eq!(discovered.connections.len(), 1);
         assert_eq!(discovered.connections[0].kind, Kind::Mouse);
@@ -374,6 +430,7 @@ mod tests {
             "seat0",
             b"key",
             &alternate.sources,
+            &BTreeSet::new(),
         );
         assert_eq!(approved.readers.len(), 1);
         assert_eq!(approved.readers[0].node, keys.node);
@@ -405,6 +462,7 @@ mod tests {
             "seat0",
             b"key",
             &BTreeSet::new(),
+            &BTreeSet::new(),
         );
         assert!(detected.readers.is_empty());
         assert_eq!(detected.connections.len(), 1);
@@ -418,6 +476,7 @@ mod tests {
             "seat0",
             b"key",
             &detected.connections[0].sources,
+            &BTreeSet::new(),
         );
         assert_eq!(active.readers.len(), 1);
         assert_eq!(active.readers[0].node, keyboard.node);
@@ -429,16 +488,30 @@ mod tests {
         let expected = device_id(b"key", &previous_reader(&internal));
         let inputs = [internal];
         let approved = BTreeSet::from([expected.clone()]);
-        let built_in = inventory(&inputs, &inputs, "seat0", b"key", &approved);
+        let built_in = inventory(
+            &inputs,
+            &inputs,
+            "seat0",
+            b"key",
+            &approved,
+            &BTreeSet::new(),
+        );
         assert_eq!(built_in.connections[0].sources, approved);
         assert_eq!(
             device_id(b"key", &built_in.readers[0].fingerprint),
             expected
         );
         assert!(
-            inventory(&inputs, &inputs, "seat1", b"key", &approved)
-                .connections
-                .is_empty()
+            inventory(
+                &inputs,
+                &inputs,
+                "seat1",
+                b"key",
+                &approved,
+                &BTreeSet::new()
+            )
+            .connections
+            .is_empty()
         );
     }
 }

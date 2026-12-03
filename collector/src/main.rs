@@ -52,10 +52,11 @@ async fn report(
     allowed: bool,
     pointing: Option<Vec<pointing::PointingDevice<'_>>>,
     connections: Option<Vec<devices::Connection>>,
+    pointing_readers: std::collections::BTreeSet<&str>,
     last: &mut Value,
 ) -> Result<()> {
     let (state, connected) = keyboards.status();
-    let next = json!({"type": "status", "state": if allowed { state } else { "suspended" }, "connected": connected, "excluded": keyboards.excluded, "pointing": pointing, "connections": connections, "observed_at": chrono::Utc::now().to_rfc3339()});
+    let next = json!({"type": "status", "state": if allowed { state } else { "suspended" }, "connected": connected, "excluded": keyboards.excluded, "pointing": pointing, "pointing_readers": pointing_readers, "connections": connections, "observed_at": chrono::Utc::now().to_rfc3339()});
     if next != *last {
         send(output, &next).await?;
         *last = next;
@@ -92,6 +93,9 @@ async fn collect(
     let mut totals = Aggregates::default();
     let mut keyboards = Keyboards::default();
     let mut delivery = Delivery::default();
+    let mut pointers = pointing::Readers::default();
+    let mut pointer_totals = pointing::Aggregates::default();
+    let mut approved_pointers = std::collections::BTreeSet::<String>::new();
     let mut status = Value::Null;
     let mut approved = std::collections::BTreeSet::<String>::new();
     let mut authorized = false;
@@ -114,7 +118,9 @@ async fn collect(
                         &session.seat,
                         &salt,
                         &approved,
+                        &approved_pointers,
                     );
+                    pointers.refresh(detected.pointers, &mut pointer_totals);
                     connections = Some(detected.connections);
                     devices = Some(inventory.pointing);
                     keyboards.refresh(
@@ -126,10 +132,13 @@ async fn collect(
                     );
                 } else {
                     keyboards.close(&mut totals);
+                    pointers.close(&mut pointer_totals);
                 }
                 keyboards.observe(&mut totals);
+                pointers.observe(&mut pointer_totals);
             } else {
                 keyboards.close(&mut totals);
+                pointers.close(&mut pointer_totals);
             }
             let pointing = devices
                 .as_ref()
@@ -140,6 +149,7 @@ async fn collect(
                 authorized,
                 pointing,
                 connections,
+                pointers.ids(),
                 &mut status,
             )
             .await?;
@@ -152,6 +162,7 @@ async fn collect(
                 if session.signal(&update)? {
                     // Close before checking a changed session so unread events cannot cross a lock boundary.
                     keyboards.close(&mut totals);
+                    pointers.close(&mut pointer_totals);
                     refresh = true;
                 }
             }
@@ -162,13 +173,14 @@ async fn collect(
                 command_buffer.clear();
                 match request {
                     Request::Ack { sequence } => delivery.ack(sequence),
-                    Request::Configure { sources } => {
-                        if sources.len() > 256 || sources.iter().any(|source| source.len() != 64 ||
+                    Request::Configure { sources, pointer_sources } => {
+                        if sources.len() > 256 || pointer_sources.len() > 256 || sources.iter().chain(&pointer_sources).any(|source| source.len() != 64 ||
                             !source.bytes().all(|byte| byte.is_ascii_hexdigit())) {
                             return Err("Invalid device approval".into());
                         }
                         // The next refresh drops removed readers before polling input again.
                         approved = sources.into_iter().collect();
+                        approved_pointers = pointer_sources.into_iter().collect();
                         refresh = true;
                     }
                     Request::SetInterval { seconds } => {
@@ -178,6 +190,7 @@ async fn collect(
                     },
                     Request::Suspend | Request::Barrier => {
                         keyboards.close(&mut totals);
+                        pointers.close(&mut pointer_totals);
                         suspended = true;
                         barrier |= matches!(request, Request::Barrier);
                         refresh = true;
@@ -190,14 +203,18 @@ async fn collect(
             result = watch.changed(), if authorized => { result?; refresh = true; }
             _ = batch_clock.tick() => {
                 keyboards.observe(&mut totals);
-                if let Some(message) = delivery.stage(|| totals.take()) { send(&mut output, message).await?; }
+                pointers.observe(&mut pointer_totals);
+                if let Some(message) = delivery.stage_combined(|| (totals.take(), pointer_totals.take())) { send(&mut output, message).await?; }
             }
             index = keyboards.ready(), if authorized => {
                 if !keyboards.consume(index, &mut totals) { refresh = true; }
             }
+            index = pointers.ready(), if authorized => {
+                if !pointers.consume(index, &mut pointer_totals) { refresh = true; }
+            }
         }
         // Archive actions may pause readers, but cannot force a shorter export interval.
-        if barrier && delivery.is_empty() && totals.is_empty() {
+        if barrier && delivery.is_empty() && totals.is_empty() && pointer_totals.is_empty() {
             send(&mut output, &json!({"type": "barrier"})).await?;
             barrier = false;
         }
@@ -242,7 +259,7 @@ async fn lease() -> Result<()> {
     };
     send(
         &mut output,
-        &json!({"type": "hello", "version": PROTOCOL, "session": nonce()?}),
+        &json!({"type": "hello", "version": PROTOCOL, "session": nonce()?, "pointing_metrics": true}),
     )
     .await?;
     collect(changes, session, input, output).await
@@ -252,7 +269,12 @@ fn acl(grant: bool) -> Result<()> {
     if unsafe { libc::geteuid() } != 0 {
         return Err("Device ACL management needs an administrator".into());
     }
-    let candidates = discovery::interfaces()?.keyboards;
+    let discovered = discovery::interfaces()?;
+    let candidates = discovered
+        .keyboards
+        .into_iter()
+        .chain(discovered.pointing)
+        .collect::<Vec<_>>();
     for item in std::fs::read_dir("/dev/input")?.filter_map(std::result::Result::ok) {
         let node = item.path();
         let filename = item.file_name();

@@ -12,10 +12,21 @@ use tokio::{
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
-    Hello { version: u32, session: String },
-    Ack { sequence: u64 },
-    Configure { sources: Vec<String> },
-    SetInterval { seconds: u64 },
+    Hello {
+        version: u32,
+        session: String,
+    },
+    Ack {
+        sequence: u64,
+    },
+    Configure {
+        sources: Vec<String>,
+        #[serde(default)]
+        pointer_sources: Vec<String>,
+    },
+    SetInterval {
+        seconds: u64,
+    },
     Suspend,
     Resume,
     Barrier,
@@ -28,13 +39,22 @@ pub struct Delivery {
 }
 
 impl Delivery {
+    #[cfg(test)]
     pub fn stage<T: Serialize>(&mut self, take: impl FnOnce() -> Vec<T>) -> Option<&Value> {
+        self.stage_combined(|| (take(), Vec::<()>::new()))
+    }
+
+    pub fn stage_combined<T: Serialize, P: Serialize>(
+        &mut self,
+        take: impl FnOnce() -> (Vec<T>, Vec<P>),
+    ) -> Option<&Value> {
         if self.pending.is_none() {
-            let devices = take();
-            if !devices.is_empty() {
+            let (devices, pointing) = take();
+            if !devices.is_empty() || !pointing.is_empty() {
                 self.sequence += 1;
-                self.pending =
-                    Some(json!({"type": "batch", "sequence": self.sequence, "devices": devices}));
+                self.pending = Some(
+                    json!({"type": "batch", "sequence": self.sequence, "devices": devices, "pointing": pointing}),
+                );
             }
         }
         self.pending.as_ref()

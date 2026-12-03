@@ -13,7 +13,11 @@ from pointing_store import SCHEMA as POINTING_SCHEMA
 
 from device_registry import HARDWARE_SCHEMA, SCHEMA as DEVICE_SCHEMA, migrate_legacy, promote_legacy_history
 
-SCHEMA_VERSION = 9
+from device_schema import add_screens
+from pointing_metrics import SCHEMA as POINTING_METRICS_SCHEMA
+from screen_store import SCHEMA as SCREEN_SCHEMA
+
+SCHEMA_VERSION = 10
 
 
 def identity_id(raw_id):
@@ -29,11 +33,11 @@ def ensure_source(db, raw_id):
 
 def upgrade(db, path):
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, SCHEMA_VERSION):
+    if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, SCHEMA_VERSION):
         raise ValueError("Unsupported archive schema version")
     if version == SCHEMA_VERSION:
         return
-    if version in (1, 2, 3, 4, 5, 6, 7, 8):
+    if version in (1, 2, 3, 4, 5, 6, 7, 8, 9):
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
         recovery = Path(path).with_name(f"before-schema-{SCHEMA_VERSION}-{stamp}.sqlite3")
         with closing(sqlite3.connect(recovery)) as target:
@@ -68,9 +72,14 @@ def upgrade(db, path):
         if version < 8:
             for statement in HOLD_SCHEMA:
                 db.execute(statement)
-        for statement in HARDWARE_SCHEMA:
+        if version < 9:
+            for statement in HARDWARE_SCHEMA:
+                db.execute(statement)
+            promote_legacy_history(db)
+        elif version == 9:
+            add_screens(db)
+        for statement in (*POINTING_METRICS_SCHEMA, *SCREEN_SCHEMA):
             db.execute(statement)
-        promote_legacy_history(db)
         db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 

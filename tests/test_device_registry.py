@@ -12,6 +12,7 @@ from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
 from device_registry import HARDWARE_TABLES
+from peripheral_backup import TABLES as PERIPHERAL_TABLES
 from main import execute
 import schema
 from store import connect
@@ -74,7 +75,7 @@ class DeviceRegistryTests(unittest.TestCase):
         old_path = self.path.with_name(filename)
         with closing(sqlite3.connect(old_path)) as old, old:
             self.db.backup(old)
-            for table in reversed(HARDWARE_TABLES):
+            for table in ("screen_receipt", *reversed(PERIPHERAL_TABLES), *reversed(HARDWARE_TABLES)):
                 old.execute(f"DROP TABLE {table}")
             for identifier in sorted(set(owners.values())):
                 old.execute("INSERT INTO device_entities VALUES(?,?,'keyboard')", (identifier, "Legacy " + identifier[0]))
@@ -206,7 +207,7 @@ class DeviceRegistryTests(unittest.TestCase):
         self.assertEqual([item["id"] for item in report["devices"]], ["device:" + usb])
         self.assertEqual(report["current"]["total"], 12)
         result = self.request("device_delete", device=usb, membership=signature, confirm=True)
-        self.assertEqual(result, {"selection": "", "approved": []})
+        self.assertEqual(result, {"selection": "", "approved": [], "approved_pointers": []})
         self.assertEqual([device["id"] for device in self.catalog()["devices"]], [mouse])
         self.assertEqual({device["id"] for device in self.catalog()["detections"]}, {self.USB, self.RADIO})
         self.assertEqual((self.total(), self.total(metric="repeats"), self.total(metric="holds")), (3, 6, 1))
@@ -226,7 +227,7 @@ class DeviceRegistryTests(unittest.TestCase):
             self.assertEqual(raw.execute("PRAGMA user_version").fetchone()[0], 8)
             self.assertEqual(raw.execute("SELECT SUM(presses) FROM keyboard_counts").fetchone()[0], 12)
         self.use_archive(old)
-        self.assertTrue(list(self.path.parent.glob("before-schema-9-*.sqlite3")))
+        self.assertTrue(list(self.path.parent.glob("before-schema-10-*.sqlite3")))
         self.assertEqual(self.saved(self.SAVED)["identities"][0]["transport"], "unknown")
         result = self.observe(1, [self.detection(self.USB, previous=[self.OLD])])
         self.assertEqual(result["approved"], [self.USB])
@@ -257,7 +258,7 @@ class DeviceRegistryTests(unittest.TestCase):
         path = self.path.with_suffix(".json")
         self.request("backup", path=str(path))
         payload = json.loads(path.read_text())
-        self.assertEqual(payload["version"], 9)
+        self.assertEqual(payload["version"], 10)
         self.request("clear", confirm=True, today=self.TODAY)
         self.request("restore", confirm=True, path=str(path))
         self.assertEqual(self.saved(usb)["identities"][0]["status"], "unavailable")

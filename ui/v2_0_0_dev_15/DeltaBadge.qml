@@ -10,6 +10,7 @@ Rectangle {
     property var delta: null
     property var comparison: null
     property string period: "day"
+    property string changeText: ""
     property string metric: "screen_time"
     readonly property bool available: delta?.seconds !== null && delta?.seconds !== undefined
     readonly property bool hasBaseline: available && delta.percent != null
@@ -27,7 +28,7 @@ Rectangle {
         if (!changed) return I18n.trFor("wellbeingInsights", "No change");
         return hasBaseline ? Format.deltaPercent(delta) : I18n.trFor("wellbeingInsights", "No baseline");
     }
-    readonly property string tooltipText: available ? Format.deltaTime(delta, metric) : ""
+    readonly property string tooltipText: available ? changeText || Format.deltaTime(delta, metric) : ""
     readonly property real singleLineWidth: Math.ceil(label.implicitWidth + horizontalPadding * 2
         + Theme.iconSizeSmall + Theme.spacingXS) + 2
     implicitWidth: singleLineWidth

@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 
+from pointing_metrics import write_batch as write_pointing
 from device_store import integer, manage as manage_devices, name, opaque
 
 PRESS_TABLES = ("keyboard_groups", "keyboard_sources", "keyboard_hours", "keyboard_counts")
@@ -125,8 +126,12 @@ def record(db, request):
                     db.executemany(f"""INSERT INTO {count_table} VALUES(?,?,?,?,?,?)
                         ON CONFLICT(source,date,hour,utc_offset,code) DO UPDATE
                         SET {metric}={metric}+excluded.{metric}""", counts)
+        pointing_changed = write_pointing(db, session, request.get("pointing", []))
         db.execute("UPDATE keyboard_receipt SET sequence=? WHERE slot=1", (sequence,))
-    return {"changed": changed}
+    result = {"changed": changed}
+    if pointing_changed:
+        result["pointing_changed"] = True
+    return result
 
 
 def delete_device(db, request):

@@ -7,7 +7,7 @@ DNavigationBar {
     id: root
     property string section: "insights"
     property string area: "wellbeing"
-    readonly property var sections: area === "devices" ? ["manageDevices", "keyboard", "pointing"]
+    readonly property var sections: area === "devices" ? ["manageDevices", "keyboard", "pointing", "screens"]
         : area === "settings" ? ["archive", "tracking"] : ["insights", "apps"]
     signal sectionRequested(string section)
     objectName: "digitalActivitySectionNavigation"
@@ -20,6 +20,7 @@ DNavigationBar {
         manageDevices: {icon: "devices_other", text: I18n.trFor("wellbeingInsights", "Manage devices")},
         keyboard: {icon: "keyboard", text: I18n.trFor("wellbeingInsights", "Keyboard")},
         pointing: {icon: "mouse", text: I18n.trFor("wellbeingInsights", "Pointing Devices")},
+        screens: {icon: "monitor", text: I18n.trFor("wellbeingInsights", "Screens")},
         archive: {icon: "database", text: I18n.trFor("wellbeingInsights", "Archive")},
         tracking: {icon: "tune", text: I18n.trFor("wellbeingInsights", "Tracking & limits")}
     }[section]))

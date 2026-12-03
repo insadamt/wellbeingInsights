@@ -1,5 +1,12 @@
 // Builds a seat-scoped inventory from udev metadata and shared opaque device IDs.
 
+mod activity;
+mod frames;
+mod readers;
+
+pub use activity::Aggregates;
+pub use readers::{Readers, Specification};
+
 use crate::{
     discovery::{Interface, PointingKind},
     identity::device_id,

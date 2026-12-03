@@ -1,0 +1,185 @@
+"""Relay private Hyprland events as bounded, acknowledged screen aggregate batches."""
+
+import fcntl
+import json
+import os
+from pathlib import Path
+import selectors
+import socket
+import stat
+import struct
+import sys
+import time
+import uuid
+
+from screen_activity import Activity, MAX_GAP_US
+
+FLUSH_SECONDS = 60
+RETRY_SECONDS = 5
+MAX_PACKET = 60_000
+
+
+def emit(message):
+    print(json.dumps(message, separators=(",", ":"), allow_nan=False), flush=True)
+
+
+class Collector:
+    def __init__(self):
+        self.activity = Activity()
+        self.session = uuid.uuid4().hex
+        self.last_packet = 0
+        self.last_received = 0
+        self.sender = None
+        self.available = False
+        self.paused = False
+        self.waiting_barrier = False
+        self.sequence = 0
+        self.pending = None
+        self.flush_at = time.monotonic() + FLUSH_SECONDS
+        self.sent_at = 0
+        self.accept_after = 0
+
+    def packet(self, message, sender):
+        header, sequence, at, payload = message.decode().split("\t", 3)
+        if header != "1":
+            return
+        sequence, at = int(sequence), int(at)
+        if self.paused or at < self.accept_after or abs(time.monotonic_ns() // 1000 - at) > MAX_GAP_US:
+            return
+        self.last_received = time.monotonic_ns() // 1000
+        if self.sender != sender or (self.last_packet and sequence != self.last_packet + 1):
+            # Missing datagrams leave a gap, so don't infer a click path or a focus switch.
+            self.activity.clear_input()
+            self.activity.at = None
+        self.last_packet, self.sender = sequence, sender
+        self.activity.receive(at, payload.splitlines())
+        if payload.startswith("S\t"):
+            self.status(True)
+
+    def status(self, available):
+        if available != self.available:
+            self.available = available
+            self.activity.dirty = True
+            emit({"type": "status", "state": "tracking" if available else "unavailable"})
+
+    def control(self, command):
+        kind = command.get("type")
+        if kind == "ack" and self.pending and command.get("sequence") == self.sequence:
+            self.pending = None
+        elif kind == "barrier":
+            self.paused = True
+            self.waiting_barrier = True
+            # A backup retains the inventory that was current at the boundary.
+            self.activity.clear_input()
+            self.activity.at = None
+        elif kind == "resume":
+            self.accept_after = time.monotonic_ns() // 1000
+            self.paused = False
+            self.last_packet = 0
+            self.last_received = self.accept_after
+
+    def tick(self):
+        clock = time.monotonic()
+        if not self.paused and self.available and time.monotonic_ns() // 1000 - self.last_received > MAX_GAP_US:
+            self.activity.pause()
+            self.status(False)
+        immediate = self.activity.dirty or self.waiting_barrier
+        has_data = bool(self.activity.hours or self.activity.grid)
+        if self.pending is None and (self.activity.dirty or (has_data and (immediate or clock >= self.flush_at))):
+            self.sequence += 1
+            self.pending = {"type": "batch", "session": self.session, "sequence": self.sequence,
+                            "observed_at": time.time(), **self.activity.bundle(self.available)}
+            self.sent_at = 0
+        if self.pending and clock >= self.sent_at + RETRY_SECONDS:
+            emit(self.pending)
+            self.sent_at = clock
+            self.flush_at = clock + FLUSH_SECONDS
+        if self.waiting_barrier and not self.pending:
+            self.waiting_barrier = False
+            emit({"type": "barrier"})
+
+    def wait_seconds(self):
+        deadlines = []
+        if self.available and not self.paused:
+            deadlines.append((self.last_received + MAX_GAP_US) / 1_000_000)
+        if self.pending:
+            deadlines.append(self.sent_at + RETRY_SECONDS)
+        elif self.activity.hours or self.activity.grid:
+            deadlines.append(self.flush_at)
+        return max(0, min(deadlines) - time.monotonic()) if deadlines else None
+
+    def run(self, receiver):
+        emit({"type": "hello", "session": self.session})
+        emit({"type": "status", "state": "awaiting_provider"})
+        commands = bytearray()
+        with selectors.DefaultSelector() as selector:
+            selector.register(receiver, selectors.EVENT_READ, "event")
+            selector.register(sys.stdin.fileno(), selectors.EVENT_READ, "control")
+            while True:
+                for key, _ in selector.select(self.wait_seconds()):
+                    if key.data == "control":
+                        incoming = os.read(sys.stdin.fileno(), 8192)
+                        if not incoming:
+                            return
+                        commands.extend(incoming)
+                        if len(commands) > 4096:
+                            return
+                        while (end := commands.find(b"\n")) >= 0:
+                            self.control(json.loads(commands[:end]))
+                            del commands[:end + 1]
+                    else:
+                        self.drain(receiver)
+                self.tick()
+
+    def drain(self, receiver):
+        for _ in range(128):
+            try:
+                data, ancillary, flags, _ = receiver.recvmsg(MAX_PACKET, socket.CMSG_SPACE(12))
+            except BlockingIOError:
+                return
+            if flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC):
+                continue
+            for level, code, value in ancillary:
+                if level == socket.SOL_SOCKET and code == socket.SCM_CREDENTIALS:
+                    pid, uid, _ = struct.unpack("3i", value)
+                    if uid == os.getuid():
+                        try:
+                            self.packet(data, pid)
+                        except (ValueError, OverflowError, UnicodeError, IndexError):
+                            self.activity.clear_input()
+
+
+def listen():
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    instance = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if not runtime or not instance:
+        emit({"type": "status", "state": "unsupported"})
+        return
+    if not all(char.isalnum() or char in "_-" for char in instance):
+        raise ValueError("Invalid Hyprland runtime")
+    path = Path(runtime) / ("digital-activity-" + instance[-24:] + ".sock")
+    lock = path.with_suffix(".lock")
+    descriptor = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if path.exists():
+            if not stat.S_ISSOCK(path.lstat().st_mode):
+                raise ValueError("Screen event path is already in use")
+            path.unlink()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK) as receiver:
+            receiver.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+            receiver.bind(str(path))
+            try:
+                Collector().run(receiver)
+            finally:
+                path.unlink(missing_ok=True)
+    finally:
+        os.close(descriptor)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        listen()
+    except (OSError, ValueError):
+        emit({"type": "status", "state": "unavailable"})

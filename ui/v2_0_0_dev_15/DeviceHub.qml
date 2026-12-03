@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import "DeviceLabels.js" as Labels
 
 ActivityFormScroll {
     id: root
@@ -25,6 +26,10 @@ ActivityFormScroll {
     property string pending: ""
     property string error: ""
     property real browserY: 0
+    property string searchQuery: ""
+    property string mergeSearchQuery: ""
+    readonly property var visibleDevices: catalog.devices.filter(device => Labels.matches(device, searchQuery, root.tr))
+    readonly property var visibleMergeCandidates: compatible.filter(device => Labels.matches(device, mergeSearchQuery, root.tr))
     readonly property bool browsing: page === "list"
     readonly property var detailDevice: catalog.devices.find(device => device.id === detailId) ?? null
     readonly property var compatible: catalog.devices.filter(device => device.id !== detailId && device.kind === detailDevice?.kind)
@@ -77,6 +82,7 @@ ActivityFormScroll {
         draft = {name: identity?.name ?? subject.name, hardware: identity?.id ?? "", device: subject.id,
             membership: subject.membership ?? "", kind: subject.kind};
         mergeMembers = action === "merge" ? [{id: subject.id, membership: subject.membership}] : [];
+        if (action === "merge") mergeSearchQuery = "";
         open(action);
     }
     function toggleMerge(device) {
@@ -173,6 +179,19 @@ ActivityFormScroll {
             width: parent.width
             spacing: Theme.spacingS
             visible: root.browsing || root.page === "merge"
+            AppSearchField {
+                width: parent.width
+                visible: root.browsing && root.catalog.devices.length > 0
+                labelText: root.tr("Search devices")
+                onTextChanged: root.searchQuery = text
+            }
+            AppSearchField {
+                width: parent.width
+                visible: root.page === "merge" && root.compatible.length > 0
+                labelText: root.tr("Search devices")
+                text: root.mergeSearchQuery
+                onTextChanged: if (visible) root.mergeSearchQuery = text
+            }
             StyledText {
                 objectName: "digitalActivityNoDevices"
                 width: parent.width
@@ -182,7 +201,7 @@ ActivityFormScroll {
                 wrapMode: Text.Wrap
             }
             Repeater {
-                model: root.browsing ? root.catalog.devices : root.page === "merge" ? root.compatible : []
+                model: root.browsing ? root.visibleDevices : root.page === "merge" ? root.visibleMergeCandidates : []
                 DeviceListRow {
                     required property var modelData
                     objectName: selecting ? "digitalActivityMergeCandidate" : "digitalActivitySavedDevice"

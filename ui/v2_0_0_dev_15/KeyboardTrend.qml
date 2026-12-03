@@ -8,16 +8,19 @@ DCard {
     id: root
     objectName: "digitalActivityKeyboardTrend"
     property var points: []
+    property string emptyText: I18n.trFor("wellbeingInsights", "No keyboard activity recorded for this period")
+    property var displayValue: value => Number(value).toLocaleString(Qt.locale(), "f", 0)
+    property real minimumPeak: 1
     property bool hourly: false
     readonly property string bucketLabel: hourly ? I18n.trFor("wellbeingInsights", "Hourly")
         : points[0]?.label?.length === 4 ? I18n.trFor("wellbeingInsights", "Yearly activity")
         : points[0]?.label?.length === 7 ? I18n.trFor("wellbeingInsights", "Monthly activity")
         : I18n.trFor("wellbeingInsights", "Daily activity")
     readonly property bool hasData: points.some(point => point.value !== null && point.value !== undefined)
-    readonly property real rawPeak: Math.max(1, ...points.map(point => point.value ?? 0))
+    readonly property real rawPeak: Math.max(minimumPeak, ...points.map(point => point.value ?? 0))
     readonly property real peak: {
-        const step = Math.pow(10, Math.max(0, Math.floor(Math.log10(rawPeak))));
-        return Math.max(1, Math.ceil(rawPeak / step) * step);
+        const step = Math.pow(10, Math.floor(Math.log10(rawPeak)));
+        return Math.max(minimumPeak, Math.ceil(rawPeak / step) * step);
     }
     readonly property real yAxisWidth: 48
     color: Theme.surfaceContainerHigh
@@ -58,7 +61,7 @@ DCard {
                 visible: !root.hasData
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: I18n.trFor("wellbeingInsights", "No keyboard activity recorded for this period")
+                text: root.emptyText
                 color: root.mutedColor
                 font.pixelSize: Theme.fontSizeSmall
                 wrapMode: Text.WordWrap
@@ -81,7 +84,7 @@ DCard {
                             y: -height / 2
                             width: root.yAxisWidth - Theme.spacingS
                             horizontalAlignment: Text.AlignRight
-                            text: Number(root.peak * (1 - index / 2)).toLocaleString(Qt.locale(), "f", 0)
+                            text: root.displayValue(root.peak * (1 - index / 2))
                             font.pixelSize: Theme.fontSizeSmall
                             color: root.mutedColor
                             elide: Text.ElideRight
@@ -114,7 +117,7 @@ DCard {
                         required property int index
                         readonly property bool measured: modelData.value !== null && modelData.value !== undefined
                         readonly property string description: modelData.label + " · " + (measured
-                            ? Number(modelData.value).toLocaleString(Qt.locale(), "f", 0) : I18n.trFor("wellbeingInsights", "No data"))
+                            ? root.displayValue(modelData.value) : I18n.trFor("wellbeingInsights", "No data"))
                         Accessible.name: description
                         width: Math.max(graph.count <= 31 ? 1 : 18, graph.width / Math.max(1, graph.count))
                         height: graph.height

@@ -15,6 +15,8 @@ Item {
     property var connected: []
     property var pointing: null
     property bool pointingSupported: true
+    property bool pointingMetrics: false
+    property var pointingReaders: []
     readonly property string pointingState: pointing !== null ? "ready"
         : !enabledForPlugin ? "disabled" : locked ? "suspended"
         : !pointingSupported ? "incompatible"
@@ -29,10 +31,12 @@ Item {
             sequence: ++observationSequence, observed_at: observedAt || new Date().toISOString(),
             connections: connections});
     }
-    function configure(sources) {
-        if (!session || JSON.stringify(sources) === JSON.stringify(approvedSources)) return;
-        approvedSources = sources;
-        transport.write(JSON.stringify({type: "configure", sources: sources}) + "\n");
+    function configure(sources, pointers) {
+        const command = {type: "configure", sources: sources};
+        if (pointingMetrics) command.pointer_sources = pointers ?? [];
+        if (!session || JSON.stringify(command) === JSON.stringify(approvedSources)) return;
+        approvedSources = command;
+        transport.write(JSON.stringify(command) + "\n");
     }
     property bool registered: false
     property var batch: null
@@ -42,8 +46,10 @@ Item {
     property string archiveKey: ""
     property bool waitingBarrier: false
     signal submit(var request, string key)
+    signal archiveReady(var request, string key)
     signal archiveUnavailable(string operation, string key)
     signal changed()
+    signal pointerChanged()
     signal devicesExcluded(var devices)
     signal pointingObserved(var devices)
 
@@ -93,6 +99,7 @@ Item {
             if (session) observeDevices(enabledForPlugin && !locked ? message.connections ?? null : null, message.observed_at);
             if (enabledForPlugin && state !== "archive_error") state = collectorState;
             connected = message.connected ?? [];
+            pointingReaders = message.pointing_readers ?? [];
             if (session && enabledForPlugin && !locked) {
                 pointingSupported = message.pointing !== undefined;
                 const devices = Array.isArray(message.pointing) ? message.pointing : null;
@@ -104,6 +111,7 @@ Item {
             if (session && message.excluded?.length) devicesExcluded(message.excluded);
         } else if (message.type === "hello" && message.version === 4) {
             if (!transport.running || (archiveKey && !waitingBarrier)) return;
+            pointingMetrics = message.pointing_metrics === true;
             session = message.session;
             observationSequence = 0;
             approvedSources = null;
@@ -120,7 +128,7 @@ Item {
             }
             if (batch) return;
             batch = {operation: "keyboard_record", session: session,
-                     sequence: message.sequence, devices: message.devices};
+                     sequence: message.sequence, devices: message.devices, pointing: message.pointing ?? []};
             save();
         } else if (message.type === "barrier" && waitingBarrier) {
             releaseArchive();
@@ -150,6 +158,7 @@ Item {
             if (request.session === session) send("ack", request.sequence);
             if (enabledForPlugin && transport.running && collectorState) state = collectorState;
             if (result?.changed) changed();
+            if (result?.pointing_changed) pointerChanged();
         } else if (batch) {
             state = "archive_error";
             retryWrite.restart();
@@ -192,7 +201,7 @@ Item {
             registered = false;
             transport.running = false;
         }
-        submit(item.request, item.key);
+        archiveReady(item.request, item.key);
     }
     function finished(key) {
         if (key !== archiveKey || waitingBarrier) return;
@@ -230,6 +239,8 @@ Item {
             root.connected = [];
             root.pointing = null;
             root.pointingSupported = true;
+            root.pointingMetrics = false;
+            root.pointingReaders = [];
             root.session = "";
             root.collectorState = "";
             if (!root.writing && !root.batch) {

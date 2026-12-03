@@ -15,6 +15,10 @@ from store import archive_path, connect, ingest, metadata, parse_date, set_metad
 from keyboard_store import begin as keyboard_begin, delete_device as keyboard_delete, manage as keyboard_manage, record as keyboard_record
 from keyboard_reports import query as keyboard_query
 from pointing_store import catalog as pointing_catalog, manage as pointing_manage, record as pointing_record
+from pointing_metrics import set_dpi
+from pointing_reports import query as pointing_query
+from screen_reports import query as screen_query
+from screen_store import record as screen_record
 from device_registry import manage as device_manage
 from device_presence import observe as device_observe, catalog as device_catalog
 from transfer import backup, export_csv, restore, clear_archive
@@ -40,6 +44,8 @@ def execute(db, request):
                   "keyboard_record": keyboard_record, "keyboard_query": keyboard_query,
                   "keyboard_delete": keyboard_delete, "keyboard_rename": keyboard_manage, "keyboard_merge": keyboard_manage, "keyboard_unmerge": keyboard_manage,
                   "pointing_catalog": pointing_catalog, "pointing_record": pointing_record,
+                  "pointing_query": pointing_query, "pointing_dpi": set_dpi,
+                  "screen_record": screen_record, "screen_query": screen_query,
                   "pointing_rename": pointing_manage, "pointing_merge": pointing_manage, "pointing_unmerge": pointing_manage}
     if operation in operations:
         return operations[operation](db, request)

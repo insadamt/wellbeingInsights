@@ -7,8 +7,8 @@ from device_store import name, opaque
 TABLES = ("device_entities", "device_links", "device_connections", "device_interfaces", "device_legacy_sources", "device_observer")
 SCHEMA = (
     """CREATE TABLE device_entities(id TEXT PRIMARY KEY, name TEXT NOT NULL,
-       kind TEXT NOT NULL CHECK(kind IN ('keyboard','mouse','touchpad')))""",
-    """CREATE TABLE device_links(scope TEXT NOT NULL CHECK(scope IN ('keyboard','pointing')),
+       kind TEXT NOT NULL CHECK(kind IN ('keyboard','mouse','touchpad','screen')))""",
+    """CREATE TABLE device_links(scope TEXT NOT NULL CHECK(scope IN ('keyboard','pointing','screen')),
        source TEXT NOT NULL, device TEXT NOT NULL REFERENCES device_entities(id),
        PRIMARY KEY(scope,source)) WITHOUT ROWID""",
     """CREATE TABLE device_connections(id TEXT PRIMARY KEY, name TEXT NOT NULL, transport TEXT NOT NULL,
@@ -25,8 +25,8 @@ SCHEMA = (
 
 
 def kind(value):
-    if value not in ("keyboard", "mouse", "touchpad"):
-        raise ValueError("Choose Keyboard, Mouse, or Touchpad")
+    if value not in ("keyboard", "mouse", "touchpad", "screen"):
+        raise ValueError("Choose Keyboard, Mouse, Touchpad, or Screen")
     return value
 
 
@@ -65,18 +65,18 @@ def migrate_legacy(db):
 HARDWARE_TABLES = ("device_hardware", "device_history", "device_evidence")
 HARDWARE_SCHEMA = (
     """CREATE TABLE device_hardware(id TEXT PRIMARY KEY, name TEXT NOT NULL,
-       kind TEXT NOT NULL CHECK(kind IN ('keyboard','mouse','touchpad')),
+       kind TEXT NOT NULL CHECK(kind IN ('keyboard','mouse','touchpad','screen')),
        transport TEXT NOT NULL CHECK(transport IN ('usb','bluetooth','unknown')),
        device TEXT REFERENCES device_entities(id), original_device TEXT REFERENCES device_entities(id),
        legacy INTEGER NOT NULL DEFAULT 0 CHECK(legacy IN (0,1)),
        present INTEGER NOT NULL DEFAULT 0 CHECK(present IN (0,1)), last_seen TEXT,
        CHECK((device IS NULL)=(original_device IS NULL)))""",
     "CREATE INDEX device_hardware_owner ON device_hardware(device,id)",
-    """CREATE TABLE device_history(scope TEXT NOT NULL CHECK(scope IN ('keyboard','pointing')),
+    """CREATE TABLE device_history(scope TEXT NOT NULL CHECK(scope IN ('keyboard','pointing','screen')),
        source TEXT NOT NULL, hardware TEXT NOT NULL REFERENCES device_hardware(id),
        reader INTEGER NOT NULL DEFAULT 0 CHECK(reader IN (0,1)), PRIMARY KEY(scope,source)) WITHOUT ROWID""",
     "CREATE INDEX device_history_hardware ON device_history(hardware,scope,source)",
-    """CREATE TABLE device_evidence(scope TEXT NOT NULL CHECK(scope IN ('keyboard','pointing')),
+    """CREATE TABLE device_evidence(scope TEXT NOT NULL CHECK(scope IN ('keyboard','pointing','screen')),
        source TEXT NOT NULL, hardware TEXT NOT NULL REFERENCES device_hardware(id),
        PRIMARY KEY(scope,source,hardware)) WITHOUT ROWID""",
 )
@@ -102,6 +102,21 @@ def approved(db):
         WHERE h.scope='keyboard' AND h.reader=1 AND e.kind='keyboard' ORDER BY source""")]
 
 
+def approved_pointers(db):
+    return [row[0] for row in db.execute("""SELECT source FROM device_history h
+        JOIN device_hardware m ON m.id=h.hardware
+        JOIN device_entities e ON e.id=m.device
+        WHERE h.scope='pointing' AND h.reader=1 AND e.kind IN ('mouse','touchpad')
+        ORDER BY source""")]
+
+
+def chosen_kind(request, detected):
+    selected = kind(request.get("kind", detected))
+    if (selected == "screen") != (detected == "screen"):
+        raise ValueError("Screens and physical input devices use different activity")
+    return selected
+
+
 def membership(db, device):
     return ",".join(row[0] for row in db.execute(
         "SELECT id FROM device_hardware WHERE device=? ORDER BY id", (device,)))
@@ -119,11 +134,15 @@ def add_device(db, request):
     hardware = opaque(request["hardware"])
     row = db.execute("""SELECT kind FROM device_hardware
         WHERE id=? AND device IS NULL AND present=1 AND legacy=0""", (hardware,)).fetchone()
-    observer = db.execute("SELECT 1 FROM device_observer WHERE slot=1 AND available=1 AND session=?",
-                          (request["session"],)).fetchone()
+    if row and row["kind"] == "screen":
+        observer = db.execute("SELECT 1 FROM screen_receipt WHERE slot=1 AND available=1 AND session=?",
+                              (request.get("screen_session"),)).fetchone()
+    else:
+        observer = db.execute("SELECT 1 FROM device_observer WHERE slot=1 AND available=1 AND session=?",
+                              (request.get("session"),)).fetchone()
     if not row or not observer:
         raise ValueError("Device is no longer available to add")
-    identifier = create_entity(db, request["name"], request.get("kind", row["kind"]))
+    identifier = create_entity(db, request["name"], chosen_kind(request, row["kind"]))
     db.execute("UPDATE device_hardware SET device=?,original_device=? WHERE id=?", (identifier, identifier, hardware))
     return identifier
 
@@ -183,6 +202,8 @@ def delete_device_history(db, device_id):
         (SELECT id FROM device_hardware WHERE device=?) AND reader=0""", (device_id,))
     db.execute("DELETE FROM device_evidence WHERE hardware IN (SELECT id FROM device_hardware WHERE device=?)",
                (device_id,))
+    db.execute("DELETE FROM pointing_dpi WHERE hardware IN (SELECT id FROM device_hardware WHERE device=?)", (device_id,))
+    db.execute("DELETE FROM screen_sources WHERE id IN (SELECT id FROM device_hardware WHERE device=? AND kind='screen')", (device_id,))
     # Retain current detections so connected hardware can be added again with zero activity.
     db.execute("UPDATE device_hardware SET device=NULL,original_device=NULL,last_seen=NULL WHERE device=?",
                (device_id,))
@@ -204,7 +225,7 @@ def manage(db, request):
             identifier = device["id"]
             if operation == "device_update":
                 db.execute("UPDATE device_entities SET name=?,kind=? WHERE id=?",
-                           (name(request["name"], device_name="device"), kind(request.get("kind", device["kind"])), identifier))
+                           (name(request["name"], device_name="device"), chosen_kind(request, device["kind"]), identifier))
             elif operation == "device_separate":
                 identifier = separate_device(db, device, request)
             elif operation == "device_delete":
@@ -218,4 +239,4 @@ def manage(db, request):
                 identifier = ""
             else:
                 raise ValueError("Unknown device action")
-    return {"selection": identifier, "approved": approved(db)}
+    return {"selection": identifier, "approved": approved(db), "approved_pointers": approved_pointers(db)}

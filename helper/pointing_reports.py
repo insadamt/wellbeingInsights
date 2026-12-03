@@ -1,0 +1,78 @@
+"""Report pointing activity for saved hardware, with DPI applied at the physical-source level."""
+
+from device_presence import catalog
+from device_store import opaque
+from peripheral_reports import bounds, bucket, comparison, series, window
+
+DEFAULT_DPI = 800
+SOURCES = """JOIN device_history h ON h.scope='pointing' AND h.source=p.source
+    JOIN device_hardware hardware ON hardware.id=h.hardware
+    JOIN device_entities e ON e.id=hardware.device
+    JOIN pointing_sources source ON source.id=p.source
+    LEFT JOIN pointing_dpi settings ON settings.hardware=hardware.id"""
+DISTANCE = f"CASE WHEN distance_observed=1 THEN CASE source.kind WHEN 'mouse' THEN counts*0.0254/COALESCE(dpi,{DEFAULT_DPI}) ELSE contact_mm/1000.0 END END"
+METRICS = {"clicks": "SUM(clicks)", "doubles": "SUM(doubles)", "counts": "SUM(CASE source.kind WHEN 'mouse' THEN CASE WHEN distance_observed=1 THEN counts END END)",
+           "distance": f"SUM({DISTANCE})", "active": "SUM(active_ms)/1000.0",
+           "scroll": "SUM(CASE WHEN vertical_observed=1 OR horizontal_observed=1 THEN up+down+leftward+rightward END)",
+           "up": "SUM(CASE WHEN vertical_observed=1 THEN up END)", "down": "SUM(CASE WHEN vertical_observed=1 THEN down END)",
+           "left": "SUM(CASE WHEN horizontal_observed=1 THEN leftward END)", "right": "SUM(CASE WHEN horizontal_observed=1 THEN rightward END)"}
+
+
+def selection(request):
+    predicate = ["e.kind IN ('mouse','touchpad')"]
+    args = []
+    if device := request.get("device"):
+        predicate.append("e.id=?")
+        args.append(opaque(device))
+    if request.get("device_kind") in ("mouse", "touchpad"):
+        predicate.append("e.kind=?")
+        args.append(request["device_kind"])
+    return " AND ".join(predicate), args
+
+
+def summarize(db, predicate, args, start, end):
+    selection = f" FROM pointing_hours p {SOURCES} WHERE {predicate} AND date BETWEEN ? AND ?"
+    arguments = (*args, str(start), str(end))
+    measurements = dict(db.execute("SELECT " + ",".join(f'{sql} AS "{key}"' for key, sql in METRICS.items())
+                                   + selection, arguments).fetchone())
+    clicks, active = measurements["clicks"], measurements["active"]
+    measurements["click_rate"] = clicks * 60 / active if active else None
+    if clicks is None:
+        measurements.update({"sessions": None, "average_session": None, "longest_session": None})
+    else:
+        count, average, longest = db.execute(f"""SELECT COUNT(*),AVG(duration)/1000.0,MAX(duration)/1000.0 FROM (
+            SELECT SUM(duration_ms) duration FROM pointing_sessions p {SOURCES}
+            WHERE {predicate} AND date BETWEEN ? AND ? GROUP BY p.source,lease,session)""", arguments).fetchone()
+        measurements.update({"sessions": count, "average_session": average, "longest_session": longest})
+    return measurements
+
+
+def query(db, request):
+    predicate, args = selection(request)
+    metric = request.get("metric", "clicks")
+    if metric not in METRICS:
+        raise ValueError("Invalid pointing metric")
+    source = f"pointing_hours p {SOURCES}"
+    kind, start, end, before, before_end = bounds(db, request, source, predicate, args)
+    current = summarize(db, predicate, args, start, end)
+    previous = summarize(db, predicate, args, before, before_end) if before else None
+    date_bucket = bucket(kind, start, end)
+    dates = (*args, str(start), str(end))
+    values = db.execute(f"""SELECT {date_bucket},{METRICS[metric]} FROM {source}
+        WHERE {predicate} AND date BETWEEN ? AND ? GROUP BY 1""", dates)
+    buttons = dict(db.execute(f"""SELECT code,SUM(clicks) FROM pointing_buttons p {SOURCES}
+        WHERE {predicate} AND date BETWEEN ? AND ? GROUP BY code""", dates))
+    incomplete_distance = db.execute(f"""SELECT 1 FROM {source} WHERE {predicate}
+        AND date BETWEEN ? AND ? AND distance_observed=0 LIMIT 1""", dates).fetchone()
+    devices = [device for device in catalog(db, request)["devices"] if device["kind"] in ("mouse", "touchpad")]
+    for device in devices:
+        statuses = {item["status"] for item in device["identities"]}
+        device["status"] = "connected" if "connected" in statuses else "unavailable" if "unavailable" in statuses else "disconnected"
+    settings = [dict(row) for row in db.execute("""SELECT h.id,h.name,COALESCE(p.dpi,?) dpi,p.dpi IS NOT NULL configured
+        FROM device_hardware h JOIN device_entities e ON e.id=h.device
+        LEFT JOIN pointing_dpi p ON p.hardware=h.id WHERE h.kind='mouse' AND e.kind IN ('mouse','touchpad')
+        AND (?='' OR e.id=?) AND ?<>'touchpad' ORDER BY h.name,h.id""",
+        (DEFAULT_DPI, request.get("device", ""), request.get("device", ""), request.get("device_kind") or ""))]
+    return {"current": window(start, end), "metrics": current, "previous": previous,
+            "delta": comparison(current, previous), "timeline": series(values, start, end, kind),
+            "buttons": buttons, "distance_partial": current["distance"] is not None and bool(incomplete_distance), "devices": devices, "settings": settings, "request_token": request.get("request_token")}

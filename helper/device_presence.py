@@ -1,8 +1,9 @@
 """Reconcile collector observations with saved hardware and expose a device-level catalog."""
 
 import datetime as dt
+import json
 
-from device_registry import approved, kind
+from device_registry import approved, approved_pointers, kind
 from device_store import integer, name, opaque
 
 TRANSPORTS = ("usb", "bluetooth", "unknown")
@@ -29,7 +30,7 @@ def identities(values):
 def record_observations(db, connections, now):
     if not isinstance(connections, list) or len(connections) > 256:
         raise ValueError("Invalid device inventory")
-    present, reader_map = set(), {}
+    present, reader_map, pointer_map = set(), {}, {}
     for connection in connections:
         identifier = opaque(connection["id"])
         if identifier in present or connection["transport"] not in TRANSPORTS:
@@ -42,6 +43,8 @@ def record_observations(db, connections, now):
                     kind=excluded.kind,present=1,
                     last_seen=MAX(COALESCE(device_hardware.last_seen,excluded.last_seen),excluded.last_seen)
                     """, (identifier, label, device_kind, connection["transport"], now))
+        if device_kind == "screen":
+            raise ValueError("Unexpected display in physical device inventory")
         keyboard = device_kind == "keyboard"
         readers = identities(connection["sources"])
         if not keyboard and readers:
@@ -52,6 +55,10 @@ def record_observations(db, connections, now):
         if reader_map.keys() & readers:
             raise ValueError("A reader cannot belong to multiple devices")
         reader_map.update(dict.fromkeys(readers, identifier))
+        pointers = identities(connection.get("pointing_sources", []))
+        if pointer_map.keys() & pointers:
+            raise ValueError("A pointer reader cannot belong to multiple devices")
+        pointer_map.update(dict.fromkeys(pointers, identifier))
         scoped_evidence = {
             "keyboard": readers | identities(connection["previous"] if keyboard else alternate.get("previous", [])),
             "pointing": identities(connection.get("pointing_previous", []) if keyboard else connection["previous"]),
@@ -72,7 +79,14 @@ def record_observations(db, connections, now):
     for row in db.execute("SELECT source FROM device_history WHERE scope='keyboard' AND reader=1").fetchall():
         if row["source"] not in reader_map:
             db.execute("UPDATE device_history SET reader=0 WHERE scope='keyboard' AND source=?", (row["source"],))
-    for row in db.execute("SELECT id FROM device_hardware WHERE present=1").fetchall():
+    for source, identifier in pointer_map.items():
+        db.execute("""INSERT INTO device_history(scope,source,hardware,reader) VALUES('pointing',?,?,1)
+            ON CONFLICT(scope,source) DO UPDATE SET reader=1 WHERE hardware=excluded.hardware""",
+            (source, identifier))
+    for row in db.execute("SELECT source FROM device_history WHERE scope='pointing' AND reader=1").fetchall():
+        if row["source"] not in pointer_map:
+            db.execute("UPDATE device_history SET reader=0 WHERE scope='pointing' AND source=?", (row["source"],))
+    for row in db.execute("SELECT id FROM device_hardware WHERE present=1 AND kind<>'screen'").fetchall():
         if row["id"] not in present:
             db.execute("UPDATE device_hardware SET present=0 WHERE id=?", (row["id"],))
 
@@ -107,13 +121,13 @@ def observe(db, request):
         db.execute("BEGIN IMMEDIATE")
         previous = db.execute("SELECT * FROM device_observer WHERE slot=1").fetchone()
         if previous and previous["session"] == session and sequence <= previous["sequence"]:
-            return {"approved": approved(db), "changed": False}
+            return {"approved": approved(db), "approved_pointers": approved_pointers(db), "changed": False}
         if available:
             record_observations(db, request["connections"], now)
         db.execute("""INSERT INTO device_observer VALUES(1,?,?,?,?) ON CONFLICT(slot)
             DO UPDATE SET session=excluded.session,sequence=excluded.sequence,
             observed_at=excluded.observed_at,available=excluded.available""", (session, sequence, now, int(available)))
-    return {"approved": approved(db), "changed": True}
+    return {"approved": approved(db), "approved_pointers": approved_pointers(db), "changed": True}
 
 
 # ============================================================
@@ -134,12 +148,16 @@ def status_for(present, legacy, available):
 
 def catalog(db, request):
     available = observations_available(db, request.get("session"))
+    screen_available = bool(db.execute("SELECT 1 FROM screen_receipt WHERE available=1 AND session=?",
+                                       (request.get("screen_session"),)).fetchone())
     saved, detections = {}, []
-    for row in db.execute("""SELECT h.*,e.name friendly,e.kind selected_kind FROM device_hardware h
-        LEFT JOIN device_entities e ON e.id=h.device ORDER BY h.id"""):
-        status = status_for(row["present"], row["legacy"], available)
+    for row in db.execute("""SELECT h.*,e.name friendly,e.kind selected_kind,s.metadata screen_metadata FROM device_hardware h
+        LEFT JOIN device_entities e ON e.id=h.device LEFT JOIN screen_sources s ON s.id=h.id ORDER BY h.id"""):
+        status = status_for(row["present"], row["legacy"], screen_available if row["kind"] == "screen" else available)
         identity = {"id": row["id"], "name": row["name"], "kind": row["kind"], "transport": row["transport"],
                     "status": status, "last_seen": row["last_seen"]}
+        if row["screen_metadata"]:
+            identity["connector"] = json.loads(row["screen_metadata"])["connector"]
         if row["device"]:
             device = saved.setdefault(row["device"], {"id": row["device"], "name": row["friendly"],
                                        "kind": row["selected_kind"], "identities": []})

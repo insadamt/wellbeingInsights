@@ -42,7 +42,7 @@ def restore(db, data, version):
                     name(value, device_name="device")
                 elif key == "kind":
                     kind(value)
-                elif key == "scope" and value not in ("keyboard", "pointing"):
+                elif key == "scope" and value not in ("keyboard", "pointing", "screen"):
                     raise ValueError("Invalid source scope")
                 elif key == "user_transport" and value not in ("", "usb", "dongle"):
                     raise ValueError("Invalid connection mode")
@@ -55,7 +55,7 @@ def restore(db, data, version):
             db.execute(f"INSERT INTO {table}({','.join(columns)}) VALUES({','.join('?' for _ in columns)})",
                        [row[column] for column in columns])
     if version >= 9 and db.execute("""SELECT 1 FROM device_history
-        WHERE reader=1 AND scope<>'keyboard'
+        WHERE reader=1 AND scope NOT IN ('keyboard','pointing')
         UNION ALL SELECT 1 FROM device_evidence e
         LEFT JOIN device_history h USING(scope,source) LEFT JOIN device_hardware m ON m.id=h.hardware
         JOIN device_hardware target ON target.id=e.hardware

@@ -1,5 +1,7 @@
 """Persist the Rust collector's pointing identities in the shared archive and reuse device management."""
 
+from contextlib import nullcontext
+
 from device_store import integer, manage as manage_devices, name, opaque
 
 TABLES = ("pointing_groups", "pointing_sources")
@@ -21,12 +23,13 @@ def device_name(value, optional=False):
     return name(value, optional=optional, device_name="pointing device")
 
 
-def record(db, request):
-    devices = request["devices"]
+def record(db, devices, *, transactional=True):
+    if isinstance(devices, dict):
+        devices = devices["devices"]
     if not isinstance(devices, list):
         raise ValueError("Invalid pointing device inventory")
     changed = False
-    with db:
+    with db if transactional else nullcontext():
         for entry in devices:
             identifier, kind = opaque(entry["id"]), device_kind(entry["kind"])
             # Drop device-supplied format characters that are unsuitable for an archive label.

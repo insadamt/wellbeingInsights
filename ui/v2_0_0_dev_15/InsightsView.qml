@@ -46,12 +46,13 @@ DashTabComponent {
     property bool resetting: false
     property int sectionDirection: 1
     property string currentSection: "insights"
-    readonly property string currentArea: ["manageDevices", "keyboard", "pointing"].includes(currentSection) ? "devices"
+    readonly property string currentArea: ["manageDevices", "keyboard", "pointing", "screens"].includes(currentSection) ? "devices"
         : ["archive", "tracking"].includes(currentSection) ? "settings" : "wellbeing"
     property string wellbeingSection: "insights"
     property string devicesSection: "keyboard"
     property bool deviceManagerVisited: false
     property bool pointingVisited: false
+    property bool screensVisited: false
     property string settingsSection: "archive"
     property bool keyboardVisited: false
     property bool appsVisited: false
@@ -169,7 +170,7 @@ DashTabComponent {
         navigate(area === "wellbeing" ? wellbeingSection : area === "devices" ? devicesSection : settingsSection);
     }
     function navigate(section) {
-        const sections = ["insights", "apps", "manageDevices", "keyboard", "pointing", "archive", "tracking"];
+        const sections = ["insights", "apps", "manageDevices", "keyboard", "pointing", "screens", "archive", "tracking"];
         if (section === currentSection || !sections.includes(section)) return;
         sectionDirection = sections.indexOf(section) > sections.indexOf(currentSection) ? 1 : -1;
         navigation.cancelEditor();
@@ -180,6 +181,7 @@ DashTabComponent {
         if (currentArea === "devices") devicesSection = section;
         if (section === "manageDevices") deviceManagerVisited = true;
         if (section === "pointing") pointingVisited = true;
+        if (section === "screens") screensVisited = true;
         if (section === "keyboard") keyboardVisited = true;
         if (section === "apps") appsVisited = true;
         if (section === "archive") archiveVisited = true;
@@ -194,14 +196,19 @@ DashTabComponent {
     property string activitySection: ""
     property string keyboardActivityId: ""
     property string pointingActivityId: ""
+    property string screenActivityId: ""
     function openDeviceActivity(device) {
         if (!device?.id) return;
-        const section = device.kind === "keyboard" ? "keyboard" : "pointing";
+        const section = device.kind === "keyboard" ? "keyboard" : device.kind === "screen" ? "screens" : "pointing";
         if (section === "keyboard") {
             keyboardActivityId = "device:" + device.id;
             if (keyboardPage.page) keyboardPage.page.deviceId = keyboardActivityId;
+        } else if (section === "screens") {
+            screenActivityId = device.id;
+            if (screensPage.page) screensPage.page.deviceId = screenActivityId;
         } else {
             pointingActivityId = device.id;
+            if (pointingPage.page) pointingPage.page.deviceId = pointingActivityId;
         }
         navigate(section);
         activitySection = section;
@@ -218,6 +225,8 @@ DashTabComponent {
         if (navigation.editorOpen) { navigation.cancelEditor(); return true; }
         if (currentSection === "manageDevices") return deviceManager.page?.handleEscape() ?? false;
         if (currentSection === "keyboard" && keyboardPage.page?.handleEscape()) return true;
+        if (currentSection === "pointing" && pointingPage.page?.handleEscape()) return true;
+        if (currentSection === "screens" && screensPage.page?.handleEscape()) return true;
         if (currentSection === activitySection) return returnToDeviceDetails();
         if (currentSection === "tracking") return false;
         if (currentSection === "apps") return appsPage.page?.handleEscape() ?? false;
@@ -455,10 +464,22 @@ DashTabComponent {
             anchors.fill: parent
             active: root.pointingVisited
             visible: root.currentSection === "pointing"
+            onLoaded: if (root.pointingActivityId) page.deviceId = root.pointingActivityId
             sourceComponent: PointingPage {
                 controller: root.controller
-                deviceId: root.activitySection === "pointing" ? root.pointingActivityId : ""
                 live: root.live && root.currentSection === "pointing"
+            }
+        }
+        Loader {
+            id: screensPage
+            readonly property ScreensPage page: item as ScreensPage
+            anchors.fill: parent
+            active: root.screensVisited
+            visible: root.currentSection === "screens"
+            onLoaded: if (root.screenActivityId) page.deviceId = root.screenActivityId
+            sourceComponent: ScreensPage {
+                controller: root.controller
+                live: root.live && root.currentSection === "screens"
             }
         }
         Loader {

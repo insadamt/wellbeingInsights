@@ -31,7 +31,7 @@ Column {
     DDropdown {
         objectName: "digitalActivityDeviceType"
         width: parent.width
-        visible: root.deviceKind !== ""
+        visible: root.deviceKind !== "" && root.deviceKind !== "screen"
         enabled: visible && !root.busy
         text: I18n.trFor("wellbeingInsights", "Device type")
         focusPolicy: Qt.StrongFocus

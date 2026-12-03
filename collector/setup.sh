@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs or removes the root-owned keyboard companion. Run Cargo as an ordinary user before setup.
+# Installs or removes the root-owned keyboard and pointing companion. Run Cargo as an ordinary user before setup.
 
 set -eu
 collector=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
