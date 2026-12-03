@@ -41,7 +41,7 @@ Column {
         spacing: Theme.spacingS
         Repeater {
             model: [
-                {label: "Connections", icon: "wifi", value: root.summary.connections ?? "—"},
+                {label: "Sessions", icon: "wifi", value: root.summary.sessions ?? "—"},
                 {label: "Average session", icon: "schedule", value: Format.duration(root.summary.average_ms)},
                 {label: "Longest session", icon: "timer", value: Format.duration(root.summary.longest_ms)},
                 {label: "Received", icon: "download", value: Format.bytes(root.summary.rx)},
