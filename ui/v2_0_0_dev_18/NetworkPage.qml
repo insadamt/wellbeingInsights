@@ -4,7 +4,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import "Presentation.js" as Dates
-import "NetworkFormat.js" as Format
+import "NetworkFormatDecimal.js" as Format
 
 Item {
     id: root

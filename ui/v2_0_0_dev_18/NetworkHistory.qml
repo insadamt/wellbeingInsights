@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import "NetworkFormat.js" as Format
+import "NetworkFormatDecimal.js" as Format
 
 Column {
     id: root

@@ -4,11 +4,11 @@
 
 function bytes(value, speed = false) {
     if (value === null || value === undefined) return "—";
-    const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+    const units = ["B", "KB", "MB", "GB", "TB", "PB", "EB"];
     let amount = Math.abs(Number(value));
     let index = 0;
-    while (amount >= 1024 && index < units.length - 1) {
-        amount /= 1024;
+    while (amount >= 1000 && index < units.length - 1) {
+        amount /= 1000;
         index++;
     }
     return (value < 0 ? "−" : "") + amount.toLocaleString(Qt.locale(), "f", index && amount < 100 ? 1 : 0)
