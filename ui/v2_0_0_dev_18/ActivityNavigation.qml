@@ -1,4 +1,4 @@
-// Centered switch for the two primary areas; keeps Settings separate at the edge.
+// Centered switch for the three primary areas; keeps Settings separate at the edge.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -10,10 +10,10 @@ Item {
     signal areaRequested(string area)
     implicitHeight: Math.max(tabs.height, settings.height)
     readonly property real segmentHeight: Theme.buttonHeightXS
-    readonly property real labelWidth: Math.ceil(Math.max(wellbeingLabel.implicitWidth, devicesLabel.implicitWidth))
+    readonly property real labelWidth: Math.ceil(Math.max(wellbeingLabel.implicitWidth, devicesLabel.implicitWidth, networkLabel.implicitWidth))
     readonly property real segmentPadding: Theme.spacingS + 2
     readonly property real segmentIconSize: Theme.iconSizeSmall
-    readonly property real idealWidth: 2 * (labelWidth + segmentIconSize + Theme.spacingXS + 2 * segmentPadding) + 3 * Theme.spacingXS
+    readonly property real idealWidth: 3 * (labelWidth + segmentIconSize + Theme.spacingXS + 2 * segmentPadding) + 4 * Theme.spacingXS
     readonly property real edgeReserve: settings.width + Theme.spacingM
 
     StyledText {
@@ -27,6 +27,14 @@ Item {
         id: devicesLabel
         visible: false
         text: I18n.trFor("wellbeingInsights", "Devices")
+        font.pixelSize: Theme.fontSizeMedium
+        font.weight: Theme.fontWeightMedium
+    }
+
+    StyledText {
+        id: networkLabel
+        visible: false
+        text: I18n.trFor("wellbeingInsights", "Network")
         font.pixelSize: Theme.fontSizeMedium
         font.weight: Theme.fontWeightMedium
     }
@@ -47,7 +55,7 @@ Item {
             anchors.margins: Theme.spacingXS
             spacing: Theme.spacingXS
             layoutDirection: I18n.isRtl ? Qt.RightToLeft : Qt.LeftToRight
-            readonly property real segmentWidth: Math.max(0, (width - spacing) / 2)
+            readonly property real segmentWidth: Math.max(0, (width - 2 * spacing) / 3)
             readonly property bool iconOnly: segmentWidth + 0.5 < root.labelWidth + root.segmentIconSize + Theme.spacingXS + 2 * root.segmentPadding
 
             DButton {
@@ -67,8 +75,8 @@ Item {
                 Accessible.role: Accessible.PageTab
                 Accessible.name: I18n.trFor("wellbeingInsights", "Wellbeing")
                 Accessible.selected: root.area === "wellbeing"
-                Keys.onRightPressed: devices.forceActiveFocus()
-                Keys.onLeftPressed: devices.forceActiveFocus()
+                Keys.onRightPressed: (I18n.isRtl ? network : devices).forceActiveFocus()
+                Keys.onLeftPressed: (I18n.isRtl ? devices : network).forceActiveFocus()
                 onClicked: root.areaRequested("wellbeing")
             }
             DButton {
@@ -88,9 +96,30 @@ Item {
                 Accessible.role: Accessible.PageTab
                 Accessible.name: I18n.trFor("wellbeingInsights", "Devices")
                 Accessible.selected: root.area === "devices"
-                Keys.onRightPressed: wellbeing.forceActiveFocus()
-                Keys.onLeftPressed: wellbeing.forceActiveFocus()
+                Keys.onRightPressed: (I18n.isRtl ? wellbeing : network).forceActiveFocus()
+                Keys.onLeftPressed: (I18n.isRtl ? network : wellbeing).forceActiveFocus()
                 onClicked: root.areaRequested("devices")
+            }
+            DButton {
+                id: network
+                objectName: "digitalActivityNetworkTab"
+                width: segments.segmentWidth
+                buttonHeight: root.segmentHeight
+                iconSize: root.segmentIconSize
+                horizontalPadding: root.segmentPadding
+                radius: Math.max(0, tabs.radius - Theme.spacingXS)
+                iconName: "wifi"
+                text: segments.iconOnly ? "" : networkLabel.text
+                variant: root.area === "network" ? "tonal" : "text"
+                backgroundColor: root.area === "network" ? Theme.withAlpha(Theme.surfaceText, 0.14) : "transparent"
+                textColor: root.area === "network" ? Theme.surfaceText : Theme.surfaceVariantText
+                tooltipText: segments.iconOnly ? Accessible.name : ""
+                Accessible.role: Accessible.PageTab
+                Accessible.name: networkLabel.text
+                Accessible.selected: root.area === "network"
+                Keys.onRightPressed: (I18n.isRtl ? devices : wellbeing).forceActiveFocus()
+                Keys.onLeftPressed: (I18n.isRtl ? wellbeing : devices).forceActiveFocus()
+                onClicked: root.areaRequested("network")
             }
         }
     }

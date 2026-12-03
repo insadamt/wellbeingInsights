@@ -21,6 +21,7 @@ from screen_reports import query as screen_query
 from screen_store import record as screen_record
 from device_registry import manage as device_manage
 from device_presence import observe as device_observe, catalog as device_catalog
+from network_reports import manage_group as network_manage, query as network_query
 from transfer import backup, export_csv, restore, clear_archive
 
 
@@ -46,6 +47,7 @@ def execute(db, request):
                   "pointing_catalog": pointing_catalog, "pointing_record": pointing_record,
                   "pointing_query": pointing_query, "pointing_dpi": set_dpi,
                   "screen_record": screen_record, "screen_query": screen_query,
+                  "network_query": network_query, "network_group_save": network_manage, "network_group_remove": network_manage,
                   "pointing_rename": pointing_manage, "pointing_merge": pointing_manage, "pointing_unmerge": pointing_manage}
     if operation in operations:
         return operations[operation](db, request)

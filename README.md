@@ -1,6 +1,6 @@
 # Digital Activity
 
-A DMS plugin for permanent screen time, app openings, and app switches, with period comparisons and a shared app catalog. It depends on **DMS 2.1.2+**, its Digital Wellbeing tracking service, and **Python 3.10+ with standard-library SQLite**. DMS hosts the dashboard and desktop window and must remain running. The plugin makes no network requests or telemetry submissions.
+A DMS plugin for screen time, app activity, devices, and network traffic, with local history and period comparisons. It depends on **DMS 2.1.2+**, its Digital Wellbeing tracking service, and **Python 3.10+ with standard-library SQLite**. DMS hosts the dashboard and desktop window and must remain running. The plugin makes no network requests or telemetry submissions.
 
 Previous screen-time releases were smoke-tested on **Hyprland and Sway** with DMS 2.1.2 on Arch Linux. Openings and switches require a compositor that exposes windows through Quickshell. See the manual checklist for v1.1.0 compositor acceptance.
 
@@ -39,7 +39,7 @@ Choose **Screen time**, **App openings**, or **App switches** in the dropdown be
 
 The **overview card** is smaller, adapts its number of app rows to available height, and opens the full window.
 
-The **desktop window** has **Wellbeing**, **Devices**, and a **Settings** gear. A contextual rail gives access to Insights and Apps, Keyboard, Pointing Devices, and Screens, or Archive and Tracking & limits. Each destination keeps its state during the visit, and the window title is shown once. Period/calendar controls appear only in their relevant context. General opening starts on **Today**, resetting calendar drafts, search, scroll position, and detail selection. An app-specific opening also selects Today and that app. Minimize/restore retains the current view.
+The **desktop window** has **Wellbeing**, **Devices**, and **Network**, with a separate **Settings** gear. The contextual rail shows the pages for each category. Each destination keeps its state during the visit, and the window title is shown once. Period/calendar controls appear only in their relevant context. General opening starts on **Today**, resetting calendar drafts, search, scroll position, and detail selection. An app-specific opening also selects Today and that app. Minimize/restore retains the current view.
 
 Only Today data is kept warm. The full window is created on demand and its UI is released after closing, trading some opening speed for lower retained resources. Minimized windows retain their state with chart rendering inactive. Closing any view leaves background archiving running.
 
@@ -129,6 +129,17 @@ The protocol-4 companion advertises support for pointing statistics. Open **Sett
 
 To load the already-built provider after signing into Hyprland, add its `hyprctl plugin load` command to your Hyprland startup configuration. The default path is `${XDG_DATA_HOME:-$HOME/.local/share}/digital-activity/hyprland-screens.so`. Rebuild after a Hyprland upgrade. See the [technical report and acceptance checklist](docs/peripheral-statistics-validation.md).
 
+## Network
+
+Open **Network** in the full Digital Activity window.
+
+- **Overview** shows physical-interface totals, live RX/TX rates, observed-period average and peak rates, a traffic chart, and the top networks by attributed bytes.
+- **Interfaces** shows physical and virtual links separately, including loopback, bridges, and VPN interfaces. Virtual traffic is excluded from the global total because the same traffic can pass through more than one interface.
+- **Connections** combines connections with identical Wi-Fi SSID bytes. **New group** combines selected networks under a name and icon. Open a group to see its members, edit it, view its history, or ungroup it. Membership changes apply to past statistics and preserve each member's sessions.
+- **History** shows Wi-Fi sessions with observed start and end, duration and attributed RX/TX. Filter by a network or group, or choose **All networks** for Wi-Fi sessions recorded on physical interfaces. Connection counts represent observed starts. A session already active when tracking begins still contributes measured duration and traffic.
+
+Network uses Linux link counters and Wi-Fi association events while the plugin is loaded, including with the window closed. It runs as the desktop user and needs no device collector, NetworkManager, or packet capture. An SSID is stored locally when the kernel provides it, including in a JSON backup. Network records begin when the plugin first observes activity. Gaps and unsafe counter transitions appear as missing data. Connection history covers Wi-Fi associations. Ethernet activity is available in Overview and Interfaces.
+
 ## Archive, snapshots, and data controls
 
 The archive lives at `$XDG_STATE_HOME/dms/plugins/wellbeingInsights/archive.sqlite3`, normally `~/.local/state/dms/plugins/wellbeingInsights/archive.sqlite3`. Catalog icons live in the adjacent `icons/` directory. Plugin updates preserve this state. No records expire automatically.
@@ -145,12 +156,12 @@ CSV has its own period/calendar selection inside Archive, initially seeded from 
 
 The available actions are:
 
-- **Save JSON backup:** version-10 JSON includes pointing aggregates, per-mouse DPI, screen aggregates, heatmaps, device ownership, Keyboard history, Wellbeing data, and icon assets. An existing destination is replaced atomically.
-- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–9 remain accepted. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Historical hold data is retained in version 8 or later. Legacy pointing identities require version 6. User-confirmed assignments and connection timing require version 7. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
+- **Save JSON backup:** version-11 JSON includes Network history and groups, pointing aggregates, per-mouse DPI, screen aggregates, heatmaps, device ownership, Keyboard history, Wellbeing data, and icon assets. An existing destination is replaced atomically.
+- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–10 remain accepted and have no Network history. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Historical hold data is retained in version 8 or later. Legacy pointing identities require version 6. User-confirmed assignments and connection timing require version 7. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
 - **Export selected period as CSV:** exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
-- **Clear plugin archive:** confirmation deletes usage, catalog, combinations, snapshots, and managed icons. DMS history and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync.
+- **Clear plugin archive:** confirmation deletes usage, catalog, combinations, Network records, snapshots, and managed icons. DMS history and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync.
 
-The first helper operation upgrades schemas 1–9 to schema 10 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
+The first helper operation upgrades schemas 1–10 to schema 11 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
 
 ## Limits
 
@@ -161,7 +172,7 @@ The first helper operation upgrades schemas 1–9 to schema 10 transactionally a
 - Previously removed apps whose metadata was never captured may show a raw ID/generic icon. App metadata is based on available local desktop/AppStream information and may need manual review.
 - Local PNG/SVG/WebP/JPEG/ICO/XPM icon files up to 1 MiB are preserved. Unresolved provider-only, missing, oversized, or unsupported icon assets use the live/generic fallback. Backups validate checksums and reject external/active SVG resources.
 - DMS already combines applications that report the same raw ID; this plugin cannot separate historical usage that the upstream aggregate has already collapsed.
-- Hourly timelines, website activity, and individual sessions remain unavailable.
+- Website activity and individual app sessions remain unavailable.
 
 ## Verification
 
@@ -170,8 +181,9 @@ python3 -m unittest discover -s tests -v
 QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
+python3 tests/check_network_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_17/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_18/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
@@ -206,5 +218,16 @@ Version 0.8.1's navigation/resource regression ran 100 open/close cycles and ten
 - [ ] Back up/restore version-2 metadata/icons, restore a legacy backup, export CSV, and clear only an isolated archive.
 - [ ] Check idle CPU and memory across repeated dashboard/window use with the process monitor closed.
 - [ ] Confirm launcher behavior, background archiving, DMS limit settings/notifications, and offline saved history.
+
+### Network manual acceptance
+
+Use a disposable archive for restore and clear checks.
+
+- [ ] Open Network at narrow and wide widths. Check all four pages, desktop keyboard focus, dark and light themes, shared periods, and return to Wellbeing and Devices.
+- [ ] Transfer a known amount of data with Wi-Fi or Ethernet. Compare the physical link counters and Network RX/TX, then repeat through a VPN or bridge and verify the virtual link has its own totals. Check idle, live, average, and peak rates.
+- [ ] Switch between two access points sharing an SSID, then disconnect, reconnect, and join a different SSID. Check that a continuous roam stays in one session and that distinct SSIDs retain separate histories.
+- [ ] Group two measured SSIDs, change the group icon or membership, then ungroup. Compare the historical totals for the group, each member, and All networks.
+- [ ] Unplug and reconnect an adapter, suspend and resume, and restart DMS while associated. Check for counter spikes, duplicated connections, and gaps. Verify collection continues when the window closes.
+- [ ] Restore a Network backup and a version-10 backup into the disposable archive. Clear the archive and check that previous Network data stays cleared as new measurements arrive.
 
 Implementation details and measured results are in [the architecture document](docs/architecture.md).

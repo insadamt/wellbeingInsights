@@ -77,6 +77,6 @@ class PointingArchiveTests(unittest.TestCase):
                 old.execute(f"DROP TABLE {table}")
             old.executescript("DROP TABLE pointing_sources; DROP TABLE pointing_groups; PRAGMA user_version=5;")
         with closing(connect(legacy)) as upgraded:
-            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 10)
+            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 11)
             self.assertEqual(upgraded.execute("SELECT id FROM keyboard_sources").fetchone()[0], "d" * 64)
             self.assertEqual(execute(upgraded, {"operation": "pointing_catalog"})["devices"], [])

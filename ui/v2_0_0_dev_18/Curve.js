@@ -6,7 +6,7 @@ function segments(buckets, width, height, maximum, padding, today) {
     let group = [];
     for (let i = 0; i < buckets.length; i++) {
         const bucket = buckets[i];
-        const date = bucket.date.length === 7 ? bucket.date + "-01" : bucket.date;
+        const date = bucket.day ?? (bucket.date.length === 7 ? bucket.date + "-01" : bucket.date);
         if (!bucket.observed_days || date > today) {
             if (group.length) result.push(group);
             group = [];

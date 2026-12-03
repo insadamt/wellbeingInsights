@@ -47,12 +47,15 @@ DashTabComponent {
     property int sectionDirection: 1
     property string currentSection: "insights"
     readonly property string currentArea: ["manageDevices", "keyboard", "pointing", "screens"].includes(currentSection) ? "devices"
+        : currentSection.startsWith("network") ? "network"
         : ["archive", "tracking"].includes(currentSection) ? "settings" : "wellbeing"
     property string wellbeingSection: "insights"
     property string devicesSection: "keyboard"
     property bool deviceManagerVisited: false
     property bool pointingVisited: false
     property bool screensVisited: false
+    property string networkSection: "networkOverview"
+    property bool networkVisited: false
     property string settingsSection: "archive"
     property bool keyboardVisited: false
     property bool appsVisited: false
@@ -107,6 +110,8 @@ DashTabComponent {
         wellbeingSection = "insights";
         settingsSection = "archive";
         devicesSection = "keyboard";
+        networkSection = "networkOverview";
+        networkVisited = false;
         appsPage.page?.resetForOpening();
         detailsOpen = false;
         clearApp();
@@ -167,10 +172,10 @@ DashTabComponent {
     }
     function switchArea(area) {
         if (currentArea === area) return;
-        navigate(area === "wellbeing" ? wellbeingSection : area === "devices" ? devicesSection : settingsSection);
+        navigate(area === "wellbeing" ? wellbeingSection : area === "devices" ? devicesSection : area === "network" ? networkSection : settingsSection);
     }
     function navigate(section) {
-        const sections = ["insights", "apps", "manageDevices", "keyboard", "pointing", "screens", "archive", "tracking"];
+        const sections = ["insights", "apps", "manageDevices", "keyboard", "pointing", "screens", "networkOverview", "networkInterfaces", "networkConnections", "networkHistory", "archive", "tracking"];
         if (section === currentSection || !sections.includes(section)) return;
         sectionDirection = sections.indexOf(section) > sections.indexOf(currentSection) ? 1 : -1;
         navigation.cancelEditor();
@@ -179,6 +184,7 @@ DashTabComponent {
         if (currentArea === "wellbeing") wellbeingSection = section;
         if (currentArea === "settings") settingsSection = section;
         if (currentArea === "devices") devicesSection = section;
+        if (currentArea === "network") { networkSection = section; networkVisited = true; }
         if (section === "manageDevices") deviceManagerVisited = true;
         if (section === "pointing") pointingVisited = true;
         if (section === "screens") screensVisited = true;
@@ -228,6 +234,7 @@ DashTabComponent {
         if (currentSection === "pointing" && pointingPage.page?.handleEscape()) return true;
         if (currentSection === "screens" && screensPage.page?.handleEscape()) return true;
         if (currentSection === activitySection) return returnToDeviceDetails();
+        if (currentArea === "network") return networkPage.item?.handleEscape() ?? false;
         if (currentSection === "tracking") return false;
         if (currentSection === "apps") return appsPage.page?.handleEscape() ?? false;
         if (currentSection === "archive") return archivePage.page?.handleEscape() ?? false;
@@ -488,6 +495,18 @@ DashTabComponent {
             sourceComponent: TrackingPage {
                 controller: root.controller
                 onWellbeingSettingsRequested: root.openSettings()
+            }
+        }
+        Loader {
+            id: networkPage
+            anchors.fill: parent
+            active: root.networkVisited
+            visible: root.currentArea === "network"
+            sourceComponent: NetworkPage {
+                controller: root.controller
+                live: root.live && root.currentArea === "network"
+                destination: root.networkSection.slice(7).toLowerCase()
+                onDestinationRequested: section => root.navigate(section)
             }
         }
         Loader {

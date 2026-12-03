@@ -12,6 +12,8 @@ DCard {
     objectName: "wellbeingUsageChart"
     property string pluginId: "wellbeingInsights"
     property string metric: "screen_time"
+    property var measurementFormatter: null
+    property bool drillDown: true
     property var buckets: []
     property string period: "week"
     property bool live: false
@@ -28,7 +30,7 @@ DCard {
     readonly property bool scrollable: (period === "custom" || period === "all") && buckets.length > 24
     readonly property string today: Format.dateKey(new Date())
     readonly property int recordedPoints: buckets.reduce((count, bucket) =>
-        count + (bucket.observed_days && (bucket.date.length === 7 ? bucket.date + "-01" : bucket.date) <= today ? 1 : 0), 0)
+        count + (bucket.observed_days && (bucket.day ?? (bucket.date.length === 7 ? bucket.date + "-01" : bucket.date)) <= today ? 1 : 0), 0)
     readonly property real plotHeight: Theme.fontSizeMedium * (recordedPoints < 2 ? 5.5 : width < Theme.fontSizeMedium * 42 ? 7.5 : 9)
     readonly property real yAxisWidth: Math.max(58, Theme.fontSizeSmall * 4.8)
     readonly property real pointPadding: Theme.spacingM
@@ -72,6 +74,7 @@ DCard {
         return ticks;
     }
 
+    function measurement(value) { return measurementFormatter ? measurementFormatter(value) : Format.measurement(value, metric); }
     function repaint() { if (live && canvas) canvas.requestPaint(); }
     function inspectAt(x) {
         const point = Curve.inspect(lines, x, curves);
@@ -117,7 +120,7 @@ DCard {
                     y: root.pointPadding + index * (root.plotHeight - root.pointPadding * 2) / 2 - height / 2
                     width: root.yAxisWidth - Theme.spacingS
                     horizontalAlignment: Text.AlignRight
-                    text: Format.measurement(root.scaleMaximum * (1 - index / 2), root.metric)
+                    text: root.measurement(root.scaleMaximum * (1 - index / 2))
                     font.pixelSize: Theme.fontSizeSmall
                     color: root.mutedColor
                     elide: Text.ElideRight
@@ -241,8 +244,8 @@ DCard {
                             id: calloutText
                             anchors.centerIn: parent
                             text: root.inspectedBucket
-                                ? Format.periodLabel({start: Format.bucketSelection(root.inspectedBucket).anchor, end: Format.bucketSelection(root.inspectedBucket).anchor}, root.inspectedBucket.date.length === 7 ? "month" : "day", Qt.locale())
-                                  + " · " + Format.measurement(root.inspectedBucket.seconds, root.metric)
+                                ? (root.inspectedBucket.label || Format.periodLabel({start: Format.bucketSelection(root.inspectedBucket).anchor, end: Format.bucketSelection(root.inspectedBucket).anchor}, root.inspectedBucket.date.length === 7 ? "month" : "day", Qt.locale()))
+                                  + " · " + root.measurement(root.inspectedBucket.seconds)
                                 : ""
                             font.pixelSize: Theme.fontSizeSmall
                             font.weight: Theme.fontWeightMedium
@@ -253,7 +256,7 @@ DCard {
                         anchors.fill: parent
                         height: root.plotHeight
                         hoverEnabled: true
-                        cursorShape: root.points.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        cursorShape: root.drillDown && root.points.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onPositionChanged: mouse => root.inspectAt(mouse.x)
                         onExited: if (!focusTarget.activeFocus) { root.highlightedIndex = -1; root.targetPoint = null; }
                         onWheel: wheel => root.routeWheel(wheel)
@@ -261,7 +264,7 @@ DCard {
                             root.inspectAt(mouse.x);
                             if (root.highlightedIndex < 0) return;
                             focusTarget.forceActiveFocus();
-                            root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]));
+                            if (root.drillDown) root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]));
                         }
                     }
                     Repeater {
@@ -272,7 +275,7 @@ DCard {
                             readonly property var bucket: modelData.bucket
                             y: root.plotHeight + Theme.spacingS
                             x: Math.max(0, Math.min(root.chartWidth - implicitWidth, root.pointPadding + (root.buckets.length === 1 ? 0.5 : bucketIndex / (root.buckets.length - 1)) * (root.chartWidth - root.pointPadding * 2) - implicitWidth / 2))
-                            text: bucket.date.length === 7 ? Format.parseDate(bucket.date + "-01").toLocaleDateString(Qt.locale(), "MMM") : String(Number(bucket.date.slice(-2)))
+                            text: bucket.label || (bucket.date.length === 7 ? Format.parseDate(bucket.date + "-01").toLocaleDateString(Qt.locale(), "MMM") : String(Number(bucket.date.slice(-2))))
                             font.pixelSize: Theme.fontSizeSmall
                             color: root.mutedColor
                         }
@@ -284,12 +287,12 @@ DCard {
                 anchors.fill: plot
                 activeFocusOnTab: root.live && root.points.length > 0
                 Accessible.name: I18n.trFor(root.pluginId, "Usage trend")
-                Accessible.description: I18n.trFor(root.pluginId, "Use arrow keys to explore and Enter to open a point.")
+                Accessible.description: I18n.trFor(root.pluginId, root.drillDown ? "Use arrow keys to explore and Enter to open a point." : "Use arrow keys to explore the chart.")
                 onActiveFocusChanged: if (activeFocus) root.focusPoint(0)
                 Keys.onLeftPressed: root.focusPoint(-1)
                 Keys.onRightPressed: root.focusPoint(1)
-                Keys.onReturnPressed: if (root.highlighted) root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]))
-                Keys.onEnterPressed: if (root.highlighted) root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]))
+                Keys.onReturnPressed: if (root.drillDown && root.highlighted) root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]))
+                Keys.onEnterPressed: if (root.drillDown && root.highlighted) root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]))
                 Rectangle { anchors.fill: parent; color: "transparent"; radius: Theme.cornerRadius; border.width: focusTarget.activeFocus ? Theme.outlineWidthFocused : 0; border.color: root.strokeColor }
             }
         }

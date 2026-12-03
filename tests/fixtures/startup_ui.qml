@@ -6,7 +6,7 @@ import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
-import "Plugin/ui/v2_0_0_dev_17" as UI
+import "Plugin/ui/v2_0_0_dev_18" as UI
 
 ShellRoot {
     id: root
@@ -500,7 +500,7 @@ ShellRoot {
                     if (!devicesTab || !settingsGear || Math.abs(primary.x + primary.width / 2 - primary.parent.width / 2) > 1
                         || primary.x + primary.width > settingsGear.x)
                         throw new Error("Primary tabs are not centered or overlap Settings");
-                    if (primary.height > 44 || primary.width >= 240 || devicesTab.text !== "Devices")
+                    if (primary.height > 44 || primary.width >= 360 || devicesTab.text !== "Devices")
                         throw new Error("Primary tabs are not compact, or hid their labels at desktop width");
                     devicesTab.clicked();
                     root.stage = 140;

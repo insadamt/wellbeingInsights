@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added Network alongside Wellbeing and Devices, with physical-interface RX/TX totals, live and historical rates, interface history, and Wi-Fi sessions.
+- Added reversible Wi-Fi groups and version-11 archive migration and backup support. Virtual interface counters stay outside the default global total.
+
 - Added user-confirmed device setup, shared source assignments, connection timing, and explicit add, merge, edit, and separate controls.
 - New keyboard interfaces require approval through collector protocol 3. Schema-7 migration preserves existing approved devices and histories.
 

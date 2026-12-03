@@ -1,7 +1,7 @@
 {
   "id": "wellbeingInsights",
   "name": "Digital Activity",
-  "description": "Historical screen time, app activity, keyboard and pointing statistics, and display usage.",
+  "description": "Historical screen time, app activity, keyboard and pointing statistics, display usage, and network history.",
   "version": "2.0.0-dev.1",
   "author": "Wellbeing Insights contributors",
   "type": "composite",

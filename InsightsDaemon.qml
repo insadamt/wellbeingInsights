@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_17/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_17/ScreenTime.js" as ScreenTime
-import "ui/v2_0_0_dev_17" as UI
+import "ui/v2_0_0_dev_18/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_18/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_18" as UI
 
 Item {
     id: root
@@ -448,7 +448,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_17/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_18/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -543,6 +543,10 @@ Item {
             }
         }
         if (!reply.ok) {
+            if (activeTask.request.operation === "network_query") {
+                actionFailed("network_query", reply.error || I18n.trFor(pluginId, "Network report unavailable"), activeTask.request.request_token);
+                return;
+            }
             if (activeTask.key === "today") startupSettled = true;
             errorMessage = reply.error || I18n.trFor(pluginId, "Archive operation failed");
             if (activeTask.key.startsWith("action:")) actionFailed(activeTask.request.operation, errorMessage, activeTask.key);
@@ -565,7 +569,7 @@ Item {
         }
         if (activeTask.key === "ingest" || activeTask.key === "status")
             if (result.last_sync) lastSync = result.last_sync;
-        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups", "keyboard_query", "pointing_catalog", "pointing_query", "screen_query", "device_catalog"].includes(activeTask.request.operation)) {
+        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups", "keyboard_query", "pointing_catalog", "pointing_query", "screen_query", "device_catalog", "network_query"].includes(activeTask.request.operation)) {
             if (result.last_sync) lastSync = result.last_sync;
             if (activeTask.key === "today") {
                 startupSettled = true;
@@ -637,6 +641,15 @@ Item {
     signal devicesChanged()
     signal pointingChanged()
     signal screensChanged()
+    signal networkChanged()
+    readonly property bool networkObserving: network.observing
+
+    UI.NetworkCollector {
+        id: network
+        enabledForPlugin: root.initialized
+        clientPath: decodeURIComponent(Qt.resolvedUrl("helper/network_client.py").toString().replace(/^file:\/\//, ""))
+        onChanged: root.networkChanged()
+    }
 
     UI.ScreenCollector {
         id: screens
@@ -756,6 +769,8 @@ Item {
                     keyboard.completed(root.activeTask, false, null);
                 if (root.activeTask?.key === "screenWrite") screens.completed(false, null);
             }
+            if (!root.taskReplied && root.activeTask?.request.operation === "network_query")
+                root.actionFailed("network_query", I18n.trFor(root.pluginId, "Network report unavailable"), root.activeTask.request.request_token);
             if (!root.taskReplied && root.activeTask?.key.startsWith("action:"))
                 root.actionFailed(root.activeTask.request.operation, root.errorMessage || I18n.trFor(root.pluginId, "Archive operation failed"), root.activeTask.key);
             if (root.activeTask?.key === "today") root.startupSettled = true;
