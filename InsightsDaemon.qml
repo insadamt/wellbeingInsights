@@ -69,6 +69,8 @@ Item {
         : keyboard.pointingState
     readonly property string screenState: keyboardTracking ? screens.state : "disabled"
     readonly property string screenSession: keyboardTracking && screens.providerState === "tracking" ? screens.session : ""
+    readonly property bool screenProviderBusy: screens.providerBusy
+    readonly property var screenProviderError: screens.providerError
     property int deviceObservationSerial: 0
     property var excludedKeyboardDevices: []
     property bool keyboardTracking: true
@@ -134,6 +136,8 @@ Item {
     }
 
     function retryKeyboard() { keyboard.retry(); }
+
+    function enableScreenProvider() { screens.enableProvider(); }
 
     function selectMetric(value) {
         if (value === metric || !["screen_time", "openings", "switches"].includes(value)) return;

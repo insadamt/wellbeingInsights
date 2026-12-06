@@ -127,7 +127,7 @@ The protocol-4 companion advertises support for pointing statistics. Open **Sett
 
 **Screens** reports compositor output use, cursor movement, switches, and heatmaps. On Hyprland 0.57, use **Devices → Screens → Enable screen provider**. The build requires matching Hyprland development headers, a C++23 compiler, and pkg-config. Hyprland may ask you to approve loading the provider. Screens can be saved, renamed, and merged through **Manage devices**. Collection runs while the Digital Activity window is closed.
 
-To load the already-built provider after signing into Hyprland, add its `hyprctl plugin load` command to your Hyprland startup configuration. The default path is `${XDG_DATA_HOME:-$HOME/.local/share}/digital-activity/hyprland-screens.so`. Rebuild after a Hyprland upgrade. See the [technical report and acceptance checklist](docs/peripheral-statistics-validation.md).
+After setup, Digital Activity loads the existing provider automatically when DMS starts with device tracking enabled. Hyprland may still request approval according to its permission settings. If a Hyprland upgrade makes the provider incompatible, use **Enable screen provider** to rebuild it. See the [technical report and acceptance checklist](docs/peripheral-statistics-validation.md).
 
 ## Network
 

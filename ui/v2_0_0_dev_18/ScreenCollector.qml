@@ -1,4 +1,4 @@
-// Keeps display collection alive with the daemon and flushes acknowledged batches before archive actions.
+// Owns the Hyprland screen client, loads its provider and flushes batches before archive actions.
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
@@ -11,6 +11,9 @@ Item {
     property int intervalSeconds: 60
     property string clientPath
     readonly property bool supported: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+    readonly property bool providerBusy: providerSetup.running
+    property var providerError: null
+    property bool providerLoadAttempted: false
     property string session: ""
     property string state: supported ? "awaiting_provider" : "unsupported"
     property string providerState: supported ? "awaiting_provider" : "unsupported"
@@ -30,6 +33,7 @@ Item {
         if (enabledForPlugin) start();
         else {
             retry.stop();
+            providerStartup.stop();
             if (transport.running) {
                 stopping = true;
                 send("barrier");
@@ -37,6 +41,15 @@ Item {
         }
     }
     onIntervalSecondsChanged: if (session) setInterval()
+
+    function enableProvider() {
+        if (!enabledForPlugin || !supported || providerSetup.running) return;
+        providerStartup.stop();
+        providerLoadAttempted = true;
+        providerError = null;
+        providerSetup.manual = true;
+        providerSetup.running = true;
+    }
 
     function start() {
         if (enabledForPlugin && supported && !held.length && !batch)
@@ -62,6 +75,12 @@ Item {
         } else if (message.type === "status") {
             providerState = message.state;
             state = providerState;
+            if (providerState === "tracking") {
+                providerStartup.stop();
+                providerError = null;
+            } else if (providerState === "awaiting_provider" && enabledForPlugin && !providerLoadAttempted) {
+                providerStartup.restart();
+            }
             changed();
             inventoryChanged();
         } else if (message.type === "batch" && !batch && message.session === session) {
@@ -141,12 +160,37 @@ Item {
 
     function transportResume() { if (transport.running) send("resume"); else start(); }
 
+    Timer {
+        id: providerStartup
+        // An already loaded provider sends an inventory heartbeat once per second.
+        interval: 1500
+        onTriggered: {
+            root.providerLoadAttempted = true;
+            providerSetup.manual = false;
+            providerSetup.running = true;
+        }
+    }
+
+    Process {
+        id: providerSetup
+        property bool manual: false
+        readonly property string script: decodeURIComponent(Qt.resolvedUrl("../../collector/hyprland/enable.sh").toString().replace(/^file:\/\//, ""))
+        command: manual ? ["/bin/sh", script] : ["/bin/sh", script, "--load-existing"]
+        stdout: StdioCollector { id: providerOutput }
+        stderr: StdioCollector { id: providerErrors }
+        onExited: exitCode => {
+            if (manual && exitCode !== 0)
+                root.providerError = (providerErrors.text || providerOutput.text).trim().split("\n").slice(-1)[0];
+        }
+    }
+
     Process {
         id: transport
         command: ["python3", root.clientPath]
         stdinEnabled: true
         stdout: SplitParser { onRead: line => root.handle(line) }
         onExited: {
+            providerStartup.stop();
             root.session = "";
             root.providerState = root.supported ? "unavailable" : "unsupported";
             root.state = root.providerState;

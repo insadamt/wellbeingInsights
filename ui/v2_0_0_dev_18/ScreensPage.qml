@@ -37,7 +37,7 @@ PeripheralReport {
         {id: "focus_switches", label: "Focus switches", icon: "flip_to_front"}
     ]
 
-    setup: Component { ScreenProviderSetup { state: root.status } }
+    setup: Component { ScreenProviderSetup { state: root.status; controller: root.controller } }
 
     details: Component {
         Column {
