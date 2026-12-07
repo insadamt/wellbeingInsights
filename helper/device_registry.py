@@ -96,17 +96,16 @@ def promote_legacy_history(db):
 
 
 def approved(db):
+    # Saving a physical device approves its eligible readers across activity types.
     return [row[0] for row in db.execute("""SELECT source FROM device_history h
         JOIN device_hardware m ON m.id=h.hardware
-        JOIN device_entities e ON e.id=m.device
-        WHERE h.scope='keyboard' AND h.reader=1 AND e.kind='keyboard' ORDER BY source""")]
+        WHERE h.scope='keyboard' AND h.reader=1 AND m.device IS NOT NULL ORDER BY source""")]
 
 
 def approved_pointers(db):
     return [row[0] for row in db.execute("""SELECT source FROM device_history h
         JOIN device_hardware m ON m.id=h.hardware
-        JOIN device_entities e ON e.id=m.device
-        WHERE h.scope='pointing' AND h.reader=1 AND e.kind IN ('mouse','touchpad')
+        WHERE h.scope='pointing' AND h.reader=1 AND m.device IS NOT NULL
         ORDER BY source""")]
 
 

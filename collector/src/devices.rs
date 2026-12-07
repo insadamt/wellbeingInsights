@@ -76,6 +76,44 @@ fn pointing_kind(item: &Interface) -> Option<Kind> {
     }
 }
 
+fn is_compatibility_mouse(item: &Interface, siblings: &[&Interface]) -> bool {
+    // Some touchpads mirror motion on a mouse endpoint under the same HID owner.
+    pointing_kind(item) == Some(Kind::Mouse)
+        && siblings.iter().any(|sibling| {
+            sibling.owner == item.owner && pointing_kind(sibling) == Some(Kind::Touchpad)
+        })
+}
+
+fn suggested_kind(siblings: &[&Interface]) -> Option<Kind> {
+    let pointer = siblings.iter().filter_map(|item| pointing_kind(item)).max();
+    let mut typing = siblings
+        .iter()
+        .filter(|item| item.typing_keyboard)
+        .peekable();
+    if typing.peek().is_some() {
+        // A mouse can advertise a full key map. Matching mouse-branded endpoint names
+        // distinguish that case from a keyboard with an auxiliary pointer.
+        let mouse = pointer == Some(Kind::Mouse)
+            && typing.all(|keyboard| {
+                let name = keyboard.name.to_ascii_lowercase();
+                name.strip_suffix(" keyboard").is_some_and(|model| {
+                    model.contains("mouse")
+                        && siblings.iter().any(|item| {
+                            pointing_kind(item) == Some(Kind::Mouse)
+                                && item.name.eq_ignore_ascii_case(&format!("{model} mouse"))
+                        })
+                })
+            });
+        return Some(if mouse { Kind::Mouse } else { Kind::Keyboard });
+    }
+    pointer.or_else(|| {
+        siblings
+            .iter()
+            .any(|item| item.anchor)
+            .then_some(Kind::Keyboard)
+    })
+}
+
 pub fn inventory(
     inputs: &[Interface],
     legacy_keyboards: &[Interface],
@@ -117,12 +155,9 @@ pub fn inventory(
                     if kind == Kind::Keyboard {
                         legacy.get(&item.node).copied()
                     } else {
-                        let compatibility_mouse = kind == Kind::Mouse
-                            && siblings.iter().any(|sibling| {
-                                sibling.owner == item.owner
-                                    && pointing_kind(sibling) == Some(Kind::Touchpad)
-                            });
-                        (pointing_kind(item) == Some(kind) && !compatibility_mouse).then_some(*item)
+                        (pointing_kind(item) == Some(kind)
+                            && !is_compatibility_mouse(item, &siblings))
+                        .then_some(*item)
                     }
                 })
                 .collect::<Vec<_>>();
@@ -166,23 +201,9 @@ pub fn inventory(
         }
     }
     for (model, (transport, siblings)) in models {
-        // Typed alphanumeric input distinguishes a composite keyboard from
-        // a mouse that exposes a separate shortcut-key endpoint.
-        let kind = if siblings.iter().any(|item| item.typing_keyboard) {
-            Some(Kind::Keyboard)
-        } else {
-            siblings
-                .iter()
-                .filter_map(|item| pointing_kind(item))
-                .max()
-                .or_else(|| {
-                    siblings
-                        .iter()
-                        .any(|item| item.anchor)
-                        .then_some(Kind::Keyboard)
-                })
+        let Some(kind) = suggested_kind(&siblings) else {
+            continue;
         };
-        let Some(kind) = kind else { continue };
         let fingerprint = format!("hardware:{model}");
         let connection = add_connection(
             &mut connections,
@@ -209,18 +230,21 @@ pub fn inventory(
             .filter(|item| pointing_kind(item).is_some())
             .map(|item| device_id(salt, &item.pointing_fingerprint))
             .collect();
-        if kind == Kind::Keyboard {
-            connection.previous = previous_keys;
-            connection.pointing_previous = previous_pointers;
-        } else {
+        // The suggested type controls the default report. Approval covers each eligible input.
+        for pointer_kind in [Kind::Mouse, Kind::Touchpad] {
             add_pointers(
                 &mut result,
                 connection,
                 &siblings,
-                kind,
+                pointer_kind,
                 salt,
                 approved_pointers,
             );
+        }
+        if kind == Kind::Keyboard {
+            connection.previous = previous_keys;
+            connection.pointing_previous = previous_pointers;
+        } else {
             connection.previous = previous_pointers;
             if !connection.sources.is_empty() {
                 connection.alternate_keyboard = Some(KeyboardEvidence {
@@ -246,12 +270,12 @@ fn add_pointers(
         salt,
         &format!("pointing-source:{}:{}", connection.id, kind.namespace()),
     );
-    let mut parents = BTreeSet::new();
+    let mut owners = BTreeSet::new();
     for interface in interfaces
         .iter()
         .filter(|item| pointing_kind(item) == Some(kind))
     {
-        if parents.insert(&interface.parent) {
+        if !is_compatibility_mouse(interface, interfaces) && owners.insert(&interface.owner) {
             connection.pointing_sources.insert(id.clone());
             if approved.contains(&id) {
                 inventory.pointers.push(((*interface).clone(), id.clone()));
@@ -330,188 +354,4 @@ fn add_previous_pointers(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::hardware::Hardware;
-    use std::path::PathBuf;
-
-    fn input(parent: &str, node: &str, hardware: Hardware) -> Interface {
-        let parent = PathBuf::from(parent);
-        Interface {
-            node: node.into(),
-            dev: 0,
-            seat: "seat0".into(),
-            anchor: true,
-            typing_keyboard: false,
-            keys: true,
-            pointer: false,
-            pointing_kind: None,
-            pointing_fingerprint: String::new(),
-            owner: parent.join(node),
-            fingerprint: format!("usb-path:046d:b123:{}", parent.display()),
-            parent,
-            hardware,
-            name: "Composite input".into(),
-        }
-    }
-
-    #[test]
-    fn groups_matching_usb_models_across_ports_and_keeps_bluetooth_independent() {
-        let usb = Hardware::Usb("0003:046d:b123".into());
-        let first = input("port-a", "event1", usb.clone());
-        let second = input("port-b", "event2", usb);
-        let bluetooth = input(
-            "radio",
-            "event3",
-            Hardware::Bluetooth("0005:046d:b123".into()),
-        );
-        let inputs = [first.clone(), second.clone(), bluetooth];
-        let devices = inventory(
-            &inputs,
-            &inputs,
-            "seat0",
-            b"host",
-            &BTreeSet::new(),
-            &BTreeSet::new(),
-        );
-        assert_eq!(devices.connections.len(), 2);
-        assert!(devices.readers.is_empty());
-        let usb = devices
-            .connections
-            .iter()
-            .find(|item| item.transport == "usb")
-            .unwrap();
-        assert_eq!(usb.sources, BTreeSet::from([usb.id.clone()]));
-        for item in [first, second] {
-            let one = std::slice::from_ref(&item);
-            let moved = inventory(one, one, "seat0", b"host", &usb.sources, &BTreeSet::new());
-            assert_eq!(moved.connections[0].id, usb.id);
-            assert_eq!(moved.readers.len(), 1);
-        }
-    }
-
-    #[test]
-    fn classifies_composite_mouse_before_approving_keyboard_endpoints() {
-        let keys = input("receiver", "event1", Hardware::Usb("0003:046d:b123".into()));
-        let pointer = Interface {
-            node: "event2".into(),
-            anchor: false,
-            typing_keyboard: false,
-            keys: false,
-            pointer: true,
-            pointing_kind: Some(PointingKind::Mouse),
-            pointing_fingerprint: "old-mouse".into(),
-            ..keys.clone()
-        };
-        let discovered = inventory(
-            &[keys.clone(), pointer.clone()],
-            std::slice::from_ref(&keys),
-            "seat0",
-            b"key",
-            &BTreeSet::new(),
-            &BTreeSet::new(),
-        );
-        assert_eq!(discovered.connections.len(), 1);
-        assert_eq!(discovered.connections[0].kind, Kind::Mouse);
-        assert_eq!(discovered.connections[0].transport, "usb");
-        assert!(discovered.connections[0].sources.is_empty());
-        let alternate = discovered.connections[0]
-            .alternate_keyboard
-            .as_ref()
-            .unwrap();
-        assert_eq!(
-            alternate.sources,
-            BTreeSet::from([discovered.connections[0].id.clone()])
-        );
-        assert!(discovered.readers.is_empty());
-        let approved = inventory(
-            &[keys.clone(), pointer],
-            std::slice::from_ref(&keys),
-            "seat0",
-            b"key",
-            &alternate.sources,
-            &BTreeSet::new(),
-        );
-        assert_eq!(approved.readers.len(), 1);
-        assert_eq!(approved.readers[0].node, keys.node);
-    }
-
-    #[test]
-    fn composite_bluetooth_keyboard_keeps_saved_id_and_never_reads_mouse_endpoint() {
-        let mut keyboard = input(
-            "radio",
-            "event18",
-            Hardware::Bluetooth("0005:3554:fa08".into()),
-        );
-        keyboard.typing_keyboard = true;
-        keyboard.name = "Typing keyboard".into();
-        let mouse = Interface {
-            node: "event20".into(),
-            anchor: false,
-            typing_keyboard: false,
-            pointer: true,
-            pointing_kind: Some(PointingKind::Mouse),
-            name: "Mouse endpoint".into(),
-            ..keyboard.clone()
-        };
-        let saved = device_id(b"key", "hardware:0005:3554:fa08");
-        let inputs = [mouse, keyboard.clone()];
-        let detected = inventory(
-            &inputs,
-            std::slice::from_ref(&keyboard),
-            "seat0",
-            b"key",
-            &BTreeSet::new(),
-            &BTreeSet::new(),
-        );
-        assert!(detected.readers.is_empty());
-        assert_eq!(detected.connections.len(), 1);
-        assert_eq!(detected.connections[0].id, saved);
-        assert_eq!(detected.connections[0].kind, Kind::Keyboard);
-        assert_eq!(detected.connections[0].name, "Typing keyboard");
-        assert_eq!(detected.connections[0].sources, BTreeSet::from([saved]));
-        let active = inventory(
-            &inputs,
-            std::slice::from_ref(&keyboard),
-            "seat0",
-            b"key",
-            &detected.connections[0].sources,
-            &BTreeSet::new(),
-        );
-        assert_eq!(active.readers.len(), 1);
-        assert_eq!(active.readers[0].node, keyboard.node);
-    }
-
-    #[test]
-    fn preserves_built_in_reader_identity_and_seat() {
-        let internal = input("platform", "event1", Hardware::Unknown);
-        let expected = device_id(b"key", &previous_reader(&internal));
-        let inputs = [internal];
-        let approved = BTreeSet::from([expected.clone()]);
-        let built_in = inventory(
-            &inputs,
-            &inputs,
-            "seat0",
-            b"key",
-            &approved,
-            &BTreeSet::new(),
-        );
-        assert_eq!(built_in.connections[0].sources, approved);
-        assert_eq!(
-            device_id(b"key", &built_in.readers[0].fingerprint),
-            expected
-        );
-        assert!(
-            inventory(
-                &inputs,
-                &inputs,
-                "seat1",
-                b"key",
-                &approved,
-                &BTreeSet::new()
-            )
-            .connections
-            .is_empty()
-        );
-    }
-}
+mod tests;

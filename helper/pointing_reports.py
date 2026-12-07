@@ -3,6 +3,7 @@
 from device_presence import catalog
 from device_store import opaque
 from peripheral_reports import bounds, bucket, comparison, series, window
+from pointing_metrics import MOUSE_HARDWARE
 
 DEFAULT_DPI = 800
 SOURCES = """JOIN device_history h ON h.scope='pointing' AND h.source=p.source
@@ -68,9 +69,9 @@ def query(db, request):
     for device in devices:
         statuses = {item["status"] for item in device["identities"]}
         device["status"] = "connected" if "connected" in statuses else "unavailable" if "unavailable" in statuses else "disconnected"
-    settings = [dict(row) for row in db.execute("""SELECT h.id,h.name,COALESCE(p.dpi,?) dpi,p.dpi IS NOT NULL configured
+    settings = [dict(row) for row in db.execute(f"""SELECT h.id,h.name,COALESCE(p.dpi,?) dpi,p.dpi IS NOT NULL configured
         FROM device_hardware h JOIN device_entities e ON e.id=h.device
-        LEFT JOIN pointing_dpi p ON p.hardware=h.id WHERE h.kind='mouse' AND e.kind IN ('mouse','touchpad')
+        LEFT JOIN pointing_dpi p ON p.hardware=h.id WHERE {MOUSE_HARDWARE} AND e.kind IN ('mouse','touchpad')
         AND (?='' OR e.id=?) AND ?<>'touchpad' ORDER BY h.name,h.id""",
         (DEFAULT_DPI, request.get("device", ""), request.get("device", ""), request.get("device_kind") or ""))]
     return {"current": window(start, end), "metrics": current, "previous": previous,

@@ -31,6 +31,11 @@ SCHEMA = (
 
 ADD_HOURS = ",".join(f"{field}={field}+excluded.{field}" for field in HOUR_METRICS)
 
+# Composite devices can have measured mouse movement even when suggested as keyboards.
+MOUSE_HARDWARE = """(h.kind='mouse' OR EXISTS (
+    SELECT 1 FROM device_history history JOIN pointing_sources source ON source.id=history.source
+    WHERE history.hardware=h.id AND history.scope='pointing' AND source.kind='mouse'))"""
+
 
 def number(value, maximum=1e15):
     if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= maximum:
@@ -85,8 +90,8 @@ def set_dpi(db, request):
     hardware = opaque(request["hardware"])
     dpi = integer(request["dpi"], 100, 32000)
     with db:
-        if not db.execute("""SELECT 1 FROM device_hardware h JOIN device_entities e ON e.id=h.device
-                          WHERE h.id=? AND h.kind='mouse' AND e.kind IN ('mouse','touchpad')""", (hardware,)).fetchone():
+        if not db.execute(f"""SELECT 1 FROM device_hardware h JOIN device_entities e ON e.id=h.device
+                          WHERE h.id=? AND {MOUSE_HARDWARE} AND e.kind IN ('mouse','touchpad')""", (hardware,)).fetchone():
             raise ValueError("Choose a saved mouse")
         db.execute("INSERT INTO pointing_dpi VALUES(?,?) ON CONFLICT(hardware) DO UPDATE SET dpi=excluded.dpi",
                    (hardware, dpi))
