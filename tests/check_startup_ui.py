@@ -95,6 +95,8 @@ for line in sys.stdin:
     if json.loads(line)["type"] == "barrier":
         reply(type="barrier")
 """)
+    # UI checks never read the developer's agent logs; check_ai_ui.py runs the real importer on invented logs.
+    write_file(root, "Plugin/helper/ai_import.py", 'print(\'{"changed_files": 0}\', flush=True)\n')
     write_file(root, "Modals/FileBrowser/FileBrowserSurfaceModal.qml", 'import QtQuick\nItem {property string browserTitle;property string browserType;property string mode;property string defaultName;property var filters;property bool opened:false;signal accepted(var paths);signal rejected();function open(){opened=true;} function close(){opened=false;rejected();}}')
     write_file(root, "Modals/Common/ConfirmModal.qml", 'import QtQuick\nItem {property var options:null;function showWithOptions(value){options=value;}}')
 

@@ -17,12 +17,14 @@ def check(fixture, pass_marker, timeout):
         (temp / "plugin").mkdir()
         for name in ("InsightsDaemon.qml", "Format.js"):
             shutil.copy2(root / name, temp / "plugin" / name)
-        (temp / "plugin/ui/v2_0_0_dev_18").mkdir(parents=True)
-        for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml", "KeyboardCollector.qml", "ScreenCollector.qml", "NetworkCollector.qml"):
-            shutil.copy2(root / "ui/v2_0_0_dev_18" / name, temp / "plugin/ui/v2_0_0_dev_18" / name)
-        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_18/InsightsWindow.qml")
-        (temp / "plugin/ui/v2_0_0_dev_18/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
+        (temp / "plugin/ui/v2_0_0_dev_19").mkdir(parents=True)
+        for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml", "KeyboardCollector.qml", "ScreenCollector.qml", "NetworkCollector.qml", "AiCollector.qml"):
+            shutil.copy2(root / "ui/v2_0_0_dev_19" / name, temp / "plugin/ui/v2_0_0_dev_19" / name)
+        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_19/InsightsWindow.qml")
+        (temp / "plugin/ui/v2_0_0_dev_19/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
         shutil.copytree(root / "helper", temp / "plugin/helper", ignore=shutil.ignore_patterns("__pycache__"))
+        # Bridge checks never read the developer's agent logs.
+        (temp / "plugin/helper/ai_import.py").write_text("print('{\"changed_files\": 0}', flush=True)\n")
         if fixture == "keyboard_shell":
             shutil.copy2(root / "tests/fixtures/keyboard_client.py", temp / "plugin/helper/keyboard_client.py")
         template = (root / f"tests/fixtures/{fixture}.qml").read_text()

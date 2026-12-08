@@ -287,6 +287,11 @@ def main(argv=None):
     parser.add_argument("--home", default=str(Path.home()))
     args = parser.parse_args(argv)
     os.umask(0o077)
+    # Background work must not compete with the shell for CPU.
+    try:
+        os.nice(10)
+    except OSError:
+        pass
     path = archive_path()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with open(path.with_name("ai-import.lock"), "a") as lock:

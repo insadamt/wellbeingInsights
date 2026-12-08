@@ -5,9 +5,9 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_18/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_18/ScreenTime.js" as ScreenTime
-import "ui/v2_0_0_dev_18" as UI
+import "ui/v2_0_0_dev_19/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_19/ScreenTime.js" as ScreenTime
+import "ui/v2_0_0_dev_19" as UI
 
 Item {
     id: root
@@ -452,7 +452,7 @@ Item {
         id: wellbeingWindow
         active: root.windowCreated
         asynchronous: true
-        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_18/InsightsWindow.qml") : ""
+        source: active ? Qt.resolvedUrl("ui/v2_0_0_dev_19/InsightsWindow.qml") : ""
         onLoaded: {
             root.independentWindow.pluginId = root.pluginId;
             root.independentWindow.pluginService = root.pluginService;
@@ -551,6 +551,12 @@ Item {
                 actionFailed("network_query", reply.error || I18n.trFor(pluginId, "Network report unavailable"), activeTask.request.request_token);
                 return;
             }
+            // AI Activity errors belong to the AI page, not the shared archive error line.
+            if (activeTask.request.operation.startsWith("ai_")) {
+                actionFailed(activeTask.request.operation, reply.error || I18n.trFor(pluginId, "AI Activity report unavailable"),
+                             activeTask.key.startsWith("action:") ? activeTask.key : activeTask.request.request_token);
+                return;
+            }
             if (activeTask.key === "today") startupSettled = true;
             errorMessage = reply.error || I18n.trFor(pluginId, "Archive operation failed");
             if (activeTask.key.startsWith("action:")) actionFailed(activeTask.request.operation, errorMessage, activeTask.key);
@@ -573,7 +579,7 @@ Item {
         }
         if (activeTask.key === "ingest" || activeTask.key === "status")
             if (result.last_sync) lastSync = result.last_sync;
-        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups", "keyboard_query", "pointing_catalog", "pointing_query", "screen_query", "device_catalog", "network_query"].includes(activeTask.request.operation)) {
+        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups", "keyboard_query", "pointing_catalog", "pointing_query", "screen_query", "device_catalog", "network_query", "ai_query", "ai_accounts"].includes(activeTask.request.operation)) {
             if (result.last_sync) lastSync = result.last_sync;
             if (activeTask.key === "today") {
                 startupSettled = true;
@@ -622,6 +628,7 @@ Item {
                 savedToday = null;
                 resetSourceSync();
                 synchronize();
+                ai.request();
             }
             if (activeTask.request.operation.startsWith("device_")) {
                 keyboard.configure(result.approved, result.approved_pointers);
@@ -646,7 +653,18 @@ Item {
     signal pointingChanged()
     signal screensChanged()
     signal networkChanged()
+    signal aiChanged()
     readonly property bool networkObserving: network.observing
+    readonly property bool aiImporting: ai.importing
+    readonly property string aiImportError: ai.lastError
+    function refreshAi() { ai.request(); }
+
+    UI.AiCollector {
+        id: ai
+        enabledForPlugin: root.initialized
+        importerPath: decodeURIComponent(Qt.resolvedUrl("helper/ai_import.py").toString().replace(/^file:\/\//, ""))
+        onChanged: root.aiChanged()
+    }
 
     UI.NetworkCollector {
         id: network
@@ -775,6 +793,8 @@ Item {
             }
             if (!root.taskReplied && root.activeTask?.request.operation === "network_query")
                 root.actionFailed("network_query", I18n.trFor(root.pluginId, "Network report unavailable"), root.activeTask.request.request_token);
+            if (!root.taskReplied && ["ai_query", "ai_accounts"].includes(root.activeTask?.request.operation))
+                root.actionFailed(root.activeTask.request.operation, I18n.trFor(root.pluginId, "AI Activity report unavailable"), root.activeTask.request.request_token);
             if (!root.taskReplied && root.activeTask?.key.startsWith("action:"))
                 root.actionFailed(root.activeTask.request.operation, root.errorMessage || I18n.trFor(root.pluginId, "Archive operation failed"), root.activeTask.key);
             if (root.activeTask?.key === "today") root.startupSettled = true;

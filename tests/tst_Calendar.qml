@@ -1,9 +1,9 @@
 // Calendar drafts and stale-result guards are checked directly without a display or DMS session.
 import QtQuick
 import QtTest
-import "../ui/v2_0_0_dev_18/Calendar.js" as Calendar
-import "../ui/v2_0_0_dev_18/Presentation.js" as Dates
-import "../ui/v2_0_0_dev_18/ViewState.js" as ViewState
+import "../ui/v2_0_0_dev_19/Calendar.js" as Calendar
+import "../ui/v2_0_0_dev_19/Presentation.js" as Dates
+import "../ui/v2_0_0_dev_19/ViewState.js" as ViewState
 
 TestCase {
     name: "WellbeingCalendar"

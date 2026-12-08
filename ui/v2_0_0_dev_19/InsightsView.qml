@@ -17,6 +17,7 @@ DashTabComponent {
     signal externalBackFocusRequested()
     readonly property string backDestination: {
         if (currentArea === "network") return networkPage.item?.backDestination ?? "";
+        if (currentArea === "ai") return aiPage.item?.backDestination ?? "";
         if (currentSection === "insights" && detailsOpen) return I18n.trFor(pluginId, "Back to Insights");
         if (currentSection === "apps") return appsPage.page?.backDestination ?? "";
         if (currentSection === "manageDevices") return deviceManager.page?.backDestination ?? "";
@@ -25,6 +26,7 @@ DashTabComponent {
     }
     function goBack() {
         if (currentArea === "network") networkPage.item?.handleEscape();
+        else if (currentArea === "ai") aiPage.item?.handleEscape();
         else if (currentSection === "insights" && detailsOpen) { navigation.cancelEditor(); closeApp(); }
         else if (currentSection === "apps") appsPage.page?.goBack();
         else if (currentSection === "manageDevices") deviceManager.page?.handleEscape();
@@ -50,6 +52,7 @@ DashTabComponent {
     property string currentSection: "insights"
     readonly property string currentArea: ["manageDevices", "keyboard", "pointing", "screens"].includes(currentSection) ? "devices"
         : currentSection.startsWith("network") ? "network"
+        : currentSection.startsWith("ai") ? "ai"
         : ["archive", "tracking"].includes(currentSection) ? "settings" : "wellbeing"
     property string wellbeingSection: "insights"
     property string devicesSection: "keyboard"
@@ -58,6 +61,8 @@ DashTabComponent {
     property bool screensVisited: false
     property string networkSection: "networkOverview"
     property bool networkVisited: false
+    property string aiSection: "aiOverview"
+    property bool aiVisited: false
     property string settingsSection: "archive"
     property bool keyboardVisited: false
     property bool appsVisited: false
@@ -114,6 +119,8 @@ DashTabComponent {
         devicesSection = "keyboard";
         networkSection = "networkOverview";
         networkVisited = false;
+        aiSection = "aiOverview";
+        aiVisited = false;
         appsPage.page?.resetForOpening();
         detailsOpen = false;
         clearApp();
@@ -174,10 +181,11 @@ DashTabComponent {
     }
     function switchArea(area) {
         if (currentArea === area) return;
-        navigate(area === "wellbeing" ? wellbeingSection : area === "devices" ? devicesSection : area === "network" ? networkSection : settingsSection);
+        navigate(area === "wellbeing" ? wellbeingSection : area === "devices" ? devicesSection : area === "network" ? networkSection
+            : area === "ai" ? aiSection : settingsSection);
     }
     function navigate(section) {
-        const sections = ["insights", "apps", "manageDevices", "keyboard", "pointing", "screens", "networkOverview", "networkInterfaces", "networkConnections", "networkHistory", "archive", "tracking"];
+        const sections = ["insights", "apps", "manageDevices", "keyboard", "pointing", "screens", "networkOverview", "networkInterfaces", "networkConnections", "networkHistory", "aiOverview", "aiAgents", "aiModels", "aiAccounts", "archive", "tracking"];
         if (section === currentSection || !sections.includes(section)) return;
         sectionDirection = sections.indexOf(section) > sections.indexOf(currentSection) ? 1 : -1;
         navigation.cancelEditor();
@@ -187,6 +195,7 @@ DashTabComponent {
         if (currentArea === "settings") settingsSection = section;
         if (currentArea === "devices") devicesSection = section;
         if (currentArea === "network") { networkSection = section; networkVisited = true; }
+        if (currentArea === "ai") { aiSection = section; aiVisited = true; }
         if (section === "manageDevices") deviceManagerVisited = true;
         if (section === "pointing") pointingVisited = true;
         if (section === "screens") screensVisited = true;
@@ -237,6 +246,7 @@ DashTabComponent {
         if (currentSection === "screens" && screensPage.page?.handleEscape()) return true;
         if (currentSection === activitySection) return returnToDeviceDetails();
         if (currentArea === "network") return networkPage.item?.handleEscape() ?? false;
+        if (currentArea === "ai") return aiPage.item?.handleEscape() ?? false;
         if (currentSection === "tracking") return false;
         if (currentSection === "apps") return appsPage.page?.handleEscape() ?? false;
         if (currentSection === "archive") return archivePage.page?.handleEscape() ?? false;
@@ -509,6 +519,19 @@ DashTabComponent {
                 controller: root.controller
                 live: root.live && root.currentArea === "network"
                 destination: root.networkSection.slice(7).toLowerCase()
+                onDestinationRequested: section => root.navigate(section)
+            }
+        }
+        Loader {
+            id: aiPage
+            anchors.fill: parent
+            active: root.aiVisited
+            visible: root.currentArea === "ai"
+            sourceComponent: AiPage {
+                externalBack: root.externalBack
+                controller: root.controller
+                live: root.live && root.currentArea === "ai"
+                destination: root.aiSection.slice(2).toLowerCase()
                 onDestinationRequested: section => root.navigate(section)
             }
         }

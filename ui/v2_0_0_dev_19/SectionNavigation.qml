@@ -9,6 +9,7 @@ DNavigationBar {
     property string area: "wellbeing"
     readonly property var sections: area === "devices" ? ["manageDevices", "keyboard", "pointing", "screens"]
         : area === "network" ? ["networkOverview", "networkInterfaces", "networkConnections", "networkHistory"]
+        : area === "ai" ? ["aiOverview", "aiAgents", "aiModels", "aiAccounts"]
         : area === "settings" ? ["archive", "tracking"] : ["insights", "apps"]
     signal sectionRequested(string section)
     objectName: "digitalActivitySectionNavigation"
@@ -26,6 +27,10 @@ DNavigationBar {
         networkInterfaces: {icon: "settings_ethernet", text: I18n.trFor("wellbeingInsights", "Interfaces")},
         networkConnections: {icon: "wifi", text: I18n.trFor("wellbeingInsights", "Connections")},
         networkHistory: {icon: "history", text: I18n.trFor("wellbeingInsights", "History")},
+        aiOverview: {icon: "query_stats", text: I18n.trFor("wellbeingInsights", "Overview")},
+        aiAgents: {icon: "smart_toy", text: I18n.trFor("wellbeingInsights", "Agents")},
+        aiModels: {icon: "neurology", text: I18n.trFor("wellbeingInsights", "Models")},
+        aiAccounts: {icon: "manage_accounts", text: I18n.trFor("wellbeingInsights", "Manage accounts")},
         archive: {icon: "database", text: I18n.trFor("wellbeingInsights", "Archive")},
         tracking: {icon: "tune", text: I18n.trFor("wellbeingInsights", "Tracking & limits")}
     }[section]))
