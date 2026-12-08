@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added AI Activity for Codex and Claude Code on this device: sessions, prompts, responses, tokens and models by period, agent and account, read from the agents' local logs without changing them. Calculated history and unreported values are marked; prompts and replies are never stored.
+- Added manual AI accounts with dated activity periods and bills. Unassigned activity stays unassigned, and deleting an account keeps its usage.
+- Archive schema 12 and version-12 backups add AI Activity; version-11 and older backups remain accepted and keep existing AI Activity on restore.
+
 - Added Network alongside Wellbeing and Devices, with physical-interface RX/TX totals, live and historical rates, interface history, and Wi-Fi sessions.
 - Added reversible Wi-Fi groups and version-11 archive migration and backup support. Virtual interface counters stay outside the default global total.
 

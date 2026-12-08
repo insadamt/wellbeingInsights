@@ -1,4 +1,4 @@
-# AI Activity source validation (Phase 1)
+# AI Activity source validation
 
 This document records how AI Activity will count Codex and Claude Code usage, how those rules were validated against real local history on 2026-12-08, and every discrepancy and limitation found. It depends on the local agent logs described below and on the independent reference counter in `tests/ai_reference/`, which later phases must match. No agent file was modified; destructive and edge-case tests use synthetic copies (`tests/ai_fixtures.py`).
 
@@ -103,3 +103,21 @@ The importer is a separate implementation and must reproduce these results:
 - every metric matches the reference for every local day, week, month, year and all time;
 - direct and derived values stay separate;
 - re-imports, restarts, compression moves and fork copies never change totals.
+
+## Importer, statistics and interface validation (Phases 2–5)
+
+All real-data runs below used a disposable archive (`XDG_STATE_HOME` in a temporary folder) and read the agent logs read-only on 2026-12-08. The live plugin archive was not opened.
+
+**Parity.** `python3 -m tests.ai_parity` imports twice and compares the archive with the reference counter for every local day, ISO week, month, year, all time and model, for both agents. Result: **0 differences** for Codex and Claude Code. The second import changed 0 files. Codex figures were the same as in Phase 1. Claude Code figures grew with the live session and matched the reference at each run.
+
+Two defects were found and fixed while reaching parity:
+- A fork copied a parent's `token_count` running total into an inherited turn under a key the parent did not share, adding one calculated response. Turn ownership (`ai_turns`) now makes only the earliest session containing a turn eligible.
+- A first full import took 250 seconds because the planner scanned all events for each touched key. A plain index on the turn scope and fixed join order bring it to **15.7 seconds** for the whole local history.
+
+**Statistics.** Real-data query times with about 60,000 records: all-time overview 585 ms, year 577 ms, month by agent 170 ms, models 316 ms, one day 70 ms, import status 82 ms. Through the window on a copy of that archive: Today 0.2 s, all-time overview 0.8 s, agents 0.7 s, models 0.4 s, one model 0.4 s, accounts under 0.1 s.
+
+**Backups.** A version-12 backup of the real-data archive took 429 ms (21 MB, about 60,000 AI records). It contained no home-directory paths, and its only strings were model names, client and effort labels, dates and digests (longest 78 characters). Restoring it gave identical records; a reimport afterwards took 15.6 seconds and still had 0 differences from the reference.
+
+**Automated tests.** `tests/test_ai_import.py`, `tests/test_ai_reports.py` and `tests/test_ai_accounts.py` (27 tests) cover parity on the fixtures, reimport, fork ownership, an import killed and resumed, live appends superseding running totals, compressed and deleted logs, catalog reclassification, a clear or restore during an import, unchanged source files, an archive without prompt text, the schema-11 upgrade, period statistics, filters, comparisons, chart gaps, attribution, overlapping periods, account deletion, bills, backup round trips, a restored record competing with a fork copy, older restores and invalid backups. Turning off each of seven safeguards (turn ownership, retraction, lineage, superseding, preserving on older restore, the clear floor, restored-record competition) made at least one test fail.
+
+`tests/check_ai_ui.py` opens the normal window with HOME pointing at an empty folder, checks the empty state, then adds the invented logs and checks import, totals, filters, neutral comparisons, calculated and unreported values, agents, import status, model detail, account editing, an overlap error, bills, account deletion and a narrow window. Removing the neutral comparison colours made it fail.

@@ -1,6 +1,6 @@
 # Digital Activity
 
-A DMS plugin for screen time, app activity, devices, and network traffic, with local history and period comparisons. It depends on **DMS 2.1.2+**, its Digital Wellbeing tracking service, and **Python 3.10+ with standard-library SQLite**. DMS hosts the dashboard and desktop window and must remain running. The plugin makes no network requests or telemetry submissions.
+A DMS plugin for screen time, app activity, devices, network traffic, and local AI agent usage, with local history and period comparisons. It depends on **DMS 2.1.2+**, its Digital Wellbeing tracking service, and **Python 3.10+ with standard-library SQLite**. DMS hosts the dashboard and desktop window and must remain running. The plugin makes no network requests or telemetry submissions.
 
 Previous screen-time releases were smoke-tested on **Hyprland and Sway** with DMS 2.1.2 on Arch Linux. Openings and switches require a compositor that exposes windows through Quickshell. See the manual checklist for v1.1.0 compositor acceptance.
 
@@ -140,6 +140,27 @@ Open **Network** in the full Digital Activity window.
 
 Network uses Linux link counters and Wi-Fi association events while the plugin is loaded, including with the window closed. It runs as the desktop user and needs no device collector, NetworkManager, or packet capture. An SSID is stored locally when the kernel provides it, including in a JSON backup. Network records begin when the plugin first observes activity. Gaps and unsafe counter transitions appear as missing data. Connection history covers Wi-Fi associations. Ethernet activity is available in Overview and Interfaces.
 
+## AI Activity
+
+Open **AI** in the full Digital Activity window. It measures Codex and Claude Code use on this device from the agents' own local logs.
+
+- **Overview** shows sessions, prompts, responses and tokens for the selected period, a history chart for any of those, the split by agent and a token breakdown (input, cache reads, cache writes, output). Filter by agent or account.
+- **Agents** shows each agent's totals and changes, a history chart for one or both agents, and the import status: last read, logs and records read, history coverage, and any excluded, skipped, unreadable or damaged input.
+- **Models** ranks models by tokens or responses. Open a model to see its history and token breakdown.
+- **Manage accounts** keeps accounts you add by hand (personal, company or other). An activity period assigns one agent's activity on its days to one account; periods of the same agent never overlap. **Unassigned activity** lists recent days no period covers, and **Assign** starts a period for them. Bills record a plan, dates, amount, currency and payer. Bills never assign usage. Deleting an account removes its periods and bills; its usage stays and becomes unassigned.
+
+Comparisons use amber for more use and blue for less, because neither is good or bad. Figures marked **calculated** come from older logs without per-response records: Codex logs from before per-response records (May to September 2026) only keep running token totals, so each change of the total counts as one calculated response. **Not reported** means the agent does not record that value; Codex never reports cache writes. Missing values are never shown as zero.
+
+What is counted:
+
+- A **session** is one started by a person; subagent and automatic review sessions are not sessions, but their responses and tokens count. A session counts once per period and filter.
+- A **prompt** is a message typed by a person. Tool results, injected context and command wrappers are not prompts.
+- A **response** is one model API response. Copies made by forks, subagents, compressed or archived logs count once.
+
+Sources are `~/.codex/sessions` and `~/.codex/archived_sessions` (including `.zst` copies, which need Python 3.14's `compression.zstd` or the `zstd` command), other `~/.codex-*` homes, and `~/.claude/projects`. Only local sessions count: sessions from a remote host or an unknown client are excluded and counted in the import status. Files are only read; the plugin never changes agent logs or agent settings and installs no hooks. The archive keeps counts, token numbers, model names, client and reasoning-effort labels and dates only, with session and file identifiers stored as one-way digests. Prompts, replies, code, file paths, commands, tool output and credentials are never stored or exported. Account identifiers are not collected.
+
+A low-priority companion (`helper/ai_import.py`) reads new and changed logs shortly after the plugin starts, every five minutes, when an AI page opens, and after a restore or clear. Unchanged files are skipped, so restarts and repeated imports never count anything twice. History stays in the archive after an agent deletes its logs.
+
 ## Archive, snapshots, and data controls
 
 The archive lives at `$XDG_STATE_HOME/dms/plugins/wellbeingInsights/archive.sqlite3`, normally `~/.local/state/dms/plugins/wellbeingInsights/archive.sqlite3`. Catalog icons live in the adjacent `icons/` directory. Plugin updates preserve this state. No records expire automatically.
@@ -156,12 +177,12 @@ CSV has its own period/calendar selection inside Archive, initially seeded from 
 
 The available actions are:
 
-- **Save JSON backup:** version-11 JSON includes Network history and groups, pointing aggregates, per-mouse DPI, screen aggregates, heatmaps, device ownership, Keyboard history, Wellbeing data, and icon assets. An existing destination is replaced atomically.
-- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–10 remain accepted and have no Network history. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Historical hold data is retained in version 8 or later. Legacy pointing identities require version 6. User-confirmed assignments and connection timing require version 7. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
+- **Save JSON backup:** version-12 JSON includes AI Activity counts, accounts, activity periods and bills, Network history and groups, pointing aggregates, per-mouse DPI, screen aggregates, heatmaps, device ownership, Keyboard history, Wellbeing data, and icon assets. An existing destination is replaced atomically.
+- **Restore JSON backup:** validates a separate candidate archive before replacement and first saves a complete recovery JSON backup. Versions 1–11 remain accepted and have no AI Activity; restoring one keeps the AI Activity already in the archive. A version-12 backup replaces AI Activity, and history from agent logs that still exist is read again without double counting. Versions 1–10 have no Network history. Restoring versions 1–3 leaves keyboard history empty. Version 4 restores press history. Repeat history requires version 5 or later. Historical hold data is retained in version 8 or later. Legacy pointing identities require version 6. User-confirmed assignments and connection timing require version 7. Version-1 app identities are reconstructed. Older backups have no opening or switch history. Derived snapshots rebuild afterward.
 - **Export selected period as CSV:** exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
-- **Clear plugin archive:** confirmation deletes usage, catalog, combinations, Network records, snapshots, and managed icons. DMS history and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync.
+- **Clear plugin archive:** confirmation deletes usage, catalog, combinations, Network records, AI Activity with its accounts and bills, snapshots, and managed icons. DMS history, agent logs and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync. AI activity from before the clear is not read again.
 
-The first helper operation upgrades schemas 1–10 to schema 11 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
+The first helper operation upgrades schemas 1–11 to schema 12 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
 
 ## Limits
 
@@ -173,6 +194,7 @@ The first helper operation upgrades schemas 1–10 to schema 11 transactionally 
 - Local PNG/SVG/WebP/JPEG/ICO/XPM icon files up to 1 MiB are preserved. Unresolved provider-only, missing, oversized, or unsupported icon assets use the live/generic fallback. Backups validate checksums and reject external/active SVG resources.
 - DMS already combines applications that report the same raw ID; this plugin cannot separate historical usage that the upstream aggregate has already collapsed.
 - Website activity and individual app sessions remain unavailable.
+- AI Activity only knows what the agents write to their local logs. Claude Code logs omit background requests (titles and summaries) and probably the requests behind away summaries, and an interrupted reply keeps only its partial output count. Claude Code keeps transcripts for 30 days by default, so history older than its logs exists only if the plugin read it earlier. Codex history from before per-response records is calculated from running totals. Activity on other devices, in the cloud or in web chats is not included. See [the AI Activity validation](docs/ai-activity-validation.md) for measured differences.
 
 ## Verification
 
@@ -182,11 +204,13 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -o -,txt
 python3 tests/check_bridge.py
 python3 tests/check_startup_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_network_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
+python3 tests/check_peripheral_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
+python3 tests/check_ai_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_19/*.qml
 ```
 
-These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
+These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. UI checks replace the AI importer with a stub so they never read your agent logs; `check_ai_ui.py` runs the real importer on invented logs from `tests/ai_fixtures.py`. `python3 -m tests.ai_parity` compares the importer with the independent reference counter on your own logs (read-only) in an archive under `XDG_STATE_HOME`, which should point at a temporary folder. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
 
 Measured offscreen results for 0.7.0: repeated dashboard frame median **13 ms** (previously 44 ms); full-window repeated frame median **58 ms** (previously 17 ms with preloading). Over cycles 20–100, RSS moved from **121,516 to 120,524 KiB**, with no monotonic growth in that sample. Releasing the full UI deliberately trades reopening work for lower retained memory. These are isolated measurements; the whole DMS process remained busy even with the plugin disabled. See the architecture document for methods, first-open timings, and limits.
 
@@ -229,5 +253,18 @@ Use a disposable archive for restore and clear checks.
 - [ ] Group two measured SSIDs, change the group icon or membership, then ungroup. Compare the historical totals for the group, each member, and All networks.
 - [ ] Unplug and reconnect an adapter, suspend and resume, and restart DMS while associated. Check for counter spikes, duplicated connections, and gaps. Verify collection continues when the window closes.
 - [ ] Restore a Network backup and a version-10 backup into the disposable archive. Clear the archive and check that previous Network data stays cleared as new measurements arrive.
+
+### AI Activity manual acceptance
+
+Save a backup first, and use a disposable archive for restore and clear checks.
+
+- [ ] After installing, restart DMS and open **AI**. Check that the archive upgrade kept all Wellbeing, Devices and Network history and that a `before-schema-12-*.sqlite3` copy exists in the archive folder.
+- [ ] Wait for the first read to finish (spinner beside the title). Compare today's Codex and Claude Code prompts with sessions you remember, and Agents → Import status with your log folders. Check the Claude Code limits note and the calculated label on older Codex periods.
+- [ ] Use Codex or Claude Code for a few prompts, reopen AI after a minute and check that prompts, responses and tokens grew once. Restart DMS and check the totals do not change.
+- [ ] Switch periods, agents and chart metrics at narrow and wide widths, in dark and light themes, with the keyboard. Check amber and blue comparisons and "Not reported" for Codex cache writes.
+- [ ] Open Models, rank by tokens and responses, open a model, and return with Back and Escape.
+- [ ] Add an account, assign an unassigned stretch, try an overlapping period for the same agent, add and edit a bill, then delete the account. Check the account filter and that totals with **All accounts** never change.
+- [ ] Save a version-12 backup and restore it into a disposable archive; restore a version-11 backup and check AI Activity stays. Clear the disposable archive and check old AI activity does not return.
+- [ ] Watch CPU while the first read runs and while idle with the window closed.
 
 Implementation details and measured results are in [the architecture document](docs/architecture.md).
