@@ -1,0 +1,259 @@
+"""AI Activity statistics: period totals, comparisons, history charts, agents, models and import status.
+
+Why: every figure is computed from the counted records (`ai_records`) for the
+exact filtered set, so distinct sessions are correct for any period, agent,
+model or account, and are never summed from smaller periods. Calculated
+(derived) values are always returned separately from recorded ones, and token
+categories an agent does not report are null, never zero. Depends on
+periods.py, ai_accounts.py and the archive store.
+"""
+
+import datetime as dt
+import json
+
+from ai_accounts import ALL, UNASSIGNED, account_clause
+from ai_schema import PROVIDERS
+from periods import DAY, month_start, periods
+from store import metadata, parse_date
+
+VIEWS = ("overview", "agents", "models", "model", "status")
+TOKENS = ("input", "cache_read", "cache_write", "output")
+
+
+# ============================================================
+# Filters
+# ============================================================
+
+def scope(db, request):
+    """Shared WHERE clause (without dates) for the agent, account and model filters."""
+    provider, account, model = request.get("provider", ""), request.get("account", ALL), request.get("model", "")
+    if provider not in ("", *PROVIDERS):
+        raise ValueError("Unknown agent")
+    if not isinstance(account, str) or not isinstance(model, str) or len(model) > 200:
+        raise ValueError("Invalid filter")
+    clause, params = account_clause(db, account)
+    if provider:
+        clause, params = f"{clause} AND provider=?", [*params, provider]
+    if model:
+        clause, params = f"{clause} AND kind='response' AND model=?", [*params, model]
+    return clause, params
+
+
+def where(base, start, end):
+    clause, params = base
+    return f"day BETWEEN ? AND ? AND {clause}", [str(start), str(end), *params]
+
+
+# ============================================================
+# Totals
+# ============================================================
+
+def _token_sums(prefix=""):
+    parts = []
+    for name in TOKENS:
+        parts.append(f"SUM(CASE WHEN kind='response' AND derived=0 THEN {name} END) AS {prefix}direct_{name}")
+        parts.append(f"SUM(CASE WHEN kind='response' AND derived=1 THEN {name} END) AS {prefix}derived_{name}")
+    return ",".join(parts)
+
+
+def _tokens(row, part):
+    values = {name: row[f"{part}_{name}"] for name in TOKENS}
+    values["total"] = sum(value or 0 for value in values.values())
+    return values
+
+
+def _combined(direct, derived):
+    result = {}
+    for name in TOKENS:
+        result[name] = None if direct[name] is None and derived[name] is None else (direct[name] or 0) + (derived[name] or 0)
+    result["total"] = direct["total"] + derived["total"]
+    return result
+
+
+def totals(db, base, start, end):
+    clause, params = where(base, start, end)
+    row = db.execute(f"""SELECT COUNT(DISTINCT CASE WHEN session_kind='main' THEN session_key END) AS sessions,
+                                COALESCE(SUM(kind='prompt' AND derived=0),0) AS prompts,
+                                COALESCE(SUM(kind='prompt' AND derived=1),0) AS prompts_derived,
+                                COALESCE(SUM(kind='response' AND derived=0),0) AS responses,
+                                COALESCE(SUM(kind='response' AND derived=1),0) AS responses_derived,
+                                {_token_sums()}
+                         FROM ai_records WHERE {clause}""", params).fetchone()
+    direct, derived = _tokens(row, "direct"), _tokens(row, "derived")
+    return {"sessions": row["sessions"], "prompts": row["prompts"] + row["prompts_derived"],
+            "prompts_derived": row["prompts_derived"], "responses": row["responses"] + row["responses_derived"],
+            "responses_derived": row["responses_derived"], "tokens": _combined(direct, derived),
+            "tokens_derived": derived}
+
+
+def delta(current, previous):
+    if previous is None:
+        return None
+    change = current - previous
+    return {"seconds": change, "percent": change * 100 / previous if previous else (0 if not change else None)}
+
+
+def comparisons(current, previous):
+    """Change against the previous period; None when that period predates all imported history."""
+    if previous is None:
+        return {key: None for key in ("sessions", "prompts", "responses", "tokens")}
+    return {"sessions": delta(current["sessions"], previous["sessions"]),
+            "prompts": delta(current["prompts"], previous["prompts"]),
+            "responses": delta(current["responses"], previous["responses"]),
+            "tokens": delta(current["tokens"]["total"], previous["tokens"]["total"])}
+
+
+# ============================================================
+# History chart
+# ============================================================
+
+def buckets(start, end, kind):
+    """(SQL bucket expression, [(key, date, label, first day, last day)])."""
+    span = (end - start).days
+    if kind == "day":
+        return "printf('%02d',hour)", [(f"{hour:02d}", f"{start}T{hour:02d}:00", f"{hour:02d}:00", start, start)
+                                       for hour in range(24)]
+    if span < 120 or kind == "year":
+        days = [start + DAY * offset for offset in range(span + 1)]
+        return "day", [(str(day), str(day), "", day, day) for day in days]
+    yearly = span >= 365 * 6
+    date, keys = start.replace(month=1 if yearly else start.month, day=1), []
+    while date <= end:
+        following = month_start(date, 12 if yearly else 1)
+        key = str(date.year).zfill(4) if yearly else date.isoformat()[:7]
+        keys.append((key, date.isoformat() if yearly else key, key if yearly else "", date, following - DAY))
+        date = following
+    return ("substr(day,1,4)" if yearly else "substr(day,1,7)"), keys
+
+
+def chart(db, base, start, end, kind, today, earliest, now_hour):
+    expression, keys = buckets(start, end, kind)
+    clause, params = where(base, start, end)
+    values = {row["bucket"]: dict(row) for row in db.execute(
+        f"""SELECT {expression} AS bucket,
+                   COUNT(DISTINCT CASE WHEN session_kind='main' THEN session_key END) AS sessions,
+                   SUM(kind='prompt') AS prompts, SUM(kind='response') AS responses,
+                   SUM(kind='response' AND derived=1) AS responses_derived,
+                   SUM(CASE WHEN kind='response' THEN COALESCE(input,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)+COALESCE(output,0) END) AS tokens,
+                   SUM(CASE WHEN kind='response' AND derived=1 THEN COALESCE(input,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)+COALESCE(output,0) END) AS tokens_derived
+            FROM ai_records WHERE {clause} GROUP BY bucket""", params)}
+    first = parse_date(earliest) if earliest else None
+    points = []
+    for key, date, label, bucket_start, bucket_end in keys:
+        # Time before any imported history or still in the future is a gap, not a zero.
+        known = first is not None and bucket_end >= first and bucket_start <= today
+        if kind == "day" and bucket_start == today and int(key) > now_hour:
+            known = False
+        row = values.get(key)
+        points.append({"date": date, "label": label, **{name: (row[name] or 0) if row else (0 if known else None)
+                       for name in ("sessions", "prompts", "responses", "responses_derived", "tokens", "tokens_derived")}})
+    return points
+
+
+# ============================================================
+# Breakdowns
+# ============================================================
+
+def coverage(db):
+    rows = {row["provider"]: dict(row) for row in db.execute(
+        "SELECT provider,MIN(day) AS first_day,MAX(day) AS last_day FROM ai_records GROUP BY provider")}
+    return {provider: rows.get(provider, {"first_day": None, "last_day": None}) for provider in PROVIDERS}
+
+
+def agents(db, request, start, end, prior):
+    result = []
+    for provider in PROVIDERS:
+        base = scope(db, dict(request, provider=provider))
+        current = totals(db, base, start, end)
+        previous = totals(db, base, *prior) if prior else None
+        result.append({"id": provider, **current, "deltas": comparisons(current, previous)})
+    return result
+
+
+def models(db, base, start, end, prior):
+    clause, params = where(base, start, end)
+    previous = {}
+    if prior:
+        prior_clause, prior_params = where(base, *prior)
+        previous = {(row["provider"], row["model"]): row["tokens"] for row in db.execute(
+            f"""SELECT provider,model,SUM(COALESCE(input,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)+COALESCE(output,0)) AS tokens
+                FROM ai_records WHERE kind='response' AND {prior_clause} GROUP BY provider,model""", prior_params)}
+    result = []
+    for row in db.execute(f"""SELECT provider,model,COUNT(*) AS responses,SUM(derived) AS responses_derived,{_token_sums()}
+                              FROM ai_records WHERE kind='response' AND {clause}
+                              GROUP BY provider,model""", params):
+        direct, derived = _tokens(row, "direct"), _tokens(row, "derived")
+        tokens = _combined(direct, derived)
+        before = previous.get((row["provider"], row["model"])) if prior else None
+        result.append({"provider": row["provider"], "model": row["model"], "responses": row["responses"],
+                       "responses_derived": row["responses_derived"], "tokens": tokens, "tokens_derived": derived,
+                       "delta_tokens": delta(tokens["total"], before or 0) if prior else None})
+    result.sort(key=lambda item: (-item["tokens"]["total"], item["model"]))
+    return result
+
+
+def status(db):
+    """Import coverage and skipped or excluded input, as counts only."""
+    files = {}
+    diagnostics = {provider: {} for provider in PROVIDERS}
+    for row in db.execute("SELECT provider,state,diagnostics FROM ai_files"):
+        counts = files.setdefault(row["provider"], {})
+        counts[row["state"]] = counts.get(row["state"], 0) + 1
+        for key, value in json.loads(row["diagnostics"]).items():
+            if key == "reason":
+                key = "excluded:" + value
+                value = 1
+            target = diagnostics[row["provider"]]
+            target[key] = target.get(key, 0) + value
+    meta = metadata(db)
+    records = {row["provider"]: dict(row) for row in db.execute(
+        "SELECT provider,COUNT(*) AS records,SUM(derived) AS derived FROM ai_records GROUP BY provider")}
+    return {"last_import": meta.get("ai_last_import", ""),
+            "providers": [{"id": provider, "files": files.get(provider, {}), "diagnostics": diagnostics[provider],
+                           "records": records.get(provider, {}).get("records", 0),
+                           "derived": records.get(provider, {}).get("derived", 0) or 0,
+                           **coverage(db)[provider]} for provider in PROVIDERS]}
+
+
+# ============================================================
+# Query entry point
+# ============================================================
+
+def query(db, request):
+    # Totals, charts and rows must see the same committed import.
+    with db:
+        db.execute("BEGIN")
+        return build(db, request)
+
+
+def build(db, request):
+    view = request.get("view", "overview")
+    if view not in VIEWS:
+        raise ValueError("Unknown AI Activity view")
+    result = {"view": view, "request_token": request.get("request_token")}
+    if view == "status":
+        return result | status(db)
+    today = parse_date(request.get("today", dt.date.today().isoformat()))
+    earliest = db.execute("SELECT MIN(day) FROM ai_records").fetchone()[0]
+    kind, start, end, prior_start, prior_end = periods(request, today, earliest)
+    finish = min(end, today)
+    # A previous period that ends before any imported history has no comparison.
+    prior = (prior_start, prior_end) if prior_start and earliest and str(prior_end) >= earliest else None
+    base = scope(db, request)
+    current = totals(db, base, start, finish)
+    previous = totals(db, base, *prior) if prior else None
+    result.update(period={"kind": kind, "start": str(start), "end": str(end)}, current=current,
+                  deltas=comparisons(current, previous), has_history=earliest is not None,
+                  coverage=coverage(db), filters={key: request.get(key, "") for key in ("provider", "account", "model")})
+    if view in ("overview", "agents", "model"):
+        now_hour = request.get("hour", dt.datetime.now().hour)
+        if type(now_hour) is not int or not 0 <= now_hour <= 23:
+            raise ValueError("Invalid hour")
+        result["chart"] = chart(db, base, start, end, kind, today, earliest, now_hour)
+    if view in ("overview", "agents"):
+        result["agents"] = agents(db, request, start, finish, prior)
+    if view in ("overview", "models"):
+        result["models"] = models(db, base, start, finish, prior)
+    if view == "agents":
+        result["status"] = status(db)
+    return result
