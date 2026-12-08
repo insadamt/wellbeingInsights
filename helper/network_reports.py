@@ -32,7 +32,7 @@ def delta(current, previous):
     return {"seconds": change, "percent": change * 100 / previous if previous else (0 if not change else None)}
 
 
-def chart(db, start, end, kind):
+def chart(db, start, end, kind, interface_id=""):
     span = (end - start).days
     if kind == "day":
         expression = "printf('%02d',hour)"
@@ -51,9 +51,12 @@ def chart(db, start, end, kind):
             if date.year == 9999 and (yearly or date.month == 12):
                 break
             date = month_start(date, 12 if yearly else 1)
+    source = "network_interface_hours" if interface_id else "network_hours"
+    constraint = " AND interface_id=?" if interface_id else ""
+    params = (str(start), str(end), interface_id) if interface_id else (str(start), str(end))
     values = {row["bucket"]: (row["rx"], row["tx"]) for row in db.execute(
         f"""SELECT {expression} AS bucket,SUM(rx) AS rx,SUM(tx) AS tx
-            FROM network_hours WHERE day BETWEEN ? AND ? GROUP BY bucket""", (str(start), str(end)))}
+            FROM {source} WHERE day BETWEEN ? AND ?{constraint} GROUP BY bucket""", params)}
     return [{"date": date, "day": str(start) if kind == "day" else date, "label": label,
              "rx": values[key][0] if key in values else None,
              "tx": values[key][1] if key in values else None} for key, date, label in keys]
@@ -67,22 +70,55 @@ def runtime(db, enabled):
     return {"state": row["state"], "fresh": row["state"] != "unavailable", **json.loads(row["live"])}
 
 
-def interfaces(db, start, end, live):
+def comparison(current, previous=None):
+    previous = previous or {}
+    return {f"delta_{key}": delta(current[key], previous.get(key)) for key in ("rx", "tx")}
+
+
+def traffic_sums(entries):
+    result = {}
+    for key in ("rx", "tx"):
+        values = [entry[key] for entry in entries if entry[key] is not None]
+        result[key] = sum(values) if values else None
+    return result
+
+
+def interface_baselines(db, prior_start, prior_end):
+    if prior_start is None:
+        return {}
+    return {row["interface_id"]: dict(row) for row in db.execute("""
+        SELECT interface_id,SUM(rx) AS rx,SUM(tx) AS tx FROM network_interface_hours
+        WHERE day BETWEEN ? AND ? GROUP BY interface_id""", (str(prior_start), str(prior_end)))}
+
+
+def network_baselines(db, prior_start, prior_end):
+    if prior_start is None:
+        return {}
+    return {row["network_id"]: dict(row) for row in db.execute("""
+        SELECT s.network_id,SUM(d.rx) AS rx,SUM(d.tx) AS tx
+        FROM network_session_days d JOIN network_sessions s ON d.session_id=s.id
+        WHERE d.day BETWEEN ? AND ? GROUP BY s.network_id""", (str(prior_start), str(prior_end)))}
+
+
+def interfaces(db, start, end, live, prior_start=None, prior_end=None):
+    previous = interface_baselines(db, prior_start, prior_end)
     result = []
     for row in db.execute("""SELECT i.*,t.rx,t.tx FROM network_interfaces i LEFT JOIN
                              (SELECT interface_id,SUM(rx) AS rx,SUM(tx) AS tx FROM network_interface_hours
                               WHERE day BETWEEN ? AND ? GROUP BY interface_id) t ON i.id=t.interface_id
                              ORDER BY i.physical DESC,i.name COLLATE NOCASE,i.id""", (str(start), str(end))):
         observation = live["interfaces"].get(row["id"])
-        result.append({**dict(row), "status": ("unknown" if not live["fresh"] else "absent" if observation is None
+        result.append({**dict(row), **comparison(row, previous.get(row["id"])), "status": ("unknown" if not live["fresh"] else "absent" if observation is None
                                                else "up" if observation["carrier"] else "down"),
                        "rate": observation["rate"] if observation else None})
     return result
 
 
-def connection_catalog(db, start, end, live):
+def connection_catalog(db, start, end, live, prior_start=None, prior_end=None):
+    previous = network_baselines(db, prior_start, prior_end)
     active = {item["network_id"] for item in live["interfaces"].values() if item["network_id"]}
-    networks = [dict(row, connected=row["id"] in active, type="network", icon="wifi") for row in db.execute("""
+    networks = [dict(row, connected=row["id"] in active, type="network", icon="wifi",
+                     **comparison(row, previous.get(row["id"]))) for row in db.execute("""
         WITH traffic AS (
             SELECT s.network_id,SUM(d.rx) AS rx,SUM(d.tx) AS tx
             FROM network_session_days d JOIN network_sessions s ON d.session_id=s.id
@@ -96,10 +132,11 @@ def connection_catalog(db, start, end, live):
     groups = []
     for row in db.execute("SELECT * FROM network_groups ORDER BY name COLLATE NOCASE,id"):
         members = grouped.get(row["id"], [])
+        current = traffic_sums(members)
+        baseline = traffic_sums([previous[member["id"]] for member in members if member["id"] in previous])
         groups.append({**dict(row), "members": members, "type": "group",
                        "connected": any(member["connected"] for member in members),
-                       "rx": sum(member["rx"] or 0 for member in members) if any(member["rx"] is not None for member in members) else None,
-                       "tx": sum(member["tx"] or 0 for member in members) if any(member["tx"] is not None for member in members) else None})
+                       **current, **comparison(current, baseline)})
     return {"groups": groups, "networks": networks, "icons": GROUP_ICONS}
 
 
@@ -112,7 +149,7 @@ def rankings(db, start, end):
         JOIN network_interfaces i ON i.id=s.interface_id JOIN network_names n ON n.id=s.network_id
         LEFT JOIN network_members m ON m.network_id=n.id LEFT JOIN network_groups g ON g.id=m.group_id
         WHERE d.day BETWEEN ? AND ? AND i.physical=1 AND d.rx IS NOT NULL
-        GROUP BY g.id,CASE WHEN g.id IS NULL THEN n.id END ORDER BY SUM(d.rx)+SUM(d.tx) DESC,name,id LIMIT 20
+        GROUP BY g.id,CASE WHEN g.id IS NULL THEN n.id END ORDER BY SUM(d.rx)+SUM(d.tx) DESC,name,id
         """, (str(start), str(end)))]
 
 
@@ -127,7 +164,7 @@ def history_scope(request):
     raise ValueError("Unknown Network history scope")
 
 
-def history(db, request, start, end, live):
+def history(db, request, start, end, live, today, prior_start, prior_end):
     scope, args = history_scope(request)
     selected = f"""WITH sessions AS (
         SELECT s.*,i.name AS interface,n.name AS name,SUM(d.duration_ms) AS duration_ms,SUM(d.rx) AS rx,SUM(d.tx) AS tx
@@ -136,20 +173,40 @@ def history(db, request, start, end, live):
         LEFT JOIN network_session_days d ON d.session_id=s.id AND d.day BETWEEN ? AND ?
         WHERE s.last_day>=? AND s.start_day<=? {scope} GROUP BY s.id
     )"""
-    params = (str(start), str(end), str(start), str(end), *args)
-    summary = dict(db.execute(selected + """
-        SELECT COUNT(*) AS sessions,SUM(CASE WHEN start_day BETWEEN ? AND ? THEN connected_here ELSE 0 END) AS connections,
-               SUM(rx) AS rx,SUM(tx) AS tx,AVG(duration_ms) AS average_ms,MAX(duration_ms) AS longest_ms
-        FROM sessions""", (*params, str(start), str(end))).fetchone())
+    def params(first, last):
+        return (str(first), str(last), str(first), str(last), *args)
+
+    def summarize(first, last):
+        return dict(db.execute(selected + """
+            SELECT COUNT(*) AS sessions,SUM(CASE WHEN start_day BETWEEN ? AND ? THEN connected_here ELSE 0 END) AS connections,
+                   SUM(rx) AS rx,SUM(tx) AS tx,AVG(duration_ms) AS average_ms,MAX(duration_ms) AS longest_ms
+            FROM sessions""", (*params(first, last), str(first), str(last))).fetchone())
+
+    summary = summarize(start, end)
+    previous = summarize(prior_start, prior_end) if prior_start else {}
+    comparisons = {key: delta(value, previous.get(key)) if previous.get("sessions") else None
+                   for key, value in summary.items()}
     page = request.get("page", 0)
     if type(page) is not int or not 0 <= page <= 1_000_000:
         raise ValueError("Invalid Network history page")
-    page = min(page, max(0, (summary["sessions"] - 1) // PAGE_SIZE))
-    sessions = [dict(row, ended=bool(row["ended"]) or not live["fresh"]) for row in db.execute(
-        selected + "SELECT * FROM sessions ORDER BY start_ms DESC,id DESC LIMIT ? OFFSET ?",
-        (*params, PAGE_SIZE, page * PAGE_SIZE))]
-    return {"summary": summary, "sessions": sessions, "page": page, "page_size": PAGE_SIZE}
-
+    orders = {"recent": "start_day DESC,start_ms DESC,id DESC",
+              "oldest": "start_day ASC,start_ms ASC,id ASC",
+              "duration": "start_day DESC,duration_ms DESC,start_ms DESC,id DESC"}
+    order = orders.get(request.get("history_sort", "recent"))
+    if not order:
+        raise ValueError("Invalid Network history sort")
+    # Separate only positively observed live sessions, and only when the selected range includes today.
+    live_day = str(today) if start <= today <= end and live["fresh"] and live["state"] == "ready" else ""
+    current = [dict(row, ended=False) for row in db.execute(
+        selected + "SELECT * FROM sessions WHERE ended=0 AND last_day=? ORDER BY start_ms DESC,id DESC",
+        (*params(start, end), live_day))]
+    timeline_count = summary["sessions"] - len(current)
+    page = min(page, max(0, (timeline_count - 1) // PAGE_SIZE))
+    sessions = [dict(row, ended=True) for row in db.execute(
+        selected + f"SELECT * FROM sessions WHERE ended!=0 OR last_day!=? ORDER BY {order} LIMIT ? OFFSET ?",
+        (*params(start, end), live_day, PAGE_SIZE, page * PAGE_SIZE))]
+    return {"summary": summary, "comparisons": comparisons, "current_sessions": current,
+            "sessions": sessions, "timeline_count": timeline_count, "page": page, "page_size": PAGE_SIZE}
 
 def query(db, request):
     # Charts, totals and rows must see the same committed sample.
@@ -182,11 +239,19 @@ def build_report(db, request):
             "rankings": rankings(db, start, finish),
         })
     elif view == "interfaces":
-        result["interfaces"] = interfaces(db, start, finish, live)
+        result["interfaces"] = interfaces(db, start, finish, live, prior_start, prior_end)
+        interface_id = request.get("interface_id", "")
+        if interface_id:
+            if not valid_id(interface_id, 64):
+                raise ValueError("Invalid Network interface")
+            result.update(interface_id=interface_id, chart=chart(db, start, end, kind, interface_id))
     else:
-        result.update(connection_catalog(db, start, finish, live))
+        if view == "connections":
+            result.update(connection_catalog(db, start, finish, live, prior_start, prior_end))
+        else:
+            result.update(connection_catalog(db, start, finish, live))
         if view == "history":
-            result.update(history(db, request, start, finish, live))
+            result.update(history(db, request, start, finish, live, today, prior_start, prior_end))
     return result
 
 

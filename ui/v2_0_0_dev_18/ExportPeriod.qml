@@ -13,6 +13,7 @@ Column {
     property var selection: Object.assign({}, initialSelection)
     property var report: null
     property bool live: false
+    property bool embedded: false
     property string requestToken: ""
     property int serial: 0
     property bool loading: false
@@ -54,6 +55,7 @@ Column {
         firstDay: root.controller?.firstDayOfWeek ?? 1
         live: root.live
         compactSelector: true
+        embedded: root.embedded
         maximumCalendarHeight: 320
         onSelectionRequested: next => {
             if (Dates.validSelection(next, today)) { root.selection = next; root.refresh(); }

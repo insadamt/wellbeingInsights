@@ -19,6 +19,10 @@ ActivityFormScroll {
     property string detailId: ""
     property var draft: null
     property var mergeMembers: []
+    readonly property int maxMergeCandidates: 63
+    readonly property int mergeSelectionCount: Math.max(0, mergeMembers.length - 1)
+    readonly property bool allMergeCandidatesSelected: visibleMergeCandidates.length > 0 && matchingUnselected.length === 0
+    readonly property bool mergeLimitReached: mergeSelectionCount >= maxMergeCandidates
     property var catalog: ({devices: [], detections: []})
     property bool loaded: false
     property string token: ""
@@ -28,8 +32,17 @@ ActivityFormScroll {
     property real browserY: 0
     property string searchQuery: ""
     property string mergeSearchQuery: ""
-    readonly property var visibleDevices: catalog.devices.filter(device => Labels.matches(device, searchQuery, root.tr))
-    readonly property var visibleMergeCandidates: compatible.filter(device => Labels.matches(device, mergeSearchQuery, root.tr))
+    readonly property var visibleDevices: filterDevices(catalog.devices, searchQuery)
+    readonly property var visibleMergeCandidates: filterDevices(compatible, mergeSearchQuery)
+    readonly property var matchingUnselected: visibleMergeCandidates.filter(device =>
+        !mergeMembers.some(member => member.id === device.id))
+    readonly property var savedSections: [
+        {kind: "keyboard", label: tr("Keyboards")},
+        {kind: "mouse", label: tr("Mice")},
+        {kind: "touchpad", label: tr("Touchpads")},
+        {kind: "screen", label: tr("Screens")}
+    ].map(section => ({kind: section.kind, label: section.label,
+        devices: visibleDevices.filter(device => device.kind === section.kind)})).filter(section => section.devices.length > 0)
     readonly property bool browsing: page === "list"
     readonly property var detailDevice: catalog.devices.find(device => device.id === detailId) ?? null
     readonly property var compatible: catalog.devices.filter(device => device.id !== detailId && device.kind === detailDevice?.kind)
@@ -45,6 +58,10 @@ ActivityFormScroll {
 
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
 
+    function filterDevices(devices, query) {
+        return devices.filter(device => Labels.matches(device, query, root.tr));
+    }
+
     function refresh() {
         if (!live || !controller) return;
         token = "devices:" + Date.now() + ":" + (++serial);
@@ -59,6 +76,7 @@ ActivityFormScroll {
             if (!root.live || root.page !== next) return;
             if (["add", "edit", "separate"].includes(next)) nameForm.item?.focusName();
             else if (next === "delete") cancelDelete.forceActiveFocus();
+            else if (next === "merge") mergeSearch.forceActiveFocus();
             else if (root.externalBack && root.backDestination) root.backFocusRequested();
             else if (root.backDestination) localBack.forceActiveFocus();
             else addButton.forceActiveFocus();
@@ -82,18 +100,31 @@ ActivityFormScroll {
         draft = {name: identity?.name ?? subject.name, hardware: identity?.id ?? "", device: subject.id,
             membership: subject.membership ?? "", kind: subject.kind};
         mergeMembers = action === "merge" ? [{id: subject.id, membership: subject.membership}] : [];
-        if (action === "merge") mergeSearchQuery = "";
+        if (action === "merge") mergeSearch.clear();
         open(action);
     }
     function toggleMerge(device) {
         const selected = mergeMembers.some(member => member.id === device.id);
+        if (!selected && mergeLimitReached) return;
         mergeMembers = selected ? mergeMembers.filter(member => member.id !== device.id)
             : [...mergeMembers, {id: device.id, membership: device.membership}];
     }
+    function toggleAllMergeCandidates() {
+        if (!mergeMembers.length || !visibleMergeCandidates.length) return;
+        if (allMergeCandidatesSelected) {
+            mergeMembers = mergeMembers.filter((member, index) => index === 0 ||
+                !visibleMergeCandidates.some(device => device.id === member.id));
+        } else if (mergeSelectionCount + matchingUnselected.length <= maxMergeCandidates) {
+            mergeMembers = [...mergeMembers, ...matchingUnselected.map(device => ({id: device.id, membership: device.membership}))];
+        }
+    }
     function submit(label, kind) {
-        if (pending) return;
+        if (pending || !draft || !["add", "edit", "merge", "separate", "delete"].includes(page)) return;
         const action = "device_" + (page === "edit" ? "update" : page);
-        const request = page === "merge" ? {name: label, members: mergeMembers} : Object.assign({}, draft, {name: label, kind: kind});
+        if (page === "merge" && (mergeMembers.length < 2 || mergeMembers.length > maxMergeCandidates + 1)) return;
+        const request = page === "merge" ? {name: draft.name, members: mergeMembers}
+            : page === "delete" ? {device: draft.device, membership: draft.membership}
+            : Object.assign({}, draft, {name: label, kind: kind});
         error = "";
         pending = controller.runAction(action, "", true, request);
     }
@@ -140,31 +171,71 @@ ActivityFormScroll {
             destinationLabel: root.backDestination
             onClicked: root.handleEscape()
         }
-        Flow {
-            id: header
+        StyledText {
             width: parent.width
-            visible: root.page !== "detail"
-            spacing: Theme.spacingS
-            StyledText {
-                width: !addButton.visible || header.width < Theme.fontSizeMedium * 26 ? header.width
-                    : Math.max(0, header.width - addButton.width - header.spacing)
-                height: Math.max(implicitHeight, addButton.visible ? addButton.height : 0)
-                verticalAlignment: Text.AlignVCenter
-                text: root.tr(root.headings[root.page] ?? "")
-                font.pixelSize: Theme.fontSizeLarge
-                font.weight: Theme.fontWeightMedium
-                wrapMode: Text.Wrap
+            visible: !root.browsing && root.page !== "detail" && root.page !== "merge"
+            text: root.tr(root.headings[root.page] ?? "")
+            font.pixelSize: Theme.fontSizeLarge
+            font.weight: Theme.fontWeightMedium
+            wrapMode: Text.Wrap
+        }
+        Column {
+            id: deviceToolbar
+            objectName: "digitalActivityDeviceToolbar"
+            width: parent.width
+            visible: root.browsing
+            spacing: Theme.spacingM
+            Flow {
+                id: libraryHeader
+                objectName: "digitalActivityDeviceLibraryHeader"
+                width: parent.width
+                spacing: Theme.spacingM
+                readonly property bool stacked: width < Math.max(330, addButton.width + Theme.fontSizeMedium * 15)
+                Column {
+                    id: libraryHeading
+                    width: libraryHeader.stacked ? libraryHeader.width
+                        : Math.max(0, libraryHeader.width - addButton.width - libraryHeader.spacing)
+                    spacing: Theme.spacingXS
+                    StyledText {
+                        objectName: "digitalActivityDeviceLibraryTitle"
+                        width: parent.width
+                        text: root.tr("Manage devices")
+                        font.pixelSize: libraryHeader.stacked ? Theme.fontSizeXLarge : Math.max(28, Theme.fontSizeXXLarge)
+                        font.weight: Font.Bold
+                        wrapMode: Text.Wrap
+                    }
+                    StyledText {
+                        width: parent.width
+                        visible: root.loaded
+                        text: root.catalog.devices.length === 1 ? root.tr("1 saved device")
+                            : root.tr("%1 saved devices").arg(root.catalog.devices.length.toLocaleString(Qt.locale(), "f", 0))
+                        color: Theme.surfaceVariantText
+                        wrapMode: Text.Wrap
+                    }
+                }
+                Item {
+                    width: addButton.width
+                    height: libraryHeader.stacked ? addButton.height : Math.max(addButton.height, libraryHeading.height)
+                    DButton {
+                        id: addButton
+                        anchors.verticalCenter: parent.verticalCenter
+                        objectName: "digitalActivityAddDevice"
+                        maximumWidth: libraryHeader.width
+                        variant: "filled"
+                        iconName: "add"
+                        buttonHeight: Theme.buttonHeightS
+                        text: root.tr("Add device")
+                        onClicked: root.open("detect")
+                    }
+                }
             }
-            DButton {
-                id: addButton
-                objectName: "digitalActivityAddDevice"
-                visible: root.browsing
-                maximumWidth: header.width
-                variant: "filled"
-                iconName: "add"
-                buttonHeight: Theme.buttonHeightXS
-                text: root.tr("Add device")
-                onClicked: root.open("detect")
+            AppSearchField {
+                objectName: "digitalActivityDeviceSearch"
+                width: parent.width
+                placeholderText: root.tr("Search devices")
+                outlined: true
+                controlHeight: 44
+                onTextChanged: root.searchQuery = text
             }
         }
         StyledText {
@@ -177,40 +248,177 @@ ActivityFormScroll {
         }
         Column {
             width: parent.width
-            spacing: Theme.spacingS
-            visible: root.browsing || root.page === "merge"
-            AppSearchField {
-                width: parent.width
-                visible: root.browsing && root.catalog.devices.length > 0
-                labelText: root.tr("Search devices")
-                onTextChanged: root.searchQuery = text
-            }
-            AppSearchField {
-                width: parent.width
-                visible: root.page === "merge" && root.compatible.length > 0
-                labelText: root.tr("Search devices")
-                text: root.mergeSearchQuery
-                onTextChanged: if (visible) root.mergeSearchQuery = text
-            }
+            spacing: Theme.spacingM
+            visible: root.browsing
             StyledText {
                 objectName: "digitalActivityNoDevices"
                 width: parent.width
-                visible: root.browsing && !root.catalog.devices.length
-                text: root.tr(root.loaded ? "No saved devices" : "Loading devices…")
+                visible: root.visibleDevices.length === 0
+                text: root.tr(!root.loaded ? "Loading devices…" : root.catalog.devices.length ? "No matching devices" : "No saved devices")
                 color: Theme.surfaceVariantText
                 wrapMode: Text.Wrap
             }
             Repeater {
-                model: root.browsing ? root.visibleDevices : root.page === "merge" ? root.visibleMergeCandidates : []
-                DeviceListRow {
+                model: root.browsing ? root.savedSections : []
+                Column {
+                    id: section
+                    objectName: "digitalActivityDeviceSection"
                     required property var modelData
-                    objectName: selecting ? "digitalActivityMergeCandidate" : "digitalActivitySavedDevice"
                     width: body.width
-                    device: modelData
-                    selecting: root.page === "merge"
-                    checkedForMerge: selecting && root.mergeMembers.some(member => member.id === modelData.id)
+                    spacing: Theme.spacingS
+                    Row {
+                        width: parent.width
+                        spacing: Theme.spacingS
+                        StyledText {
+                            width: Math.max(0, parent.width - countLabel.implicitWidth - parent.spacing)
+                            text: section.modelData.label
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: Theme.fontSizeSmall
+                            elide: Text.ElideRight
+                        }
+                        StyledText {
+                            id: countLabel
+                            text: section.modelData.devices.length.toLocaleString(Qt.locale(), "f", 0)
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+                    }
+                    Repeater {
+                        model: section.modelData.devices
+                        DeviceListRow {
+                            required property var modelData
+                            objectName: "digitalActivitySavedDevice"
+                            width: section.width
+                            device: modelData
+                            libraryCard: true
+                            enabled: !root.pending
+                            onClicked: root.showDevice(modelData)
+                        }
+                    }
+                }
+            }
+        }
+        Column {
+            objectName: "digitalActivityMergePage"
+            width: parent.width
+            spacing: Math.max(16, Theme.spacingM)
+            visible: root.page === "merge" && !!root.detailDevice
+            StyledText {
+                width: parent.width
+                text: root.tr("Merge devices")
+                font.pixelSize: parent.width >= 420 ? 30 : Theme.fontSizeXLarge
+                font.weight: Font.Bold
+                wrapMode: Text.Wrap
+            }
+            Column {
+                width: parent.width
+                spacing: Theme.spacingS
+                StyledText { text: root.tr("Primary device"); color: Theme.surfaceVariantText }
+                Loader {
+                    width: parent.width
+                    active: root.page === "merge" && !!root.detailDevice
+                    sourceComponent: DeviceListRow {
+                        objectName: "digitalActivityMergePrimary"
+                        device: root.detailDevice
+                        libraryCard: true
+                        mergePrimary: true
+                        enabled: false
+                    }
+                }
+            }
+            Column {
+                width: parent.width
+                spacing: Theme.spacingS
+                AppSearchField {
+                    id: mergeSearch
+                    objectName: "digitalActivityMergeSearch"
+                    width: parent.width
+                    placeholderText: root.tr("Search devices")
+                    outlined: true
+                    controlHeight: 44
+                    onTextChanged: root.mergeSearchQuery = text
+                }
+                Row {
+                    id: mergeTools
+                    width: parent.width
+                    spacing: Theme.spacingXS
+                    StyledText {
+                        width: Math.max(0, parent.width - bulkSelect.width - selectionLabel.implicitWidth - 2 * parent.spacing)
+                        text: root.tr("Select devices")
+                        elide: Text.ElideRight
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    StyledText {
+                        id: selectionLabel
+                        objectName: "digitalActivityMergeCount"
+                        text: root.tr("%1 selected").arg(root.mergeSelectionCount.toLocaleString(Qt.locale(), "f", 0))
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: Theme.fontSizeSmall
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    DButton {
+                        id: bulkSelect
+                        objectName: "digitalActivityMergeSelectAll"
+                        variant: "text"
+                        buttonHeight: Theme.buttonHeightXS
+                        maximumWidth: mergeTools.width * 0.42
+                        text: root.tr(root.mergeSearchQuery.trim()
+                            ? (root.allMergeCandidatesSelected ? "Clear matches" : "Select matches")
+                            : (root.allMergeCandidatesSelected ? "Clear selection" : "Select all"))
+                        enabled: !root.pending && root.visibleMergeCandidates.length > 0 && (root.allMergeCandidatesSelected
+                            || root.mergeSelectionCount + root.matchingUnselected.length <= root.maxMergeCandidates)
+                        onClicked: root.toggleAllMergeCandidates()
+                    }
+                }
+                StyledText {
+                    width: parent.width
+                    visible: root.visibleMergeCandidates.length === 0 || root.mergeLimitReached
+                    text: !root.compatible.length ? root.tr("No compatible devices")
+                        : !root.visibleMergeCandidates.length ? root.tr("No matching devices")
+                        : root.tr("You can select up to %1 devices at a time").arg(root.maxMergeCandidates)
+                    color: Theme.surfaceVariantText
+                    wrapMode: Text.Wrap
+                }
+                Repeater {
+                    model: root.page === "merge" ? root.visibleMergeCandidates : []
+                    DeviceListRow {
+                        required property var modelData
+                        objectName: "digitalActivityMergeCandidate"
+                        width: body.width
+                        device: modelData
+                        libraryCard: true
+                        selecting: true
+                        checkedForMerge: root.mergeMembers.some(member => member.id === modelData.id)
+                        enabled: !root.pending && (!root.mergeLimitReached || checkedForMerge)
+                        onClicked: root.toggleMerge(modelData)
+                    }
+                }
+            }
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Theme.withAlpha(Theme.surfaceText, 0.15)
+            }
+            Flow {
+                width: parent.width
+                layoutDirection: I18n.isRtl ? Qt.LeftToRight : Qt.RightToLeft
+                spacing: Theme.spacingS
+                DButton {
+                    objectName: "digitalActivityMergeConfirm"
+                    maximumWidth: parent.width
+                    variant: "filled"
+                    iconName: "merge"
+                    text: root.tr("Merge devices")
+                    enabled: !root.pending && root.mergeSelectionCount > 0
+                    onClicked: root.submit()
+                }
+                DButton {
+                    objectName: "digitalActivityMergeCancel"
+                    maximumWidth: parent.width
+                    variant: "text"
+                    text: root.tr("Cancel")
                     enabled: !root.pending
-                    onClicked: selecting ? root.toggleMerge(modelData) : root.showDevice(modelData)
+                    onClicked: root.handleEscape()
                 }
             }
         }
@@ -253,10 +461,10 @@ ActivityFormScroll {
                 device: root.detailDevice
                 busy: !!root.pending
                 canMerge: root.compatible.length > 0
-                onDeleteRequested: root.begin("delete", null)
                 onEditRequested: root.begin("edit", null)
                 onActivityRequested: root.activityRequested(root.detailDevice)
                 onMergeRequested: root.begin("merge", null)
+                onDeleteRequested: root.begin("delete", null)
                 onSeparateRequested: identity => root.begin("separate", identity)
             }
         }
@@ -312,12 +520,11 @@ ActivityFormScroll {
         Loader {
             id: nameForm
             width: parent.width
-            active: ["add", "edit", "merge", "separate"].includes(root.page)
+            active: ["add", "edit", "separate"].includes(root.page)
             visible: active
             sourceComponent: DeviceNameForm {
                 name: root.draft?.name ?? ""
-                actionLabel: root.tr(({add: "Add", edit: "Save", merge: "Merge", separate: "Separate"})[root.page] ?? "")
-                canSubmit: root.page !== "merge" || root.mergeMembers.length > 1
+                actionLabel: root.tr(({add: "Add", edit: "Save", separate: "Separate"})[root.page] ?? "")
                 busy: !!root.pending
                 deviceKind: root.page === "add" || root.page === "edit" ? root.draft?.kind ?? "" : ""
                 onAccepted: (label, kind) => root.submit(label, kind)

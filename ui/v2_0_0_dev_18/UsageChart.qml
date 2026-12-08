@@ -1,6 +1,7 @@
 // Event-driven rounded line chart with floating callout tooltip and real calendar gaps.
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
 import qs.Common
 import qs.DCommon.Widgets
 import qs.DCommon.Common as DCommon
@@ -14,6 +15,11 @@ DCard {
     property string metric: "screen_time"
     property var measurementFormatter: null
     property bool drillDown: true
+    property string inlineTitle: ""
+    property Component headerControl: null
+    property string footerLabel: ""
+    property string footerValue: ""
+    property real minimumPlotHeight: 0
     property var buckets: []
     property string period: "week"
     property bool live: false
@@ -31,7 +37,7 @@ DCard {
     readonly property string today: Format.dateKey(new Date())
     readonly property int recordedPoints: buckets.reduce((count, bucket) =>
         count + (bucket.observed_days && (bucket.day ?? (bucket.date.length === 7 ? bucket.date + "-01" : bucket.date)) <= today ? 1 : 0), 0)
-    readonly property real plotHeight: Theme.fontSizeMedium * (recordedPoints < 2 ? 5.5 : width < Theme.fontSizeMedium * 42 ? 7.5 : 9)
+    readonly property real plotHeight: Math.max(minimumPlotHeight, Theme.fontSizeMedium * (recordedPoints < 2 ? 5.5 : width < Theme.fontSizeMedium * 42 ? 7.5 : 9))
     readonly property real yAxisWidth: Math.max(58, Theme.fontSizeSmall * 4.8)
     readonly property real pointPadding: Theme.spacingM
     readonly property real chartWidth: Math.max(plot?.width ?? 0, scrollable ? buckets.length * Theme.spacingXL * 2 : 0)
@@ -43,12 +49,13 @@ DCard {
     readonly property var inspectedBucket: buckets[inspectedIndex] ?? null
     readonly property real renderScale: 2
     readonly property var visibleTicks: axisTicks()
-    readonly property color strokeColor: Theme.primary
+    property color strokeColor: Theme.primary
     readonly property color fillColor: Theme.withAlpha(strokeColor, 0.14)
     signal bucketActivated(var selection)
     title: I18n.trFor(pluginId, metric === "screen_time" ? "Usage over time" : Format.metricLabel(metric))
     color: Theme.surfaceContainerHigh
-    implicitHeight: chartContent.implicitHeight + pad * 2 + Theme.fontSizeMedium + Theme.spacingM
+    Accessible.name: inlineTitle || title
+    implicitHeight: chartContent.implicitHeight + pad * 2 + (inlineTitle ? 0 : Theme.fontSizeMedium + Theme.spacingM)
     border.width: Theme.outlineWidth
     border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
     onLinesChanged: { highlightedIndex = -1; targetPoint = null; animateMovement = false; repaint(); }
@@ -101,7 +108,26 @@ DCard {
     Column {
         id: chartContent
         width: parent.width
-        spacing: Theme.spacingXS
+        spacing: root.inlineTitle ? Theme.spacingM : Theme.spacingXS
+        RowLayout {
+            width: parent.width
+            visible: root.inlineTitle !== ""
+            spacing: Theme.spacingS
+            StyledText {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: root.inlineTitle
+                color: Theme.surfaceText
+                font.weight: Theme.fontWeightMedium
+                elide: Text.ElideRight
+            }
+            Loader {
+                active: root.headerControl !== null
+                visible: active
+                sourceComponent: root.headerControl
+                Layout.preferredWidth: item?.width ?? 0
+            }
+        }
         StyledText {
             width: parent.width
             visible: root.recordedPoints === 0
@@ -295,6 +321,12 @@ DCard {
                 Keys.onEnterPressed: if (root.drillDown && root.highlighted) root.bucketActivated(Format.bucketSelection(root.buckets[root.highlightedIndex]))
                 Rectangle { anchors.fill: parent; color: "transparent"; radius: Theme.cornerRadius; border.width: focusTarget.activeFocus ? Theme.outlineWidthFocused : 0; border.color: root.strokeColor }
             }
+        }
+        RowLayout {
+            width: parent.width
+            visible: root.footerLabel !== "" || root.footerValue !== ""
+            StyledText { Layout.fillWidth: true; text: root.footerLabel; color: root.mutedColor; font.pixelSize: Theme.fontSizeSmall }
+            StyledText { text: root.footerValue; color: Theme.surfaceText; font.pixelSize: Theme.fontSizeSmall }
         }
     }
 }

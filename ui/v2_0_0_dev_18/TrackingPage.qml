@@ -20,40 +20,17 @@ ActivityFormScroll {
         StyledText {
             width: parent.width
             text: I18n.trFor("wellbeingInsights", "Tracking & limits")
-            font.pixelSize: Theme.fontSizeLarge
+            font.pixelSize: Theme.fontSizeLarge + 3
             font.weight: Theme.fontWeightMedium
+            Accessible.role: Accessible.Heading
             wrapMode: Text.Wrap
         }
 
         KeyboardSetup {
             width: parent.width
             controller: root.controller
-            trackingActions: [DButton {
-                readonly property bool tracking: root.controller?.keyboardTracking ?? false
-                maximumWidth: parent.width
-                wrapText: true
-                variant: "tonal"
-                buttonHeight: Theme.buttonHeightXS
-                text: I18n.trFor("wellbeingInsights", tracking ? "Pause tracking" : "Enable tracking")
-                iconName: tracking ? "pause" : "play_arrow"
-                enabled: !!root.controller
-                onClicked: root.controller.setKeyboardTracking(!tracking)
-            }]
-        }
-
-        ArchiveSection {
-            compact: true
-            width: parent.width
-            title: I18n.trFor("wellbeingInsights", "Screen time & app limits")
-            DButton {
-                maximumWidth: parent.width
-                wrapText: true
-                variant: "text"
-                buttonHeight: Theme.buttonHeightXS
-                text: I18n.trFor("wellbeingInsights", "Open DMS Wellbeing settings")
-                iconName: "open_in_new"
-                onClicked: root.wellbeingSettingsRequested()
-            }
+            showWellbeingLink: true
+            onWellbeingSettingsRequested: root.wellbeingSettingsRequested()
         }
     }
 }

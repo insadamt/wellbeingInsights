@@ -11,6 +11,7 @@ PeripheralReport {
     title: tr("Pointing Devices")
     allDevices: tr("All pointing devices")
     metric: "clicks"
+    groupedSummary: true
     property string deviceKind: ""
     deviceOptions: devices.filter(device => !deviceKind || device.kind === deviceKind)
     readonly property var visibleDevices: deviceOptions.filter(device => !deviceId || device.id === deviceId)
@@ -32,16 +33,16 @@ PeripheralReport {
 
     summary: [
         {id: "clicks", label: "Clicks", icon: "ads_click"},
-        {id: "doubles", label: "Estimated double clicks", icon: "touch_app"},
-        {id: "click_rate", label: "Clicks / active min", unit: "rate", icon: "speed"},
         {id: "distance", label: "Estimated distance", unit: "m", icon: "straighten"},
         {id: "active", label: "Active time", unit: "time", icon: "schedule"},
         {id: "sessions", label: "Sessions", icon: "timeline"},
+        {id: "doubles", label: "Est. double clicks", icon: "touch_app"},
+        {id: "click_rate", label: "Clicks / active min", unit: "rate", icon: "speed"},
         {id: "average_session", label: "Average session", unit: "time", icon: "avg_time"},
         {id: "longest_session", label: "Longest session", unit: "time", icon: "timer"}
     ]
 
-    chartMetrics: [summary[0], summary[1], summary[3], summary[4],
+    chartMetrics: [summary[0], summary[4], summary[1], summary[2],
         {id: "counts", label: "Mouse sensor counts"},
         {id: "scroll", label: "Scroll steps", unit: "steps"},
         {id: "up", label: "Scroll up", unit: "steps"},
@@ -55,9 +56,9 @@ PeripheralReport {
             objectName: "digitalActivityPointingType"
             width: 145
             dropdownWidth: width
-            text: root.tr("Device type")
+            text: ""
+            emptyText: root.tr("All types")
             focusPolicy: Qt.StrongFocus
-            showLabel: false
             options: [root.tr("All types"), root.tr("Mice"), root.tr("Touchpads")]
             optionValues: ["", "mouse", "touchpad"]
             currentValue: root.deviceKind
@@ -70,6 +71,8 @@ PeripheralReport {
         PointingDetails {
             controller: root.controller
             report: root.report
+            period: root.selection.kind
+            showsMouse: root.visibleDevices.some(device => device.kind === "mouse")
             showsTouchpad: root.visibleDevices.some(device => device.kind === "touchpad")
         }
     }

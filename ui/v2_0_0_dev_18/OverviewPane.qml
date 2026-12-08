@@ -24,10 +24,20 @@ DListView {
     onLiveChanged: if (!live) { stopMomentum(); savedY = contentY; }
     signal appRequested(string appId)
     signal periodRequested(var selection)
-    function focusSearch() { searchField?.focusSearch(); }
+    function revealSearch() {
+        const slot = searchViewport.slot;
+        if (!slot) return;
+        const top = slot.mapToItem(root.contentItem, 0, 0).y;
+        root.revealRange(top, top + slot.height);
+    }
+    function focusSearch() { revealSearch(); searchField?.focusSearch(); }
     function resetForOpening() { searchText = ""; if (searchField) searchField.text = ""; currentIndex = -1; resetScroll(); }
-    onFilteringChanged: resetScroll()
-    onSearchTextChanged: if (filtering) { currentIndex = -1; resetScroll(); }
+    function resetSearchScroll() {
+        if (searchField?.getActiveFocus()) Qt.callLater(() => { if (searchField?.getActiveFocus()) revealSearch(); });
+        else resetScroll();
+    }
+    onFilteringChanged: resetSearchScroll()
+    onSearchTextChanged: if (filtering) resetSearchScroll()
     function openFirstMatch() {
         if (cache.searchKey !== cache.appliedSearch || cache.searchFailed) { cache.reset(); return; }
         if (searching) return;
@@ -108,24 +118,15 @@ DListView {
                     }
                 }
             }
-            AppSearchField {
-                id: usageSearch
-                objectName: "wellbeingUsageSearch"
-                expressive: false
-                labelText: ""
-                placeholderText: I18n.trFor("wellbeingInsights", "Search apps")
-                hidePlaceholderOnFocus: false
-                Accessible.name: placeholderText
-                controlHeight: listHeaderBar.fieldHeight
+            Item {
+                id: fieldSlot
                 height: listHeaderBar.fieldHeight
-                Component.onCompleted: root.searchField = usageSearch
                 anchors.right: parent.right
                 anchors.top: listHeaderBar.top
                 anchors.topMargin: listHeaderBar.wideBar ? (listHeaderBar.height - listHeaderBar.fieldHeight) / 2
                     : listTitleRow.implicitHeight + Theme.spacingS
                 width: listHeaderBar.wideBar ? Math.min(300, Math.max(200, parent.width - listTitleRow.implicitWidth - Theme.spacingM)) : parent.width
-                onTextChanged: root.searchText = text
-                onAccepted: root.openFirstMatch()
+                Component.onCompleted: searchViewport.slot = fieldSlot
             }
         }
         StyledText {
@@ -138,6 +139,37 @@ DListView {
                 : I18n.trFor("wellbeingInsights", "No app usage recorded")
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap
+        }
+    }
+    // A ListView can focus its current delegate when the search model changes. Keep the editor
+    // outside that focus scope, positioned over the same header slot as the list scrolls.
+    Item {
+        id: searchViewport
+        parent: root.parent
+        anchors.fill: root
+        clip: true
+        z: 1
+        visible: root.visible && root.live && !!slot
+        enabled: root.enabled
+        property Item slot: null
+        readonly property point position: {
+            if (!slot) return Qt.point(0, 0);
+            root.contentX; root.contentY; root.width; root.height;
+            slot.x; slot.y; slot.parent.x; slot.parent.y; slot.parent.parent.y;
+            return slot.mapToItem(searchViewport, 0, 0);
+        }
+        AppSearchField {
+            id: usageSearch
+            objectName: "wellbeingUsageSearch"
+            x: searchViewport.position.x
+            y: searchViewport.position.y
+            width: searchViewport.slot?.width ?? 0
+            height: searchViewport.slot?.height ?? 0
+            controlHeight: height
+            opacity: transition.contentOpacity
+            Component.onCompleted: root.searchField = usageSearch
+            onTextChanged: root.searchText = text
+            onAccepted: root.openFirstMatch()
         }
     }
     delegate: AppUsageRow {

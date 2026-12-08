@@ -11,6 +11,7 @@ Rectangle {
     property var comparison: null
     property string period: "day"
     property string changeText: ""
+    property string missingComparisonText: I18n.trFor("wellbeingInsights", "No comparison")
     property string metric: "screen_time"
     readonly property bool available: delta?.seconds !== null && delta?.seconds !== undefined
     readonly property bool hasBaseline: available && delta.percent != null
@@ -24,7 +25,7 @@ Rectangle {
     readonly property real verticalPadding: Theme.spacingXS
     objectName: "digitalActivityDeltaBadge"
     readonly property string labelText: {
-        if (!available) return I18n.trFor("wellbeingInsights", "No comparison");
+        if (!available) return missingComparisonText;
         if (!changed) return I18n.trFor("wellbeingInsights", "No change");
         return hasBaseline ? Format.deltaPercent(delta) : I18n.trFor("wellbeingInsights", "No baseline");
     }

@@ -11,6 +11,7 @@ from check_startup_ui import prepare_imports
 
 SEED = """
 from dataclasses import replace
+from datetime import date, timedelta
 from network_linux import Association, Link
 from network_record import InterfaceSample, Recorder, Stamp
 from store import archive_path, connect
@@ -27,9 +28,13 @@ with connect(archive_path()) as db:
             3: InterfaceSample(replace(vpn, counters=(rx * 2, tx * 2))),
         })
     save(0, b"Fixture Home", 0, 0)
-    save(1, b"Fixture Home", 40, 20)
-    save(2, b"Fixture Work", 70, 30)
-    save(3, b"Fixture Work", 100, 50)
+    save(1, b"Fixture Home", 40, 15)
+    save(2, "شبكة العمل".encode(), 70, 25)
+    save(3, "شبكة العمل".encode(), 100, 50)
+    prior = str(date.fromisoformat(stamp.day) - timedelta(days=7))
+    db.execute("INSERT INTO network_interface_hours SELECT id,?,12,80,100 FROM network_interfaces WHERE name='wlan-fixture'", (prior,))
+    db.execute("INSERT INTO network_session_days SELECT s.id,?,1000,20,50 FROM network_sessions s JOIN network_names n ON s.network_id=n.id WHERE n.name='Fixture Home'", (prior,))
+    db.execute("INSERT INTO network_session_days SELECT s.id,?,1000,60,10 FROM network_sessions s JOIN network_names n ON s.network_id=n.id WHERE n.name=?", (prior, "شبكة العمل"))
 """
 
 
@@ -58,7 +63,7 @@ def main():
         log = result.stdout + result.stderr
         errors = [line for line in log.splitlines() if ("@Plugin/" in line or "NETWORK_UI" in line)
                   and any(term in line for term in ("FAIL", "TypeError", "ReferenceError", "Binding loop",
-                                                    "Cannot assign", "Unable to assign", "Unexpected token"))]
+                                                    "Cannot assign", "Unable to assign", "Unexpected token", "Recursive rearrange"))]
         if result.returncode or "NETWORK_UI_PASS" not in log or errors:
             raise RuntimeError(f"Network UI check exited {result.returncode}\n{log[-10000:]}")
         print("PASS: Network navigation, period selection, virtual interface rows, group editor, scoped history and return to Wellbeing")

@@ -1,10 +1,10 @@
 // Network workspace with shared period controls and token-guarded archive requests.
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
 import qs.Common
 import qs.DCommon.Widgets
 import "Presentation.js" as Dates
-import "NetworkFormatDecimal.js" as Format
 
 Item {
     id: root
@@ -14,10 +14,20 @@ Item {
     property string destination: "overview"
     property var selection: ({kind: "day", anchor: Dates.dateKey(new Date())})
     property var report: null
+    property string interfaceId: ""
+    property bool externalBack: false
+    readonly property string backDestination: destination === "interfaces" && interfaceId !== ""
+        ? I18n.trFor("wellbeingInsights", "Back to Interfaces")
+        : destination === "connections" && externalBack ? (connections.item?.backDestination ?? "") : ""
+    property string interfaceStatus: "all"
     property string scope: "global"
     property string scopeId: ""
     property string connectionsGroup: ""
     property int page: 0
+    property string historySort: "recent"
+    readonly property var historyScopes: [{key: "global", icon: "public", name: I18n.trFor("wellbeingInsights", "All networks")}]
+        .concat((report?.groups ?? []).map(group => ({key: "group:" + group.id, name: group.name, icon: group.icon})))
+        .concat((report?.networks ?? []).map(network => ({key: "network:" + network.id, name: network.name, icon: network.icon})))
     property string actionToken: ""
     property string actionError: ""
     property string queryError: ""
@@ -41,6 +51,7 @@ Item {
     property string lastDate: ""
     onFirstDayChanged: refresh()
     onDestinationChanged: {
+        interfaceId = "";
         report = null;
         reportToken = "";
         queryError = "";
@@ -53,8 +64,15 @@ Item {
         reportToken = "network:" + Date.now() + ":" + (++serial);
         controller.requestOperation(Object.assign({}, selection, {
             operation: "network_query", view: destination, scope: scope, scope_id: scopeId,
-            page: page, include_live: controller.networkObserving === true, request_token: reportToken
+            interface_id: destination === "interfaces" ? interfaceId : "",
+            page: page, history_sort: historySort, include_live: controller.networkObserving === true, request_token: reportToken
         }), resultKey);
+    }
+    function openInterface(identifier) {
+        if (interfaceId === identifier) return;
+        interfaceId = identifier;
+        scroll.contentY = 0;
+        refresh();
     }
     function select(next) {
         if (!Dates.validSelection(next, today)) return;
@@ -81,6 +99,7 @@ Item {
     }
     function handleEscape() {
         if (period.editorOpen) { period.cancelEditor(); return true; }
+        if (destination === "interfaces" && interfaceId !== "") { openInterface(""); return true; }
         return connections.item?.handleEscape() ?? false;
     }
 
@@ -129,12 +148,65 @@ Item {
             width: scroll.width
             spacing: Theme.spacingM
 
-            StyledText {
+            RowLayout {
                 width: parent.width
-                text: I18n.trFor("wellbeingInsights", root.titles[root.destination] ?? "Network")
-                font.pixelSize: Theme.fontSizeLarge + 3
-                font.weight: Theme.fontWeightMedium
-                elide: Text.ElideRight
+                spacing: Theme.spacingS
+                ActivityBackButton {
+                    visible: !root.externalBack && root.backDestination !== ""
+                    destinationLabel: root.backDestination
+                    onClicked: root.openInterface("")
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: root.destination === "interfaces" && root.interfaceId
+                        ? (root.report?.interfaces?.find(link => link.id === root.interfaceId)?.name ?? I18n.trFor("wellbeingInsights", "Interface"))
+                        : I18n.trFor("wellbeingInsights", root.titles[root.destination] ?? "Network")
+                    textFormat: Text.PlainText
+                    font.pixelSize: Theme.fontSizeLarge + 3
+                    font.weight: Theme.fontWeightMedium
+                    elide: Text.ElideRight
+                }
+                DButton {
+                    objectName: "digitalActivityNetworkNewGroup"
+                    visible: root.destination === "connections" && connections.item !== null
+                        && !connections.item.editing && connections.item.groupId === ""
+                    enabled: connections.item?.canCreate ?? false
+                    text: I18n.trFor("wellbeingInsights", "New group")
+                    iconName: "add"
+                    variant: "filled"
+                    buttonHeight: Theme.buttonHeightXS
+                    onClicked: connections.item?.beginEdit()
+                }
+                DDropdown {
+                    objectName: "digitalActivityNetworkHistoryScope"
+                    visible: root.destination === "history"
+                    text: I18n.trFor("wellbeingInsights", "Network")
+                    showLabel: false
+                    dropdownWidth: Math.min(182, root.width * 0.49)
+                    Layout.preferredWidth: dropdownWidth
+                    optionValues: root.historyScopes.map(scope => scope.key)
+                    options: root.historyScopes.map(scope => scope.name)
+                    optionIcons: root.historyScopes.map(scope => scope.icon)
+                    enableFuzzySearch: true
+                    currentValue: root.scope === "global" ? "global" : root.scope + ":" + root.scopeId
+                    onValueChanged: value => {
+                        const parts = value.split(":");
+                        root.selectScope(parts[0], parts[1] ?? "");
+                    }
+                }
+                DDropdown {
+                    objectName: "networkInterfaceStatus"
+                    visible: root.destination === "interfaces" && root.interfaceId === ""
+                    text: I18n.trFor("wellbeingInsights", "Filter by link status")
+                    showLabel: false
+                    dropdownWidth: Math.min(140, root.width * 0.41)
+                    Layout.preferredWidth: dropdownWidth
+                    optionValues: ["all", "up", "down", "absent", "unknown"]
+                    options: ["All", "Link up", "Link down", "Unavailable", "Status unavailable"].map(label => I18n.trFor("wellbeingInsights", label))
+                    currentValue: root.interfaceStatus
+                    onValueChanged: value => root.interfaceStatus = value
+                }
             }
             PeriodNavigation {
                 id: period
@@ -161,6 +233,7 @@ Item {
             Loader {
                 width: parent.width
                 active: root.destination === "overview"
+                visible: active
                 sourceComponent: NetworkOverview {
                     report: root.report
                     period: root.selection.kind
@@ -172,41 +245,28 @@ Item {
             Loader {
                 width: parent.width
                 active: root.destination === "interfaces"
-                sourceComponent: Column {
-                    spacing: Theme.spacingXS
-                    StyledText {
-                        visible: (root.report?.interfaces?.length ?? 0) > 0
-                        text: I18n.trFor("wellbeingInsights", "Global totals include physical interfaces")
-                        color: Theme.surfaceVariantText
-                    }
-                    Repeater {
-                        model: root.report?.interfaces ?? []
-                        NetworkRow {
-                            required property var modelData
-                            readonly property var statuses: ({up: "Link up", down: "Link down", absent: "Unavailable", unknown: "Status unavailable"})
-                            width: parent.width
-                            label: modelData.name
-                            iconName: modelData.kind === "wifi" ? "wifi" : "settings_ethernet"
-                            subtitle: I18n.trFor("wellbeingInsights", modelData.physical ? "Physical" : "Virtual")
-                                + " · " + modelData.kind + " · " + I18n.trFor("wellbeingInsights", statuses[modelData.status])
-                            value: Format.pair(modelData.rx, modelData.tx)
-                            detail: modelData.rate ? Format.pair(modelData.rate[0], modelData.rate[1], true) : ""
-                        }
-                    }
-                    StyledText {
-                        visible: !(root.report?.interfaces?.length)
-                        text: I18n.trFor("wellbeingInsights", "No interfaces observed")
-                        color: Theme.surfaceVariantText
-                    }
+                visible: active
+                sourceComponent: NetworkInterfaces {
+                    report: root.report
+                    status: root.interfaceStatus
+                    selectedId: root.interfaceId
+                    period: root.selection.kind
+                    live: root.live
+                    scrollHost: scroll
+                    onInterfaceRequested: identifier => root.openInterface(identifier)
                 }
             }
             Loader {
                 id: connections
                 width: parent.width
                 active: root.destination === "connections"
+                visible: active
                 sourceComponent: NetworkConnections {
+                    period: root.selection.kind
                     groupId: root.connectionsGroup
-                    onGroupIdChanged: root.connectionsGroup = groupId
+                    externalBack: root.externalBack
+                    onGroupIdChanged: { root.connectionsGroup = groupId; scroll.contentY = 0; }
+                    onEditingChanged: if (editing) scroll.contentY = 0
                     report: root.report
                     busy: root.actionToken !== ""
                     actionError: root.actionError
@@ -218,11 +278,12 @@ Item {
             Loader {
                 width: parent.width
                 active: root.destination === "history"
+                visible: active
                 sourceComponent: NetworkHistory {
                     report: root.report
-                    scope: root.scope
-                    scopeId: root.scopeId
-                    onScopeRequested: (kind, identifier) => root.selectScope(kind, identifier)
+                    period: root.selection.kind
+                    sortBy: root.historySort
+                    onSortRequested: next => { root.historySort = next; root.page = 0; root.refresh(); }
                     onPageRequested: next => { root.page = next; root.refresh(); }
                 }
             }

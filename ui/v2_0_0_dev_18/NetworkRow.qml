@@ -3,12 +3,16 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import "NetworkFormatDecimal.js" as Format
 
 Item {
     id: root
     property string label: ""
     property string subtitle: ""
     property string value: ""
+    property var traffic: null
+    property string period: "all"
+    readonly property bool showTrafficComparison: period !== "all" && traffic?.rx != null
     property string detail: ""
     property string iconName: "wifi"
     property bool wrapSubtitle: false
@@ -32,6 +36,10 @@ Item {
     }
     DListItem {
         id: action
+        objectName: "networkRowAction"
+        // DListItem defaults to z: 1 for list views; here it is the row's
+        // background and hit target, below the sibling icon and text.
+        z: 0
         anchors.fill: parent
         visible: root.actionable
         isSelected: root.selected
@@ -53,6 +61,7 @@ Item {
     }
     Column {
         id: labels
+        objectName: "networkRowLabels"
         anchors.left: icon.right
         anchors.leftMargin: Theme.spacingS
         anchors.right: amounts.left
@@ -64,6 +73,7 @@ Item {
             width: parent.width
             text: root.label
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft
             color: root.actionable ? action.contentColor : Theme.surfaceText
             elide: Text.ElideRight
         }
@@ -72,6 +82,7 @@ Item {
             visible: root.subtitle !== ""
             text: root.subtitle
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft
             color: root.actionable ? action.supportingContentColor : Theme.surfaceVariantText
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: root.wrapSubtitle ? Text.WordWrap : Text.NoWrap
@@ -83,11 +94,14 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: Theme.spacingS
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.min(implicitWidth, parent.width * 0.5)
+        width: Math.min(Math.max(root.value ? valueText.implicitWidth : 0,
+                                 root.detail ? detailText.implicitWidth : 0,
+                                 root.showTrafficComparison ? Math.max(downBadge.singleLineWidth, upBadge.singleLineWidth) : 0), parent.width * 0.5)
         spacing: Theme.spacingXS
         StyledText {
+            id: valueText
             width: parent.width
-            visible: root.value !== ""
+            visible: root.value !== "" && !root.showTrafficComparison
             text: root.value
             color: root.actionable ? action.contentColor : Theme.surfaceText
             horizontalAlignment: Text.AlignRight
@@ -95,6 +109,45 @@ Item {
             elide: Text.ElideRight
         }
         StyledText {
+            width: parent.width
+            visible: root.showTrafficComparison
+            text: "↓ " + Format.bytes(root.traffic?.rx)
+            horizontalAlignment: Text.AlignRight
+            font.pixelSize: Theme.fontSizeSmall
+        }
+        DeltaBadge {
+            id: downBadge
+            anchors.right: parent.right
+            width: Math.min(singleLineWidth, parent.width)
+            visible: root.showTrafficComparison
+            delta: root.traffic?.delta_rx ?? null
+            changeText: Format.change(delta)
+            period: root.period
+            missingComparisonText: I18n.trFor("wellbeingInsights", "No baseline")
+            increaseColor: Theme.primary
+            decreaseColor: Theme.primary
+        }
+        StyledText {
+            width: parent.width
+            visible: root.showTrafficComparison
+            text: "↑ " + Format.bytes(root.traffic?.tx)
+            horizontalAlignment: Text.AlignRight
+            font.pixelSize: Theme.fontSizeSmall
+        }
+        DeltaBadge {
+            id: upBadge
+            anchors.right: parent.right
+            width: Math.min(singleLineWidth, parent.width)
+            visible: root.showTrafficComparison
+            delta: root.traffic?.delta_tx ?? null
+            changeText: Format.change(delta)
+            period: root.period
+            missingComparisonText: I18n.trFor("wellbeingInsights", "No baseline")
+            increaseColor: Theme.primary
+            decreaseColor: Theme.primary
+        }
+        StyledText {
+            id: detailText
             width: parent.width
             visible: root.detail !== ""
             text: root.detail

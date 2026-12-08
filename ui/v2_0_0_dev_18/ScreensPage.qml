@@ -9,6 +9,9 @@ PeripheralReport {
     objectName: "digitalActivityScreens"
     operation: "screen_query"
     title: tr("Screens")
+    titleIcon: "monitor"
+    groupedSummary: true
+    summaryTitle: tr("Screen activity")
     allDevices: tr("All screens")
     metric: "active"
     readonly property string status: controller?.screenState ?? "unsupported"
@@ -60,7 +63,7 @@ PeripheralReport {
             }
             ScreenSpecifications {
                 width: parent.width
-                screens: root.report?.screens ?? []
+                screens: (root.report?.screens ?? []).filter(screen => screen.id !== root.report?.heatmap_screen)
             }
         }
     }

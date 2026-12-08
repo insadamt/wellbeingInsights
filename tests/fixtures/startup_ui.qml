@@ -1,8 +1,10 @@
 // Isolated real-daemon checks for compact dashboard, window lifecycle, paging, grouping and bounded chart surfaces.
 import "DeviceSetupChecks.js" as DeviceChecks
 import QtQuick
+import QtTest as QtTesting
 import Quickshell
 import qs.Common
+import qs.Services
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "Plugin" as Plugin
@@ -10,6 +12,14 @@ import "Plugin/ui/v2_0_0_dev_18" as UI
 
 ShellRoot {
     id: root
+    QtTesting.TestEvent { id: keyEvents }
+    function typeSearch(field, value) {
+        for (const character of value) {
+            if (!field.getActiveFocus()) throw new Error("Focus was lost before key " + character + " in " + field.objectName);
+            keyEvents.keyClickChar(character, Qt.NoModifier, 0);
+        }
+        if (!field.getActiveFocus()) throw new Error("Focus was lost after typing in " + field.objectName);
+    }
     property int stage: 0
     property var view: null
     property var manager: null
@@ -38,6 +48,15 @@ ShellRoot {
         function loadPluginState(id, key, fallback) { throw new Error("Period preferences must not be restored"); }
         function savePluginState(id, key, value) { throw new Error("Period preferences must not be saved"); }
     }
+    QtObject {
+        id: trackingFixture
+        property bool keyboardTracking: true
+        property int keyboardInterval: 60
+        property string keyboardState: "tracking"
+        property string pointingState: "tracking"
+        function setKeyboardTracking(value) { keyboardTracking = value; }
+        function setKeyboardInterval(value) { keyboardInterval = value; }
+    }
     Plugin.InsightsDaemon { id: daemon; pluginId: "wellbeingInsights"; pluginService: service }
     FloatingWindow {
         visible: true; implicitWidth: 680; implicitHeight: 700
@@ -62,8 +81,8 @@ ShellRoot {
         for (const child of item.children || []) { const found = locate(child, predicate); if (found) return found; }
         return null;
     }
-    function resizeDeviceFixture() {
-        daemon.independentWindow.contentItem.Window.window.width = 420;
+    function resizeDeviceFixture(width = 420) {
+        daemon.independentWindow.contentItem.Window.window.width = width;
         Host.ownWindowDecorations = false;
     }
     function findView() { return locate(daemon.independentWindow?.contentItem, item => typeof item.queryKey === "string"); }
@@ -183,7 +202,10 @@ ShellRoot {
                     if (details.width !== overview.width || overview.visible) throw new Error("Insights details did not use the full page");
                     root.view.closeApp();
                     const usageSearch = root.locate(root.view, item => item.objectName === "wellbeingUsageSearch");
-                    usageSearch.text = "editor test";
+                    usageSearch.forceActiveFocus();
+                    root.typeSearch(usageSearch, "e");
+                    if (!usageSearch.getActiveFocus()) throw new Error("Insights search lost focus after one character");
+                    root.typeSearch(usageSearch, "ditor test");
                     if (overview.model !== 2 || !overview.filtering) throw new Error("Today search did not replace the overview with matching apps");
                     usageSearch.text = "no-such-fixture-app";
                     if (overview.model !== 0) throw new Error("Today search kept rows from the previous term");
@@ -245,13 +267,24 @@ ShellRoot {
                     if (!firstRow || !secondRow) return;
                     const startSelection = root.locate(root.manager, item => item.objectName === "wellbeingStartSelection");
                     const reviewSelection = root.locate(root.manager, item => item.objectName === "wellbeingReviewSelection");
+                    const heading = root.locate(root.manager, item => item.objectName === "wellbeingCatalogHeading");
+                    const savedCount = root.locate(heading, item => item.objectName === "wellbeingSavedAppCount");
+                    const subtitle = root.locate(firstRow, item => item.objectName === "wellbeingCatalogRowSubtitle");
+                    if (!heading?.visible || savedCount?.text !== "160 saved apps" || startSelection.text !== "Merge apps")
+                        throw new Error("Apps heading is missing its saved count or merge action");
+                    if (!subtitle || subtitle.visible || firstRow.topLeftRadius !== firstRow.bottomLeftRadius)
+                        throw new Error("Apps rows leaked technical IDs or lost their independent card shape");
                     startSelection.clicked();
                     firstRow.clicked();
                     if (root.apps.inspecting || reviewSelection.enabled || !firstRow.isSelected) throw new Error("Selection mode did not select a single app");
                     secondRow.clicked();
                     if (!reviewSelection.enabled || !secondRow.isSelected) throw new Error("Two selected apps did not enable review");
                     if (!root.manager.handleEscape() || root.manager.selectingApps || root.manager.selectedIds.length) throw new Error("Escape did not cancel app selection");
-                    root.locate(root.manager,item=>item.objectName === "wellbeingCatalogSearch").text = "app";
+                    const catalogSearchField = root.locate(root.manager,item=>item.objectName === "wellbeingCatalogSearch");
+                    catalogSearchField.forceActiveFocus();
+                    root.typeSearch(catalogSearchField, "a");
+                    if (!catalogSearchField.getActiveFocus()) throw new Error("Apps search lost focus after one character");
+                    root.typeSearch(catalogSearchField, "pp");
                     root.manager.selectedIds = ["app0"];
                     root.manager.appRequested("app1"); root.stage = 16;
                 } else if (root.stage === 40) {
@@ -349,6 +382,17 @@ ShellRoot {
                     const period = root.locate(root.archiveControls, item => typeof item.initialSelection !== "undefined" && typeof item.refresh === "function");
                     if (!root.archiveControls || !period?.ready) return;
                     if (root.view.currentSection !== "archive") throw new Error("Archive did not stay in its destination");
+                    for (const name of ["archiveLocalCard", "archiveBackupsCard", "archiveExportCard", "archiveStorageCard"]) {
+                        const card = root.locate(root.archiveControls, item => item.objectName === name);
+                        if (!card || card.height < 48 || card.width > root.archiveControls.width)
+                            throw new Error("Archive card did not fit: " + name);
+                    }
+                    const location = root.locate(root.archiveControls, item => item.objectName === "archiveStorageLocation");
+                    const path = root.locate(root.archiveControls, item => item.objectName === "archiveStoragePath");
+                    if (!location || !path || path.visible) throw new Error("Archive location did not start collapsed");
+                    location.activated();
+                    if (!path.visible || !path.text.endsWith("archive.sqlite3")) throw new Error("Archive location did not reveal the path");
+                    location.activated();
                     settingsWindow.active=true;
                     period.selection = {kind:"month",anchor:root.today}; period.refresh(); root.stage = 18;
                 } else if (root.stage === 14) {
@@ -416,7 +460,7 @@ ShellRoot {
                     settingsWindow.active=false;
                     if (root.view.selection.kind !== "day") throw new Error("Export period changed Insights");
                     const picker = root.locate(root.archiveControls,item=>typeof item.suggestedName === "string");
-                    picker.show("backup","Backup","test.json");
+                    root.locate(root.archiveControls, item => item.objectName === "archiveSaveBackup").activated();
                     const modal = root.locate(picker,item=>typeof item.defaultName === "string");
                     if (!modal?.opened || modal.mode !== "save") throw new Error("Save picker did not open");
                     modal.accepted([Quickshell.env("XDG_STATE_HOME")+"/test-backup.json"]); root.stage=19;
@@ -426,8 +470,30 @@ ShellRoot {
                     root.archiveControls.execute("backup","relative.json");
                     if (!root.archiveControls.feedbackError) throw new Error("Invalid typed path accepted");
                     const picker = root.locate(root.archiveControls,item=>typeof item.suggestedName === "string");
-                    picker.show("restore","Restore","");
+                    root.locate(root.archiveControls, item => item.objectName === "archiveRestoreBackup").activated();
+                    const modal = root.locate(picker, item => typeof item.defaultName === "string");
+                    if (!modal?.opened || modal.mode !== "open") throw new Error("Restore picker did not open");
                     if (!root.archiveControls.handleEscape()) throw new Error("Picker Escape was not handled");
+                    root.stage = 61;
+                } else if (root.stage === 61) {
+                    const picker = root.locate(root.archiveControls, item => typeof item.suggestedName === "string");
+                    if (picker.opened) return;
+                    const exportButton = root.locate(root.archiveControls, item => item.objectName === "archiveExportCsv");
+                    if (!exportButton?.enabled) return;
+                    exportButton.clicked();
+                    const modal = root.locate(picker, item => typeof item.defaultName === "string");
+                    if (!modal?.opened || modal.mode !== "save" || picker.operation !== "export") throw new Error("CSV picker did not open");
+                    modal.accepted([Quickshell.env("XDG_STATE_HOME") + "/test-usage.csv"]);
+                    root.stage = 62;
+                } else if (root.stage === 62) {
+                    if (root.archiveControls.actionPending) return;
+                    if (root.archiveControls.feedbackError || !root.archiveControls.feedback.includes("test-usage.csv"))
+                        throw new Error("CSV export did not report success");
+                    root.locate(root.archiveControls, item => item.objectName === "archiveDelete").activated();
+                    const confirmation = root.locate(root.archiveControls, item => item.objectName === "archiveConfirmation");
+                    if (!confirmation?.options?.danger || !confirmation.options.title.includes("Delete") || root.archiveControls.actionPending)
+                        throw new Error("Delete did not show a confirmation before the action");
+                    confirmation.options = null;
                     daemon.closeWindow(); root.stage=14;
                 } else if (root.stage === 15) {
                     root.view = root.findView(); if (!root.view?.report) return;
@@ -544,7 +610,7 @@ ShellRoot {
                     if (keyboard.report?.keyboard_metric !== "repeats") return;
                     if (keyboard.report.current.total !== 11 || keyboard.report.current.counts["30"] !== 11)
                         throw new Error("Repeat metrics did not replace the press report");
-                    const keyboardDevice = keyboard.catalog.find(device => device.name === "Fixture keyboard");
+                    const keyboardDevice = keyboard.catalog.find(device => device.name.startsWith("Fixture keyboard"));
                     keyboard.deviceId = keyboardDevice.id;
                     keyboard.refresh();
                     root.view.switchArea("settings");
@@ -555,6 +621,37 @@ ShellRoot {
                     if (keyboard.deviceId !== keyboardDevice.id) throw new Error("Device selection did not survive navigation");
                     root.view.switchArea("settings");
                     if (root.view.currentSection !== "tracking") throw new Error("Settings selection was lost");
+                    const tracking = root.locate(root.view, item => item.objectName === "digitalActivityTrackingPage");
+                    for (const id of ["trackingDeviceCard", "trackingPerformanceCard", "trackingWellbeingCard"]) {
+                        const card = root.locate(tracking, item => item.objectName === id);
+                        if (!card || card.width > tracking.width || card.height < 50)
+                            throw new Error("Settings card did not fit: " + id);
+                    }
+                    tracking.controller = trackingFixture;
+                    const toggle = root.locate(tracking, item => item.objectName === "deviceTrackingToggle");
+                    if (!toggle?.checked) throw new Error("Tracking toggle did not reflect the collector preference");
+                    toggle.handleClick();
+                    const status = root.locate(tracking, item => item.objectName === "keyboardConnectionStatus");
+                    if (trackingFixture.keyboardTracking || toggle.checked || status.text !== "Tracking paused")
+                        throw new Error("Tracking toggle did not pause device collection");
+                    toggle.handleClick();
+                    if (!trackingFixture.keyboardTracking || !toggle.checked) throw new Error("Tracking toggle did not resume device collection");
+                    const field = root.locate(tracking, item => item.objectName === "keyboardRefreshInterval");
+                    const save = root.locate(tracking, item => item.objectName === "trackingSaveInterval");
+                    const error = root.locate(tracking, item => item.objectName === "trackingIntervalError");
+                    const original = trackingFixture.keyboardInterval;
+                    if (save.visible) throw new Error("Save should not show for the stored interval");
+                    field.text = "3601";
+                    if (!save.visible || save.enabled || !error.visible) throw new Error("Invalid interval was not rejected");
+                    const updated = original === 3 ? 4 : 3;
+                    field.text = String(updated);
+                    if (!save.visible || !save.enabled || error.visible) throw new Error("Valid changed interval could not be saved");
+                    save.clicked();
+                    if (trackingFixture.keyboardInterval !== updated || save.visible) throw new Error("Save did not update the interval and disappear");
+                    tracking.controller = daemon;
+                    root.locate(tracking, item => item.objectName === "trackingWellbeingLink").activated();
+                    if (PopoutService.lastSettingsTab !== "wellbeing") throw new Error("Wellbeing row did not request the correct DMS page");
+
                     root.view.switchArea("wellbeing");
                     if (root.view.currentSection !== "insights") throw new Error("Wellbeing route was lost");
                     root.view.switchArea("devices");
@@ -566,5 +663,5 @@ ShellRoot {
             } catch (error) { console.error("STARTUP_UI_FAIL", root.stage, String(error), error.stack); Qt.exit(1); }
         }
     }
-    Timer { interval: 25000; running: true; onTriggered: { console.error("STARTUP_UI_TIMEOUT", root.stage, daemon.errorMessage, daemon.todaySnapshot?.apps_total, root.locate(dashboard, item => item.objectName === "wellbeingTodayApps")?.count); Qt.exit(1); } }
+    Timer { interval: 32000; running: true; onTriggered: { console.error("STARTUP_UI_TIMEOUT", root.stage, daemon.errorMessage, daemon.todaySnapshot?.apps_total, root.locate(dashboard, item => item.objectName === "wellbeingTodayApps")?.count); Qt.exit(1); } }
 }

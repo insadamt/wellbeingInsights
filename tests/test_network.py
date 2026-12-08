@@ -9,7 +9,7 @@ import struct
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
 
@@ -70,6 +70,14 @@ class NetworkArchiveTests(unittest.TestCase):
         self.assertEqual(report["chart"][12]["rx"], 125)
         tunnel = next(row for row in self.request(view="interfaces")["interfaces"] if row["name"] == "wg0")
         self.assertEqual((tunnel["rx"], tunnel["tx"], tunnel["physical"]), (7000, 2000, 0))
+        selected = self.request(view="interfaces", interface_id=tunnel["id"])
+        self.assertEqual(selected["interface_id"], tunnel["id"])
+        self.assertEqual(len(selected["chart"]), 24)
+        self.assertEqual((selected["chart"][12]["rx"], selected["chart"][12]["tx"]), (7000, 2000))
+        wifi = next(row for row in selected["interfaces"] if row["name"] == "wlp2s0")
+        self.assertEqual(self.request(view="interfaces", interface_id=wifi["id"])["chart"][12]["rx"], 75)
+        with self.assertRaises(ValueError):
+            self.request(view="interfaces", interface_id="invalid")
 
     def test_zero_is_observed_and_previous_period_is_used(self):
         old = Stamp(self.base - 86_400_000, 0, 0, "2026-12-02", 12, 0)
@@ -81,6 +89,20 @@ class NetworkArchiveTests(unittest.TestCase):
         self.assertEqual(result["delta_rx"], {"seconds": -500, "percent": -100})
         self.assertEqual(result["chart"][12]["rx"], 0)
         self.assertIsNone(result["chart"][13]["rx"])
+
+    def test_network_comparisons_preserve_zero_and_missing_traffic(self):
+        prior = Stamp(self.base - 86_400_000, 0, 0, "2026-12-02", 12, 0)
+        start = {4: self.sample(self.WIFI, 0, 0, b"Home")}
+        recorded = {4: self.sample(self.WIFI, 0, 10, b"Home")}
+        self.recorder.sample(prior, start)
+        self.recorder.sample(replace(prior, wall=prior.wall + 5000, steady=5000), recorded)
+        self.frame(10, self.sample(self.WIFI, 0, 10, b"Home"))
+        self.frame(15, self.sample(self.WIFI, 20, 10, b"Home"))
+        for view, key in [("interfaces", "interfaces"), ("connections", "networks")]:
+            entry = self.request(view=view)[key][0]
+            self.assertEqual(entry["delta_rx"], {"seconds": 20, "percent": None})
+            self.assertEqual(entry["delta_tx"], {"seconds": -10, "percent": -100})
+            self.assertIsNone(self.request(kind="all", view=view)[key][0]["delta_rx"])
 
     def test_identical_ssids_and_roaming_share_identity_without_new_connection(self):
         self.frame(0, self.sample(self.WIFI, 50, 50, b"Cafe", connected=True))
@@ -131,6 +153,22 @@ class NetworkArchiveTests(unittest.TestCase):
         self.assertEqual(result["summary"]["longest_ms"], 15000)
         self.assertEqual(len(self.request(view="interfaces")["interfaces"]), 2)
 
+    def test_wifi_counts_observed_transitions_without_driver_connect_events(self):
+        self.frame(0, self.sample(self.WIFI, 0, 0, b"Already connected"))
+        self.frame(5, self.sample(self.WIFI, 10, 10))
+        self.frame(10, self.sample(self.WIFI, 20, 20, b"Home"))
+        self.frame(15, self.sample(self.WIFI, 30, 30, b"Home", bssid=b"roam"))
+        self.frame(20, self.sample(self.WIFI, 40, 40, b"Work"))
+        self.frame(25, self.sample(self.WIFI, 50, 50), state="wifi_unavailable")
+        self.frame(30, self.sample(self.WIFI, 60, 60, b"Found after gap"))
+        self.frame(35, self.sample(self.WIFI, 70, 70, b"Found after gap"), gap=True)
+        summary = self.request(view="history")["summary"]
+        self.assertEqual(summary["sessions"], 5)
+        self.assertEqual(summary["connections"], 2)
+        for ssid, expected in [(b"Home", 1), (b"Work", 1), (b"Already connected", 0), (b"Found after gap", 0)]:
+            scope = self.request(view="history", scope="network", scope_id=ssid.hex())
+            self.assertEqual(scope["summary"]["connections"], expected)
+
     def test_midnight_splits_observed_session_duration_but_not_unknown_bytes(self):
         previous = Stamp(self.base + 43_198_000, 0, 0, self.DAY, 23, 0)
         subsequent = Stamp(self.base + 43_203_000, 5000, 0, "2026-12-04", 0, 0)
@@ -142,6 +180,32 @@ class NetworkArchiveTests(unittest.TestCase):
         self.assertEqual((yesterday["connections"], today["connections"]), (1, 0))
         self.assertIsNone(today["rx"])
         self.assertIsNone(self.request(today="2026-12-04")["current"]["rx"])
+
+    def test_history_separates_live_sessions_and_compares_the_same_scope(self):
+        yesterday = Stamp(self.base - 86_400_000, 0, 0, "2026-12-02", 12, 0)
+        self.recorder.sample(yesterday, {4: self.sample(self.WIFI, 0, 0, b"Home", connected=True)})
+        self.recorder.sample(replace(yesterday, wall=yesterday.wall + 2000, steady=2000),
+                             {4: self.sample(self.WIFI, 20, 5, b"Home")})
+        self.frame(0, self.sample(self.WIFI, 100, 100, b"Home", connected=True), gap=True)
+        self.frame(5, self.sample(self.WIFI, 140, 110, b"Home"))
+        self.frame(10, self.sample(self.WIFI, 150, 120, b"Other", connected=True))
+        self.frame(15, self.sample(self.WIFI, 180, 140, b"Other"))
+        with patch("network_reports.time.time_ns", return_value=(self.base + 15000)*1_000_000):
+            report = self.request(view="history")
+            self.assertEqual(report["summary"]["sessions"], 2)
+            self.assertEqual([row["name"] for row in report["current_sessions"]], ["Other"])
+            self.assertEqual([row["name"] for row in report["sessions"]], ["Home"])
+            self.assertEqual(report["timeline_count"], 1)
+            self.assertEqual(report["comparisons"]["rx"], {"seconds": 50, "percent": 250})
+            self.assertEqual(report["comparisons"]["sessions"]["seconds"], 1)
+            scoped = self.request(view="history", scope="network", scope_id=b"Other".hex())
+            self.assertEqual(scoped["sessions"], [])
+            self.assertIsNone(scoped["comparisons"]["rx"])
+            after = self.request(view="history", include_live=False, kind="all", history_sort="oldest")
+            self.assertEqual(after["current_sessions"], [])
+            self.assertEqual([row["start_day"] for row in after["sessions"]],
+                             ["2026-12-02", "2026-12-03", "2026-12-03"])
+            self.assertIsNone(after["comparisons"]["sessions"])
 
     def test_restart_and_archive_actions_never_reuse_unsaved_counter_baselines(self):
         self.frame(0, self.sample(self.WIFI, 0, 0, b"Home", connected=True))

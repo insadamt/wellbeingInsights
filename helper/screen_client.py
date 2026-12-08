@@ -17,6 +17,7 @@ from screen_activity import Activity, MAX_GAP_US
 DEFAULT_INTERVAL = 60
 RETRY_SECONDS = 5
 MAX_PACKET = 60_000
+CLOCK_DISCONTINUITY_MS = 500
 
 
 def emit(message):
@@ -45,9 +46,18 @@ class Collector:
         if header != "1":
             return
         sequence, at = int(sequence), int(at)
-        if self.paused or at < self.accept_after or abs(time.monotonic_ns() // 1000 - at) > MAX_GAP_US:
+        received = time.monotonic_ns() // 1000
+        if self.paused or at < self.accept_after or abs(received - at) > MAX_GAP_US:
             return
-        self.last_received = time.monotonic_ns() // 1000
+        self.last_received = received
+        # Compositor timestamps use CLOCK_MONOTONIC, which stops during suspend.
+        # Detect wall-clock steps (including resume) without attributing the
+        # unobserved interval or moving already accumulated calendar buckets.
+        wall_offset = time.time_ns() // 1_000_000 - received // 1000
+        if abs(wall_offset - self.activity.wall_offset_ms) >= CLOCK_DISCONTINUITY_MS:
+            self.activity.wall_offset_ms = wall_offset
+            self.activity.at = None
+            self.activity.clear_input()
         if self.sender != sender or (self.last_packet and sequence != self.last_packet + 1):
             # Missing datagrams leave a gap, so don't infer a click path or a focus switch.
             self.activity.clear_input()

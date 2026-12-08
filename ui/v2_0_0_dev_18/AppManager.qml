@@ -9,6 +9,10 @@ import "AppSearch.js" as Search
 DCard {
     id: root
     objectName: "wellbeingAppManager"
+    pad: 0
+    color: "transparent"
+    border.width: 0
+    property int savedTotal: -1
     required property var controller
     property var selection: ({kind: "day"})
     property string initialAppId: ""
@@ -142,15 +146,17 @@ DCard {
         requestedSearch = searchKey;
         controller.requestOperation({operation: "catalog_list", search: requestedSearch, offset: offset, limit: pageSize, request_token: catalogToken}, "managerCatalog");
     }
-    function refreshSuggestions() {
+    function refreshSuggestions(background = false) {
         if (!controller || !live) return;
-        loading = true; suggestionsToken = token();
-        controller.requestOperation({operation: "suggestions", app_id: initialAppId, offset: offset, request_token: suggestionsToken}, "managerSuggestions");
+        if (!background) loading = true;
+        suggestionsToken = token();
+        controller.requestOperation({operation: "suggestions", app_id: background ? "" : initialAppId, offset: background ? 0 : offset, request_token: suggestionsToken}, "managerSuggestions");
     }
-    function refreshGroups() {
+    function refreshGroups(background = false) {
         if (!controller || !live) return;
-        loading = true; groupsToken = token();
-        controller.requestOperation({operation: "merged_groups", offset: offset, limit: pageSize, request_token: groupsToken}, "managerGroups");
+        if (!background) loading = true;
+        groupsToken = token();
+        controller.requestOperation({operation: "merged_groups", offset: background ? 0 : offset, limit: pageSize, request_token: groupsToken}, "managerGroups");
     }
     function reviewGroup(group) {
         if (!group?.app || pendingAction) return;
@@ -205,6 +211,11 @@ DCard {
             appliedCatalogToken = list.request_token;
             catalogSearch = requestedSearch;
             catalog = list;
+            if (!catalogSearch) savedTotal = list.total;
+            if (live && mode === "catalog") {
+                if (!suggestionsToken) refreshSuggestions(true);
+                if (!groupsToken) refreshGroups(true);
+            }
             if (mode === "catalog" || mode === "undo") loading = false;
         }
         const suggestions = controller?.results.managerSuggestions;
@@ -226,7 +237,12 @@ DCard {
         function onResultsChanged() { root.accept(); }
         function onCatalogChanged() {
             if (root.pendingAction) return;
-            if (root.mode === "preview") root.requestPreview(); else root.refreshBrowser();
+            if (root.mode === "preview") root.requestPreview();
+            else {
+                root.refreshBrowser();
+                if (root.mode !== "suggestions") root.refreshSuggestions(true);
+                if (root.mode !== "groups") root.refreshGroups(true);
+            }
         }
         function onActionCompleted(operation, result, requestToken) {
             if (requestToken !== root.actionToken) return;
@@ -235,6 +251,8 @@ DCard {
             root.preview = null;
             const destination = ["undo_merge", "update_group", "remove_group_member"].includes(operation) ? "groups" : "catalog";
             root.showBrowser(destination);
+            root.refreshSuggestions(true);
+            if (destination !== "groups") root.refreshGroups(true);
             if (root.live) { if (destination === "groups") groupsButton.forceActiveFocus(); else searchField.forceActiveFocus(); }
         }
         function onActionFailed(operation, error, requestToken) {
@@ -246,7 +264,54 @@ DCard {
     Column {
         id: managerHeader
         width: parent.width
-        spacing: Theme.spacingS
+        spacing: Math.max(10, Theme.spacingS)
+        Item {
+            id: catalogHeading
+            objectName: "wellbeingCatalogHeading"
+            width: parent.width
+            visible: !root.reviewing
+            height: Math.max(headingCopy.implicitHeight, startSelection.visible ? startSelection.height : 0)
+            Column {
+                id: headingCopy
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(0, parent.width - (startSelection.visible ? startSelection.width + Theme.spacingS : 0))
+                spacing: 3
+                StyledText {
+                    width: parent.width
+                    text: I18n.trFor("wellbeingInsights", "Apps")
+                    font.pixelSize: Math.min(32, Theme.fontSizeMedium * 2.15)
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                    Accessible.role: Accessible.Heading
+                }
+                StyledText {
+                    objectName: "wellbeingSavedAppCount"
+                    width: parent.width
+                    visible: root.savedTotal >= 0
+                    text: I18n.trFor("wellbeingInsights", "%1 saved apps").arg(root.savedTotal)
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: Theme.fontSizeSmall
+                    wrapMode: Text.WordWrap
+                }
+            }
+            DButton {
+                id: startSelection
+                objectName: "wellbeingStartSelection"
+                visible: !root.selectingApps && root.mode === "catalog"
+                enabled: root.savedTotal > 0 || root.totalRows > 0
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                maximumWidth: Math.max(0, parent.width * 0.56)
+                minimumWidth: 0
+                iconSize: Theme.iconSizeSmall
+                buttonHeight: Math.max(34, Theme.buttonHeightXS)
+                iconName: "merge"
+                variant: "filled"
+                text: I18n.trFor("wellbeingInsights", "Merge apps")
+                onClicked: { root.selecting = true; root.focusCatalog(); }
+            }
+        }
         Flow {
             width: parent.width
             visible: root.reviewing
@@ -259,10 +324,8 @@ DCard {
             width: parent.width
             visible: !root.reviewing
             height: navigationTabs.implicitHeight + Theme.spacingXS * 2
-            radius: Theme.cornerRadius
-            color: Theme.withAlpha(Theme.surfaceText, 0.045)
-            border.width: Theme.outlineWidth
-            border.color: Theme.withAlpha(Theme.outline, 0.22)
+            radius: 15
+            color: Qt.tint(Theme.surface, Theme.withAlpha(Theme.surfaceText, 0.07))
             Flow {
                 id: navigationTabs
                 anchors.top: parent.top
@@ -274,9 +337,8 @@ DCard {
                     maximumWidth: parent.width
                     wrapText: true
                     buttonHeight: Theme.buttonHeightXS
-                    text: root.catalog && !root.searchKey
-                        ? I18n.trFor("wellbeingInsights", "All apps (%1)").arg(root.catalog.total)
-                        : I18n.trFor("wellbeingInsights", "All apps")
+                    text: I18n.trFor("wellbeingInsights", "All apps")
+                    textColor: root.mode === "catalog" ? Theme.onPrimary : Theme.surfaceVariantText
                     variant: root.mode === "catalog" ? "filled" : "text"
                     Accessible.selected: root.mode === "catalog"
                     onClicked: if (root.mode !== "catalog") root.showBrowser("catalog")
@@ -288,6 +350,7 @@ DCard {
                     buttonHeight: Theme.buttonHeightXS
                     text: root.matches ? I18n.trFor("wellbeingInsights", "Suggestions (%1)").arg(root.matches.total) : I18n.trFor("wellbeingInsights", "Suggestions")
                     variant: root.mode === "suggestions" ? "filled" : "text"
+                    textColor: root.mode === "suggestions" ? Theme.onPrimary : Theme.surfaceVariantText
                     Accessible.selected: root.mode === "suggestions"
                     onClicked: if (root.mode !== "suggestions") root.showBrowser("suggestions")
                 }
@@ -299,6 +362,7 @@ DCard {
                     buttonHeight: Theme.buttonHeightXS
                     text: root.groups ? I18n.trFor("wellbeingInsights", "Merged groups (%1)").arg(root.groups.total) : I18n.trFor("wellbeingInsights", "Merged groups")
                     variant: root.mode === "groups" ? "filled" : "text"
+                    textColor: root.mode === "groups" ? Theme.onPrimary : Theme.surfaceVariantText
                     Accessible.selected: root.mode === "groups"
                     onClicked: if (root.mode !== "groups") root.showBrowser("groups")
                 }
@@ -309,44 +373,22 @@ DCard {
             objectName: "wellbeingCatalogTools"
             width: parent.width
             visible: root.mode === "catalog"
-            readonly property real fieldHeight: Math.max(36, Theme.buttonHeightXS)
-            readonly property bool stack: startSelection.visible && width < Theme.fontSizeMedium * 36
-            height: !visible ? 0 : stack ? fieldHeight + Theme.spacingS + startSelection.height
-                : Math.max(fieldHeight, startSelection.visible ? startSelection.height : 0)
+            readonly property real fieldHeight: Math.max(42, Theme.buttonHeightXS)
+            height: visible ? fieldHeight : 0
             AppSearchField {
                 id: searchField
                 objectName: "wellbeingCatalogSearch"
                 anchors.left: parent.left
                 anchors.top: parent.top
-                width: Math.max(0, parent.width
-                    - (startSelection.visible && !catalogTools.stack ? startSelection.width + Theme.spacingS : 0))
+                width: parent.width
+                outlined: true
                 height: catalogTools.fieldHeight
                 controlHeight: catalogTools.fieldHeight
-                expressive: false
-                labelText: ""
                 placeholderText: I18n.trFor("wellbeingInsights", "Search apps")
-                hidePlaceholderOnFocus: false
-                Accessible.name: placeholderText
                 onTextChanged: root.search = text
                 onAccepted: root.submitSearch()
             }
-            DButton {
-                id: startSelection
-                objectName: "wellbeingStartSelection"
-                visible: !root.selectingApps && root.mode === "catalog"
-                enabled: root.totalRows > 0
-                anchors.right: parent.right
-                anchors.top: catalogTools.stack ? searchField.bottom : undefined
-                anchors.topMargin: Theme.spacingS
-                anchors.verticalCenter: catalogTools.stack ? undefined : searchField.verticalCenter
-                maximumWidth: parent.width
-                wrapText: true
-                buttonHeight: Theme.buttonHeightXS
-                iconName: "merge"
-                variant: "tonal"
-                text: I18n.trFor("wellbeingInsights", "Select apps to combine")
-                onClicked: { root.selecting = true; root.focusCatalog(); }
-            }
+
         }
         Rectangle {
             id: selectionPanel
@@ -414,7 +456,7 @@ DCard {
         width: parent.width
         visible: !root.reviewing
         clip: true
-        spacing: Theme.spacingXS
+        spacing: Math.max(8, Theme.spacingS)
         fadeInitialRows: false
         model: root.mode === "suggestions" ? root.matches?.suggestions ?? [] : root.mode === "groups" ? root.groups?.groups ?? []
             : root.catalogUpdating && !root.reviewing ? [] : root.catalog?.apps ?? []
@@ -427,13 +469,20 @@ DCard {
             readonly property bool group: !!modelData?.app
             readonly property var app: (suggestion ? modelData.apps[0] : group ? modelData.app : modelData) ?? ({})
             readonly property bool stackActions: suggestion && root.compactCatalog
-            readonly property real rowPadding: Theme.spacingS
+            readonly property real rowPadding: 9
+            readonly property real glyphSize: width < 350 ? 36 : 40
             readonly property real mainHeight: Math.max(image.height, words.implicitHeight,
                 selectBox.visible ? selectBox.height : 0, stackActions ? 0 : rowActions.implicitHeight)
             width: list.width
-            height: mainHeight + rowPadding * 2 + (stackActions ? rowActions.implicitHeight + Theme.spacingXS : 0)
-            firstInGroup: index === 0
-            lastInGroup: index === list.count - 1
+            height: Math.max(width < 350 ? 56 : 64, mainHeight + rowPadding * 2
+                + (stackActions ? rowActions.implicitHeight + Theme.spacingXS : 0))
+            firstInGroup: true
+            lastInGroup: true
+            topLeftRadius: 13
+            bottomLeftRadius: 13
+            surfaceColor: Qt.tint(Theme.surface, Theme.withAlpha(Theme.surfaceText, 0.085))
+            border.width: visualFocus ? Theme.outlineWidth : 0
+            border.color: Theme.primary
             isSelected: !suggestion && root.selectedIds.includes(app.canonical_id)
             Accessible.name: suggestion ? app.name + " + " + modelData.apps[1].name : app.name ?? ""
             Accessible.description: suggestion ? I18n.trFor("wellbeingInsights", "Review suggested combination") : group ? I18n.trFor("wellbeingInsights", "Review merged group") : root.selectingApps ? I18n.trFor("wellbeingInsights", "Select for combination") : I18n.trFor("wellbeingInsights", "View statistics")
@@ -449,7 +498,7 @@ DCard {
                 visible: !row.suggestion && root.selectingApps
                 anchors.left: parent.left
                 anchors.leftMargin: Theme.spacingS
-                y: row.rowPadding + (row.mainHeight - height) / 2
+                y: (parent.height - height) / 2
                 iconName: row.isSelected ? "check_box" : "check_box_outline_blank"
                 iconColor: row.contentColor
                 Accessible.role: Accessible.CheckBox
@@ -458,29 +507,39 @@ DCard {
                 tooltipText: row.isSelected ? I18n.trFor("wellbeingInsights", "Deselect %1").arg(row.app.name) : I18n.trFor("wellbeingInsights", "Select %1").arg(row.app.name)
                 onClicked: { list.currentIndex = row.index; root.toggleApp(row.app.canonical_id); }
             }
-            ArchivedAppIcon {
+            Rectangle {
                 id: image
                 anchors.left: selectBox.visible ? selectBox.right : parent.left
-                anchors.leftMargin: Theme.spacingM
-                y: row.rowPadding + (row.mainHeight - height) / 2
-                app: row.app
-                iconSize: Theme.iconSizeLarge
+                anchors.leftMargin: selectBox.visible ? Theme.spacingXS : 13
+                y: row.stackActions ? row.rowPadding + (row.mainHeight - height) / 2 : (parent.height - height) / 2
+                width: row.glyphSize
+                height: width
+                radius: 10
+                color: Theme.withAlpha(Theme.surfaceText, 0.08)
+                ArchivedAppIcon {
+                    anchors.centerIn: parent
+                    width: iconSize
+                    height: iconSize
+                    app: row.app
+                    iconSize: row.glyphSize - 14
+                }
             }
             Column {
                 id: words
                 anchors.left: image.right
                 anchors.leftMargin: Theme.spacingS
-                y: row.rowPadding + (row.mainHeight - height) / 2
+                y: row.stackActions ? row.rowPadding + (row.mainHeight - height) / 2 : (parent.height - height) / 2
                 width: Math.max(0, parent.width - x - (row.stackActions ? 0 : rowActions.width) - Theme.spacingL)
                 spacing: Theme.spacingXS
-                StyledText { width: parent.width; text: row.suggestion ? row.app.name + " + " + row.modelData.apps[1].name : row.app.name ?? ""; color: row.contentColor; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
+                StyledText { width: parent.width; text: row.suggestion ? row.app.name + " + " + row.modelData.apps[1].name : row.app.name ?? ""; color: row.contentColor; textFormat: Text.PlainText; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
                 StyledText {
+                    objectName: "wellbeingCatalogRowSubtitle"
                     width: parent.width
                     visible: text !== ""
                     text: row.suggestion ? I18n.trFor("wellbeingInsights", row.modelData.reason)
                         : (row.app.source_ids?.length ?? 0) > 1
                           ? I18n.trFor("wellbeingInsights", "%1 sources").arg(row.app.source_ids.length)
-                          : (row.app.source_ids?.[0] ?? "") === row.app.name ? "" : row.app.source_ids?.[0] ?? ""
+                          : ""
                     color: row.supportingContentColor
                     font.pixelSize: Theme.fontSizeSmall
                     elide: Text.ElideRight
@@ -491,7 +550,7 @@ DCard {
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.spacingS
                 y: row.stackActions ? row.rowPadding + row.mainHeight + Theme.spacingXS
-                    : row.rowPadding + (row.mainHeight - height) / 2
+                    : (parent.height - height) / 2
                 spacing: Theme.spacingXS
                 DButton {
                     visible: row.suggestion

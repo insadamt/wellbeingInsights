@@ -78,6 +78,7 @@ class Recorder:
         self.lease = uuid.uuid4().hex
         self.previous = {}
         self.stamp = None
+        self.state = None
 
     def close_sessions(self):
         self.db.execute("UPDATE network_sessions SET ended=1 WHERE ended=0")
@@ -97,12 +98,12 @@ class Recorder:
             previous = self.previous if elapsed is not None else {}
             if elapsed is None:
                 self.close_sessions()
-            observations, live, aggregate = self.observe(stamp, current, previous, elapsed)
+            observations, live, aggregate = self.observe(stamp, current, previous, elapsed, state)
             self.db.execute("INSERT OR REPLACE INTO network_runtime VALUES(1,?,?,?,?)", (
                 self.lease, stamp.wall, state, json.dumps({"interfaces": live, "speed": aggregate})))
-        self.previous, self.stamp = observations, stamp
+        self.previous, self.stamp, self.state = observations, stamp, state
 
-    def observe(self, stamp, current, previous, elapsed):
+    def observe(self, stamp, current, previous, elapsed, state):
         observations, live, physical = {}, {}, []
         same_day = bool(elapsed and self.stamp.day == stamp.day)
         for index, sample in sorted(current.items()):
@@ -130,7 +131,13 @@ class Recorder:
                 if link.physical:
                     physical.append(delta)
             ssid = sample.association.ssid if sample.association else None
-            session = self.observe_session(stamp, identifier, old, ssid, sample, delta, elapsed)
+            # Some drivers don't send a usable connect event. Count a transition
+            # between consecutive reliable observations of the same interface.
+            # Never infer a new start after a restart/gap or from a same-SSID roam.
+            observed_start = (ssid and old and old.ssid != ssid and link.carrier
+                              and state == self.state == "ready")
+            session = self.observe_session(stamp, identifier, old, ssid, sample, delta, elapsed,
+                                           sample.connected or bool(observed_start))
             observations[index] = Previous(identifier, link.counters, ssid, session)
             live[identifier] = {"carrier": link.carrier, "network_id": ssid.hex() if ssid else "",
                                 "rate": [value * 1000 / elapsed for value in delta] if delta else None}
@@ -142,7 +149,7 @@ class Recorder:
         if session:
             self.db.execute("UPDATE network_sessions SET ended=1 WHERE id=?", (session,))
 
-    def observe_session(self, stamp, interface, old, ssid, sample, delta, elapsed):
+    def observe_session(self, stamp, interface, old, ssid, sample, delta, elapsed, connected):
         if old and old.session and not sample.broke and old.ssid == ssid:
             self.db.execute("UPDATE network_sessions SET last_ms=?,last_day=? WHERE id=?",
                             (stamp.wall, stamp.day, old.session))
@@ -160,7 +167,7 @@ class Recorder:
         session = uuid.uuid4().hex
         self.db.execute("INSERT OR IGNORE INTO network_names VALUES(?,?)", (ssid.hex(), ssid_label(ssid)))
         self.db.execute("INSERT INTO network_sessions VALUES(?,?,?,?,?,?,?,?,?)", (
-            session, interface, ssid.hex(), stamp.wall, stamp.wall, stamp.day, stamp.day, 0, int(sample.connected)))
+            session, interface, ssid.hex(), stamp.wall, stamp.wall, stamp.day, stamp.day, 0, int(connected)))
         return session
 
     def add_session_day(self, day, session, duration, delta):

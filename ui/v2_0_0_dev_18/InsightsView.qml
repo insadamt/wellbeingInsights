@@ -16,6 +16,7 @@ DashTabComponent {
     property bool externalBack: false
     signal externalBackFocusRequested()
     readonly property string backDestination: {
+        if (currentArea === "network") return networkPage.item?.backDestination ?? "";
         if (currentSection === "insights" && detailsOpen) return I18n.trFor(pluginId, "Back to Insights");
         if (currentSection === "apps") return appsPage.page?.backDestination ?? "";
         if (currentSection === "manageDevices") return deviceManager.page?.backDestination ?? "";
@@ -23,7 +24,8 @@ DashTabComponent {
         return "";
     }
     function goBack() {
-        if (currentSection === "insights" && detailsOpen) { navigation.cancelEditor(); closeApp(); }
+        if (currentArea === "network") networkPage.item?.handleEscape();
+        else if (currentSection === "insights" && detailsOpen) { navigation.cancelEditor(); closeApp(); }
         else if (currentSection === "apps") appsPage.page?.goBack();
         else if (currentSection === "manageDevices") deviceManager.page?.handleEscape();
         else if (currentSection === activitySection) returnToDeviceDetails();
@@ -503,6 +505,7 @@ DashTabComponent {
             active: root.networkVisited
             visible: root.currentArea === "network"
             sourceComponent: NetworkPage {
+                externalBack: root.externalBack
                 controller: root.controller
                 live: root.live && root.currentArea === "network"
                 destination: root.networkSection.slice(7).toLowerCase()

@@ -17,6 +17,7 @@ Column {
     property bool editorOpen: false
     property bool immediate: false
     property bool compactSelector: false
+    property bool embedded: false
     readonly property bool usePeriodDropdown: compactSelector && width < Theme.fontSizeMedium * 31
     property var calendarDraft: null
     property Item calendarTrigger: null
@@ -34,7 +35,7 @@ Column {
         + todayButton.width + dateNav.spacing * 3
     property int singleRowMinimum: 740
     property int periodControlsWidth: 420
-    readonly property bool singleRow: width - 2 * Theme.spacingS >= singleRowMinimum
+    readonly property bool singleRow: !embedded && width - 2 * Theme.spacingS >= singleRowMinimum
         && (selection.kind === "all" || width - 2 * Theme.spacingS >= dateControlsWidth + periodControlsWidth)
 
     TextMetrics {
@@ -92,17 +93,17 @@ Column {
     Rectangle {
         width: parent.width
         radius: Theme.cornerRadius
-        color: Theme.withAlpha(Theme.surfaceText, 0.045)
-        border.width: Theme.outlineWidth
+        color: root.embedded ? "transparent" : Theme.withAlpha(Theme.surfaceText, 0.045)
+        border.width: root.embedded ? 0 : Theme.outlineWidth
         border.color: Theme.withAlpha(Theme.outline, 0.22)
-        height: controls.height + Theme.spacingS * 2
+        height: controls.height + (root.embedded ? 0 : Theme.spacingS * 2)
 
         Item {
             id: controls
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: Theme.spacingS
+            anchors.margins: root.embedded ? 0 : Theme.spacingS
             readonly property Item periodControl: root.usePeriodDropdown ? periodDropdown : chips
             height: root.singleRow ? Math.max(periodControl.implicitHeight, dateNav.visible ? dateNav.implicitHeight : 0)
                 : periodControl.implicitHeight + (dateNav.visible ? Theme.spacingS + dateNav.implicitHeight : 0)
@@ -114,7 +115,7 @@ Column {
                 anchors.top: parent.top
                 width: root.singleRow ? Math.min(implicitWidth, dateNav.visible ? parent.width - dateNav.width - Theme.spacingM : parent.width) : parent.width
                 maximumWidth: width
-                fillWidth: !root.singleRow || root.selection.kind === "all"
+                fillWidth: !root.embedded && (!root.singleRow || root.selection.kind === "all")
                 size: "small"
                 buttonPadding: width < 480 ? Theme.spacingXS : Theme.spacingM
                 checkEnabled: false
@@ -151,6 +152,7 @@ Column {
                 spacing: Theme.spacingXS
                 DActionButton {
                     id: previousButton
+                    visible: !root.embedded
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: I18n.isRtl ? "chevron_right" : "chevron_left"
                     enabled: !root.editorOpen && Dates.validSelection(Dates.shifted(root.selection, -1), root.today)
@@ -161,7 +163,7 @@ Column {
                     id: calendarButton
                     objectName: "wellbeingPeriodDate"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: root.singleRow ? root.dateButtonWidth
+                    width: root.embedded ? dateNav.width : root.singleRow ? root.dateButtonWidth
                         : Math.max(0, dateNav.width - previousButton.width - nextButton.width - todayButton.width - dateNav.spacing * 3)
                     text: root.dateLabel
                     Accessible.name: I18n.trFor(root.pluginId, "Choose dates (%1)").arg(text)
@@ -173,6 +175,7 @@ Column {
                 }
                 DActionButton {
                     id: nextButton
+                    visible: !root.embedded
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: I18n.isRtl ? "chevron_left" : "chevron_right"
                     enabled: !root.editorOpen && Dates.validSelection(Dates.shifted(root.selection, 1), root.today)
@@ -181,6 +184,7 @@ Column {
                 }
                 DButton {
                     id: todayButton
+                    visible: !root.embedded
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.usePeriodDropdown ? "" : root.selection.kind === "day" || root.selection.kind === "custom"
                         ? I18n.trFor(root.pluginId, "Today") : I18n.trFor(root.pluginId, "Current")

@@ -12,6 +12,7 @@ DCard {
     property var delta: null
     property var comparison: null
     property string changeText: ""
+    property string missingComparisonText: I18n.trFor("wellbeingInsights", "No comparison")
     property bool neutralDelta: false
     property string metric: "screen_time"
     property string period: "day"
@@ -19,9 +20,12 @@ DCard {
     property bool showDelta: true
     property bool prominent: false
     property bool horizontalHero: false
+    property bool grouped: false
+    property bool valueFirst: false
+    pad: grouped ? 0 : Theme.spacingM
     Accessible.name: label + ", " + value
-    color: prominent ? Qt.tint(Theme.surfaceContainerHigh, Theme.withAlpha(Theme.primary, 0.06)) : Theme.surfaceContainerHigh
-    border.width: Theme.outlineWidth
+    color: grouped ? "transparent" : prominent ? Qt.tint(Theme.surfaceContainerHigh, Theme.withAlpha(Theme.primary, 0.06)) : Theme.surfaceContainerHigh
+    border.width: grouped ? 0 : Theme.outlineWidth
     border.color: prominent ? Theme.withAlpha(Theme.primary, 0.3) : Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
     implicitHeight: (horizontalHero ? heroLayout.implicitHeight : labels.implicitHeight) + pad * 2
     radius: Theme.cornerRadius
@@ -41,14 +45,14 @@ DCard {
                 width: parent.width
                 spacing: Theme.spacingS
                 Rectangle {
-                    width: 28; height: 28
+                    width: root.grouped ? 18 : 28; height: width
                     radius: Math.min(Theme.cornerRadius, 8)
-                    color: Theme.withAlpha(root.prominent ? Theme.primary : Theme.surfaceVariantText, 0.14)
+                    color: root.grouped ? "transparent" : Theme.withAlpha(root.prominent ? Theme.primary : Theme.surfaceVariantText, 0.14)
                     anchors.verticalCenter: parent.verticalCenter
                     DIcon { anchors.centerIn: parent; name: root.iconName; size: Theme.iconSizeSmall; color: root.prominent ? Theme.primary : root.contentColor }
                 }
                 StyledText {
-                    width: Math.max(0, parent.width - 28 - Theme.spacingS)
+                    width: Math.max(0, parent.width - (root.grouped ? 18 : 28) - Theme.spacingS)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.label
                     color: root.mutedColor
@@ -80,6 +84,7 @@ DCard {
                 width: Math.min(singleLineWidth, parent.width)
                 visible: root.showDelta && !root.omitComparison
                 changeText: root.changeText
+                missingComparisonText: root.missingComparisonText
                 increaseColor: root.neutralDelta ? Theme.primary : Theme.error
                 decreaseColor: root.neutralDelta ? Theme.primary : (darkSurface ? "#66BB6A" : "#1B7A37")
                 metric: root.metric
@@ -104,27 +109,40 @@ DCard {
         visible: !root.horizontalHero
         width: parent.width
         spacing: Theme.spacingS
+        StyledText {
+            visible: root.valueFirst
+            width: parent.width
+            text: root.value
+            font.pixelSize: Theme.fontSizeXXLarge
+            font.weight: Theme.fontWeightMedium
+            minimumPixelSize: Theme.fontSizeMedium
+            fontSizeMode: Text.HorizontalFit
+            elide: Text.ElideRight
+        }
         Row {
             width: parent.width
             spacing: Theme.spacingS
             Rectangle {
-                width: 28; height: 28
+                width: root.grouped || root.valueFirst ? 18 : 28; height: width
                 radius: Math.min(Theme.cornerRadius, 8)
-                color: Theme.withAlpha(root.prominent ? Theme.primary : Theme.surfaceVariantText, 0.14)
+                color: root.grouped || root.valueFirst ? "transparent" : Theme.withAlpha(root.prominent ? Theme.primary : Theme.surfaceVariantText, 0.14)
                 anchors.verticalCenter: parent.verticalCenter
                 DIcon { anchors.centerIn: parent; name: root.iconName; size: Theme.iconSizeSmall; color: root.prominent ? Theme.primary : root.contentColor }
             }
             StyledText {
-                width: Math.max(0, parent.width - 28 - Theme.spacingS)
+                width: Math.max(0, parent.width - (root.grouped || root.valueFirst ? 18 : 28) - Theme.spacingS)
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.label
                 color: root.mutedColor
                 font.pixelSize: Theme.fontSizeSmall
                 font.weight: Theme.fontWeightMedium
+                wrapMode: root.grouped || root.valueFirst ? Text.WordWrap : Text.NoWrap
+                maximumLineCount: root.grouped || root.valueFirst ? 2 : 1
                 elide: Text.ElideRight
             }
         }
         StyledText {
+            visible: !root.valueFirst
             width: parent.width
             text: root.value
             font.pixelSize: root.prominent ? Theme.fontSizeDisplay : Theme.fontSizeXXLarge
@@ -138,6 +156,7 @@ DCard {
             width: Math.min(singleLineWidth, parent.width)
             visible: root.showDelta && !root.omitComparison
             changeText: root.changeText
+                missingComparisonText: root.missingComparisonText
             increaseColor: root.neutralDelta ? Theme.primary : Theme.error
             decreaseColor: root.neutralDelta ? Theme.primary : (darkSurface ? "#66BB6A" : "#1B7A37")
             metric: root.metric

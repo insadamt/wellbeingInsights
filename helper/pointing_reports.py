@@ -61,8 +61,18 @@ def query(db, request):
     dates = (*args, str(start), str(end))
     values = db.execute(f"""SELECT {date_bucket},{METRICS[metric]} FROM {source}
         WHERE {predicate} AND date BETWEEN ? AND ? GROUP BY 1""", dates)
-    buttons = dict(db.execute(f"""SELECT code,SUM(clicks) FROM pointing_buttons p {SOURCES}
-        WHERE {predicate} AND date BETWEEN ? AND ? GROUP BY code""", dates))
+    def button_counts(first, last):
+        return dict(db.execute(f"""SELECT code,SUM(clicks) FROM pointing_buttons p {SOURCES}
+            WHERE {predicate} AND date BETWEEN ? AND ? GROUP BY code""",
+            (*args, str(first), str(last))))
+
+    buttons = button_counts(start, end)
+    button_delta = {}
+    if current["clicks"] is not None and previous is not None and previous["clicks"] is not None:
+        previous_buttons = button_counts(before, before_end)
+        codes = buttons.keys() | previous_buttons.keys()
+        button_delta = comparison({code: buttons.get(code, 0) for code in codes},
+                                  {code: previous_buttons.get(code, 0) for code in codes})
     incomplete_distance = db.execute(f"""SELECT 1 FROM {source} WHERE {predicate}
         AND date BETWEEN ? AND ? AND distance_observed=0 LIMIT 1""", dates).fetchone()
     devices = [device for device in catalog(db, request)["devices"] if device["kind"] in ("mouse", "touchpad")]
@@ -76,4 +86,4 @@ def query(db, request):
         (DEFAULT_DPI, request.get("device", ""), request.get("device", ""), request.get("device_kind") or ""))]
     return {"current": window(start, end), "metrics": current, "previous": previous,
             "delta": comparison(current, previous), "timeline": series(values, start, end, kind),
-            "buttons": buttons, "distance_partial": current["distance"] is not None and bool(incomplete_distance), "devices": devices, "settings": settings, "request_token": request.get("request_token")}
+            "buttons": buttons, "button_delta": button_delta, "distance_partial": current["distance"] is not None and bool(incomplete_distance), "devices": devices, "settings": settings, "request_token": request.get("request_token")}

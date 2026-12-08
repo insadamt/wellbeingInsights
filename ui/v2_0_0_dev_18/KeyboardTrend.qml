@@ -8,6 +8,9 @@ DCard {
     id: root
     objectName: "digitalActivityKeyboardTrend"
     property var points: []
+    property Component headerAction
+    property bool showMetricSubtitle: false
+    property string metricLabel: ""
     property string emptyText: I18n.trFor("wellbeingInsights", "No keyboard activity recorded for this period")
     property var displayValue: value => Number(value).toLocaleString(Qt.locale(), "f", 0)
     property real minimumPeak: 1
@@ -34,17 +37,31 @@ DCard {
         spacing: Theme.spacingS
         Item {
             width: parent.width
-            height: Math.max(title.implicitHeight, unitLabel.implicitHeight)
-            StyledText {
-                id: title
-                width: parent.width - unitLabel.width - Theme.spacingS
-                text: I18n.trFor("wellbeingInsights", "Activity over time")
-                color: root.contentColor
-                font.weight: Theme.fontWeightMedium
-                elide: Text.ElideRight
+            height: Math.max(headline.implicitHeight, headerControl.active ? headerControl.implicitHeight : unitLabel.implicitHeight)
+            Column {
+                id: headline
+                width: Math.max(0, parent.width - (headerControl.active ? headerControl.width : unitLabel.width) - Theme.spacingS)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.spacingXS
+                StyledText {
+                    width: parent.width
+                    text: I18n.trFor("wellbeingInsights", "Activity over time")
+                    color: root.contentColor
+                    font.weight: Theme.fontWeightMedium
+                    elide: Text.ElideRight
+                }
+                StyledText {
+                    visible: root.showMetricSubtitle
+                    width: parent.width
+                    text: [root.metricLabel, root.bucketLabel].filter(Boolean).join(" · ")
+                    color: root.mutedColor
+                    font.pixelSize: Theme.fontSizeSmall
+                    elide: Text.ElideRight
+                }
             }
             StyledText {
                 id: unitLabel
+                visible: !headerControl.active
                 anchors.right: parent.right
                 width: Math.min(implicitWidth, parent.width * 0.46)
                 text: root.bucketLabel
@@ -52,10 +69,18 @@ DCard {
                 horizontalAlignment: Text.AlignRight
                 elide: Text.ElideRight
             }
+            Loader {
+                id: headerControl
+                width: Math.min(170, parent.width * 0.54)
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                active: root.headerAction !== null
+                sourceComponent: root.headerAction
+            }
         }
         Item {
             width: parent.width
-            height: Math.max(0, parent.height - title.parent.height - parent.spacing)
+            height: Math.max(0, parent.height - headline.parent.height - parent.spacing)
             StyledText {
                 anchors.centerIn: parent
                 visible: !root.hasData
@@ -110,7 +135,7 @@ DCard {
                     keyNavigationEnabled: true
                     activeFocusOnTab: count > 0
                     model: root.points
-                    Accessible.name: title.text
+                    Accessible.name: I18n.trFor("wellbeingInsights", "Activity over time")
                     delegate: Item {
                         id: tick
                         required property var modelData

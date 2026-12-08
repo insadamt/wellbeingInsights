@@ -75,6 +75,9 @@ class PeripheralArchiveTests(unittest.TestCase):
         report = self.request("pointing_query", device=mouse)
         stats = report["metrics"]
         self.assertEqual(report["buttons"], {272: 2, 284: 1})
+        self.assertEqual(report["button_delta"], {272: {"value": 1, "percent": 100.0},
+                                                  284: {"value": 1, "percent": None}})
+        self.assertEqual(self.request("pointing_query", device=pad)["button_delta"], {})
         self.assertEqual(stats["click_rate"], 18)
         self.assertEqual(stats["doubles"], 1)
         self.assertEqual(stats["sessions"], 2)

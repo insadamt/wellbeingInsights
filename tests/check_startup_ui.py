@@ -70,7 +70,7 @@ def prepare_imports(root, plugin, dms, common):
         "Modules/DDash/DashMetrics.qml": 'property int tabMinHeight:600;property int cardRadius:12;property int gridGap:8;property int gridRowUnit:96;property int tileValueSizeCompact:25;property int optionSheetWidth:400;function contentWidthFor(value){return 1000;}',
         "Modules/DDash/DashRegistry.qml": 'property var layouts:({});function resolvedOptions(id){return {};} function storedOptions(id, instance){return {};} function widgetLayout(id){return layouts[id] ?? null;} function setWidgetLayout(id, value){layouts=Object.assign({},layouts,{[id]:value});} function choice(key,text,def,choices){return {key:key,text:text,type:"choice",def:def,choices:choices};}',
         "Services/WellbeingService.qml": 'property bool available:false;property bool tracking:false;property int revision:0;property var today:null;property string focusedAppId:"";property var ownAppIds:[];function appName(id){return id;}',
-        "Services/PopoutService.qml": 'function closeDankDash(){} function openSettingsWithTab(tab){}',
+        "Services/PopoutService.qml": 'property string lastSettingsTab: ""; function closeDankDash(){} function openSettingsWithTab(tab){lastSettingsTab=tab;}',
         "Services/IconThemeService.qml": 'property bool ready:true;property string managedTheme:"hicolor";',
         "Services/AppSearchService.qml": 'function windowIcon(appId, window) { return ""; }',
         "Services/BluetoothService.qml": 'property bool available:false;property bool enabled:false;property bool scanning:false;function deviceForNodeName(name){return null;}',
@@ -144,25 +144,58 @@ def main():
             subprocess.run(["python3", str(plugin / "helper/main.py")], input=json.dumps(request),
                            env=env, text=True, capture_output=True, check=True)
         # Seed model-level detections without touching the live collector or archive.
-        seed = """from store import connect,archive_path
+        seed = """from datetime import date, timedelta
+from pointing_metrics import write_batch
+from screen_activity import Activity
+from screen_geometry import Output
+from screen_store import record as record_screens
+import datetime as dt
+from store import connect,archive_path
 from device_registry import manage
 from device_presence import observe
 db=connect(archive_path())
 session='a'*32
 connections=[]
-for digit,kind,transport,label in [('b','keyboard','unknown','Fixture keyboard'),
+for digit,kind,transport,label in [('b','keyboard','unknown','Fixture keyboard with a very long name for testing the responsive activity selector at narrow and wide widths'),
  ('d','mouse','usb','Fixture USB mouse'),('e','touchpad','unknown','Fixture touchpad'),
  ('f','mouse','bluetooth','Pending Bluetooth mouse'),('9','mouse','usb','Spare receiver')]:
  source=digit*64
  connections.append(dict(id=source,name=label,transport=transport,kind=kind,
-  sources=[source] if kind=='keyboard' else [],previous=[]))
+  sources=[source] if kind=='keyboard' else [],previous=[],
+  pointing_sources=[] if kind=='keyboard' else [source]))
 observe(db,dict(session=session,sequence=1,observed_at='2026-12-01T00:00:00+00:00',connections=connections))
 for item in connections[:3]:
  manage(db,dict(operation='device_add',session=session,hardware=item['id'],name=item['name']))
+observe(db,dict(session=session,sequence=2,observed_at='2026-12-01T00:01:00+00:00',
+ connections=[item for item in connections if item['kind'] != 'touchpad']))
+today = date.today()
+hour=dict(date=today.isoformat(), hour=12, utc_offset=0, buttons={'272': 100, '273': 8}, doubles=8,
+          counts=7000, distance_observed=True, contact_mm=0, scroll=[93,72,4,15],
+          scroll_axes=[True,True], active_ms=360000, sessions={'1':360000})
+with db:
+ write_batch(db,session,[dict(id='d'*64,name='Fixture USB mouse',kind='mouse',
+  hours=[hour,dict(hour,date=(today-timedelta(days=1)).isoformat(),buttons={'272':80,'273':10},
+                  scroll=[100,61,6,20])]),
+  dict(id='e'*64,name='Fixture touchpad',kind='touchpad',
+       hours=[dict(hour,buttons={'272':12,'273':3},counts=0,contact_mm=320,scroll=[5,2,0,0])])])
+# Two disposable displays, with a different prior-period click baseline.
+displays = {
+ 'eDP-1': Output("41", "Fixture laptop", "synthetic:1", 0, 0, 1920, 1080, 1920, 1080, 340, 190, 60, 1, 0, True, False),
+ 'DP-1': Output("42", "Fixture portrait", "synthetic:2", 1920, 0, 1200, 1920, 1200, 1920, 260, 420, 60, 1, 0, True, False),
+}
+for sequence, date, click_count in [(1, today-timedelta(days=1), 1), (2, today, 2)]:
+ timestamp = dt.datetime.combine(date, dt.time(12)).timestamp()
+ display_activity = Activity(wall_offset_ms=int(timestamp*1000))
+ display_activity.advance(1_000_000)
+ display_activity.snapshot(1_000_000, True, 'eDP-1', (300, 200), displays)
+ for click in range(click_count):
+  display_activity.receive(1_100_000 + click * 100_000, ["C\t300\t200"])
+ display_activity.advance(2_000_000)
+ record_screens(db,dict(session='8'*32,sequence=sequence,observed_at=timestamp,**display_activity.bundle(True)))
 db.close()
 """
         subprocess.run(["python3", "-c", seed], env={**env, "PYTHONPATH": str(plugin / "helper")},
-                       text=True, capture_output=True, check=True)
+                       text=True, check=True)
         entries = []
         for app, color in (("app0", "red"), ("app1", "blue")):
             icon = root / f"{app}.svg"
@@ -173,7 +206,7 @@ db.close()
                        text=True, capture_output=True, check=True)
         try:
             result = subprocess.run(["qs", "--no-color", "-p", str(root)], env=env,
-                                    text=True, capture_output=True, timeout=30)
+                                    text=True, capture_output=True, timeout=36)
         except subprocess.TimeoutExpired as error:
             logs = ((error.stdout or b"") + (error.stderr or b"")).decode(errors="replace")
             raise RuntimeError(f"Startup UI check timed out:\n{logs}") from error

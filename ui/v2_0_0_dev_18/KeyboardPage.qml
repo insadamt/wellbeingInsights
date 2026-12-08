@@ -120,7 +120,17 @@ Item {
                 }
                 DButton {
                     id: selectorTrigger
-                    width: controlsBar.columns === 2 ? Math.min(220, controlsBar.width * 0.44) : controlsBar.width
+                    objectName: "digitalActivityKeyboardDeviceSelector"
+                    width: controlsBar.columns === 2 ? Math.min(340, controlsBar.width * 0.5) : controlsBar.width
+                    maximumWidth: width
+                    tooltipText: deviceLabelMetrics.advanceWidth > maximumLabelWidth ? text : null
+                    TextMetrics {
+                        id: deviceLabelMetrics
+                        text: selectorTrigger.text
+                        font.pixelSize: selectorTrigger.labelSize
+                        font.weight: Theme.fontWeightMedium
+                        font.family: Theme.fontFamily
+                    }
                     text: root.devices.find(item => item.id === root.deviceId)?.label
                         ?? I18n.trFor("wellbeingInsights", "All keyboards")
                     Accessible.name: I18n.trFor("wellbeingInsights", "Keyboard") + ": " + text
@@ -135,7 +145,9 @@ Item {
                 showTrigger: false
                 popupAnchorItem: selectorTrigger
                 focusReturnTarget: selectorTrigger
-                dropdownWidth: Math.max(160, selectorTrigger.width)
+                dropdownWidth: Math.ceil(selectorTrigger.width)
+                showLabel: false
+                alignPopupRight: true
                 options: [I18n.trFor("wellbeingInsights", "All keyboards"), ...root.devices.map(item => item.label)]
                 optionValues: ["", ...root.devices.map(item => item.id)]
                 currentValue: root.deviceId

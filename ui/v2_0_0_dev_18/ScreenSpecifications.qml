@@ -7,6 +7,7 @@ import qs.DCommon.Widgets
 Column {
     id: root
     property var screens: []
+    property bool embedded: false
     spacing: Theme.spacingS
 
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
@@ -29,14 +30,19 @@ Column {
             id: card
             required property var modelData
             width: root.width
-            implicitHeight: body.height + 2 * pad
+            objectName: "digitalActivityScreenSpecsCard"
+            implicitHeight: body.implicitHeight + 2 * pad
+            pad: root.embedded ? 0 : Theme.spacingM
+            color: root.embedded ? "transparent" : Theme.surfaceContainerHigh
+            border.width: root.embedded ? 0 : Theme.outlineWidth
+            border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
             Column {
                 id: body
                 width: parent.width
                 spacing: Theme.spacingS
                 StyledText {
                     width: parent.width
-                    text: card.modelData.name + (card.modelData.connector ? " · " + card.modelData.connector : "")
+                    text: (card.modelData.label || card.modelData.name) + (card.modelData.connector ? " · " + card.modelData.connector : "")
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.weight: Theme.fontWeightMedium
