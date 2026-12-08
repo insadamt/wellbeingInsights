@@ -23,6 +23,7 @@ from device_registry import manage as device_manage
 from device_presence import observe as device_observe, catalog as device_catalog
 from network_reports import manage_group as network_manage, query as network_query
 from ai_reports import query as ai_query
+from ai_accounts import manage as ai_manage
 from transfer import backup, export_csv, restore, clear_archive
 
 
@@ -49,7 +50,8 @@ def execute(db, request):
                   "pointing_query": pointing_query, "pointing_dpi": set_dpi,
                   "screen_record": screen_record, "screen_query": screen_query,
                   "network_query": network_query, "network_group_save": network_manage, "network_group_remove": network_manage,
-                  "ai_query": ai_query,
+                  "ai_query": ai_query, "ai_accounts": ai_manage, "ai_account_save": ai_manage, "ai_account_delete": ai_manage,
+                  "ai_period_save": ai_manage, "ai_period_delete": ai_manage, "ai_bill_save": ai_manage, "ai_bill_delete": ai_manage,
                   "pointing_rename": pointing_manage, "pointing_merge": pointing_manage, "pointing_unmerge": pointing_manage}
     if operation in operations:
         return operations[operation](db, request)

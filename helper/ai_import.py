@@ -115,11 +115,17 @@ def resolve(db, keys):
     db.execute("DELETE FROM ai_touched")
     db.execute("DELETE FROM ai_pick")
     db.executemany("INSERT OR IGNORE INTO ai_touched VALUES (?,?,?)", keys)
+    # Restored records have no parse state; they keep competing so a surviving copy cannot displace them.
     db.execute(f"""INSERT INTO ai_pick
-                   SELECT e.provider,e.kind,e.key,MIN(e.rank || '|' || e.file_key) FROM ai_touched t CROSS JOIN ai_events e
-                   WHERE e.provider=t.provider AND e.kind=t.kind AND e.key=t.key AND (e.scope='' OR substr(e.rank,1,{OWNER_WIDTH}) = COALESCE(
-                     (SELECT MIN(owner) FROM ai_turns WHERE turn=e.scope), substr(e.rank,1,{OWNER_WIDTH})))
-                   GROUP BY e.provider,e.kind,e.key""")
+                   SELECT provider,kind,key,MIN(pick) FROM (
+                     SELECT e.provider,e.kind,e.key,e.rank || '|' || e.file_key AS pick FROM ai_touched t CROSS JOIN ai_events e
+                     WHERE e.provider=t.provider AND e.kind=t.kind AND e.key=t.key AND (e.scope='' OR substr(e.rank,1,{OWNER_WIDTH}) = COALESCE(
+                       (SELECT MIN(owner) FROM ai_turns WHERE turn=e.scope), substr(e.rank,1,{OWNER_WIDTH})))
+                     UNION ALL
+                     SELECT r.provider,r.kind,r.key,r.rank || '|' || r.file_key FROM ai_touched t CROSS JOIN ai_records r
+                     WHERE r.provider=t.provider AND r.kind=t.kind AND r.key=t.key
+                       AND r.file_key NOT IN (SELECT file_key FROM ai_files))
+                   GROUP BY provider,kind,key""")
     columns = ",".join(f"e.{column}" for column in EVENT_COLUMNS)
     db.execute(f"""INSERT OR REPLACE INTO ai_records({",".join(EVENT_COLUMNS)})
                    SELECT {columns} FROM ai_pick p CROSS JOIN ai_events e

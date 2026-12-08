@@ -283,7 +283,7 @@ class DeviceRegistryTests(unittest.TestCase):
         path = self.path.with_suffix(".json")
         self.request("backup", path=str(path))
         payload = json.loads(path.read_text())
-        self.assertEqual(payload["version"], 11)
+        self.assertEqual(payload["version"], 12)
         self.request("clear", confirm=True, today=self.TODAY)
         self.request("restore", confirm=True, path=str(path))
         self.assertEqual(self.saved(usb)["identities"][0]["status"], "unavailable")

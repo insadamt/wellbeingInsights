@@ -1,4 +1,4 @@
-"""Validated backup, transactional restore, and CSV export; depends on store/std lib."""
+"""Validated backup, transactional restore, and CSV export; depends on store/std lib and ai_backup.py."""
 
 import csv
 import datetime as dt
@@ -19,9 +19,10 @@ from device_backup import backup_data as device_backup, restore as restore_devic
 from peripheral_backup import TABLES as PERIPHERAL_TABLES, write as write_peripherals, restore as restore_peripherals
 from network_schema import TABLES as NETWORK_TABLES, write_backup as write_network, restore_backup as restore_network
 from icons import asset_directory, decode_asset, encoded_assets, save_icon
+import ai_backup
 
 FORMAT = "wellbeingInsights"
-BACKUP_VERSION = 11
+BACKUP_VERSION = 12
 CATALOG_TABLES = {
     "identities": ("id", "name", "icon"),
     "sources": ("raw_id", "identity_id", "original_id", "name", "icon", "desktop_id", "component_id", "source", "edition"),
@@ -85,6 +86,8 @@ def backup(db, payload):
         write_peripherals(db, stream)
         stream.write(',"network":')
         write_network(db, stream)
+        stream.write(',"ai":')
+        ai_backup.write_backup(db, stream)
         stream.write("}")
     # The Network companion can write while the helper is preparing a backup.
     with db:
@@ -94,7 +97,7 @@ def backup(db, payload):
 
 
 def validated_backup(data):
-    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, BACKUP_VERSION):
+    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, BACKUP_VERSION):
         raise ValueError("Unsupported backup format or version")
     rows = data.get("days")
     meta = data.get("metadata")
@@ -200,6 +203,12 @@ def restore(db, payload):
                     restore_peripherals(candidate, data.get("peripherals"))
                 if data["version"] >= 11:
                     restore_network(candidate, data.get("network"))
+                # Older backups have no AI Activity section; the live AI data is kept instead.
+                if data["version"] >= 12:
+                    ai_backup.restore(candidate, data.get("ai"))
+                else:
+                    ai_backup.preserve(db, candidate)
+                ai_backup.next_generation(db, candidate)
                 for key, value in meta.items():
                     set_metadata(candidate, key, value)
             return install_candidate(db, candidate, decoded, len(rows))
@@ -246,10 +255,13 @@ def export_csv(db, payload):
 
 def clear_archive(db, today):
     with db:
+        ai_backup.clear(db)
         for table in ("network_runtime", *reversed(NETWORK_TABLES), "screen_receipt", *reversed(PERIPHERAL_TABLES), *reversed(HARDWARE_TABLES), *reversed(DEVICE_TABLES), "keyboard_receipt", *reversed(KEYBOARD_TABLES), *reversed(POINTING_TABLES)):
             db.execute(f"DELETE FROM {table}")
-        for table in ("app_snapshots", "snapshots", "snapshot_cursor", "daily_activity", "activity_days", "activity_receipts", "daily_apps", "merges", "dismissed", "sources", "identities", "days", "metadata"):
+        for table in ("app_snapshots", "snapshots", "snapshot_cursor", "daily_activity", "activity_days", "activity_receipts", "daily_apps", "merges", "dismissed", "sources", "identities", "days"):
             db.execute(f"DELETE FROM {table}")
+        # The AI import generation and floor must survive so a running importer stops and old history stays deleted.
+        db.execute("DELETE FROM metadata WHERE key NOT IN ('ai_generation','ai_floor_ms')")
         set_metadata(db, "ingest_floor", parse_date(today))
     for path in asset_directory(db).glob("*"):
         if path.is_file():

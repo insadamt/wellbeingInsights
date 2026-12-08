@@ -112,7 +112,7 @@ class KeyboardArchiveTests(unittest.TestCase):
         path = self.folder / "v6.json"
         self.request("backup", path=str(path))
         payload = json.loads(path.read_text())
-        self.assertEqual(payload["version"], 11)
+        self.assertEqual(payload["version"], 12)
         self.request("clear", confirm=True)
         self.request("restore", path=str(path), confirm=True)
         self.assertEqual(self.report()["current"]["total"], 5)
