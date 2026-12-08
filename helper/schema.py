@@ -19,7 +19,9 @@ from screen_store import SCHEMA as SCREEN_SCHEMA
 
 from network_schema import SCHEMA as NETWORK_SCHEMA
 
-SCHEMA_VERSION = 11
+from ai_schema import SCHEMA as AI_SCHEMA
+
+SCHEMA_VERSION = 12
 
 
 def identity_id(raw_id):
@@ -35,11 +37,11 @@ def ensure_source(db, raw_id):
 
 def upgrade(db, path):
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, SCHEMA_VERSION):
+    if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, SCHEMA_VERSION):
         raise ValueError("Unsupported archive schema version")
     if version == SCHEMA_VERSION:
         return
-    if version in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10):
+    if version in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
         recovery = Path(path).with_name(f"before-schema-{SCHEMA_VERSION}-{stamp}.sqlite3")
         with closing(sqlite3.connect(recovery)) as target:
@@ -83,7 +85,7 @@ def upgrade(db, path):
         if version < 10:
             for statement in (*POINTING_METRICS_SCHEMA, *SCREEN_SCHEMA):
                 db.execute(statement)
-        for statement in NETWORK_SCHEMA:
+        for statement in (*NETWORK_SCHEMA, *AI_SCHEMA):
             db.execute(statement)
         db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
