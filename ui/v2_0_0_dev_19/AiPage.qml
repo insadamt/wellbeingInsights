@@ -24,6 +24,7 @@ Item {
     property bool loading: false
     property string reportToken: ""
     property string listingToken: ""
+    property bool listingStale: true
     property string actionToken: ""
     property string queryError: ""
     property string actionError: ""
@@ -45,7 +46,7 @@ Item {
 
     Component.onCompleted: { lastDate = today; loaded = true; refresh(); controller?.refreshAi(); }
     onControllerChanged: refresh()
-    onLiveChanged: if (live) { refresh(); controller?.refreshAi(); }
+    onLiveChanged: if (live) { listingStale = true; refresh(); controller?.refreshAi(); }
     onTodayChanged: {
         if (loaded && selection.anchor === lastDate) selection = {kind: selection.kind, anchor: today};
         lastDate = today;
@@ -63,8 +64,7 @@ Item {
 
     function refresh() {
         if (!loaded || !live || !controller) return;
-        refreshListing();
-        if (destination === "accounts") return;
+        if (destination === "accounts") { if (listingStale || !listing) refreshListing(); return; }
         reportToken = "ai:" + Date.now() + ":" + (++serial);
         loading = true;
         controller.requestOperation(Object.assign({}, selection, {
@@ -73,8 +73,11 @@ Item {
             account: account, model: detailOpen ? modelDetail.model : "",
             hour: new Date().getHours(), request_token: reportToken
         }), "aiReport");
+        // The listing only changes with an import or an edit, and the report must not queue behind it.
+        if (listingStale || !listing) refreshListing();
     }
     function refreshListing() {
+        listingStale = false;
         listingToken = "aiAccounts:" + Date.now() + ":" + (++serial);
         controller.requestOperation({operation: "ai_accounts", request_token: listingToken}, "aiAccounts");
     }
@@ -128,8 +131,8 @@ Item {
                 root.acceptListing(accounts);
             }
         }
-        function onAiChanged() { if (root.live) root.refresh(); }
-        function onArchiveChanged() { if (root.live) root.refresh(); }
+        function onAiChanged() { root.listingStale = true; if (root.live) root.refresh(); }
+        function onArchiveChanged() { root.listingStale = true; if (root.live) root.refresh(); }
         function onActionCompleted(operation, result, token) {
             if (token !== root.actionToken) return;
             root.actionToken = "";

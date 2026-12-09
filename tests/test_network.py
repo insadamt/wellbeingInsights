@@ -238,8 +238,8 @@ class NetworkArchiveTests(unittest.TestCase):
         self.db.close()
         self.db = connect(self.path)
         self.addCleanup(self.db.close)
-        self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 13)
-        recovery, = self.path.parent.glob("before-schema-13-*.sqlite3")
+        self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 14)
+        recovery, = self.path.parent.glob("before-schema-14-*.sqlite3")
         with sqlite3.connect(recovery) as previous:
             self.assertEqual(previous.execute("PRAGMA user_version").fetchone()[0], 10)
         self.recorder = Recorder(self.db)

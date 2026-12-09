@@ -33,7 +33,8 @@ def period_clause(periods):
         return "0", []
     parts, params = [], []
     for provider, start, end in periods:
-        parts.append("(provider=? AND day>=? AND day<=?)")
+        # Unary + keeps SQLite on the covering report index: one scan instead of a table lookup per record.
+        parts.append("(+provider=? AND day>=? AND day<=?)")
         params += [provider, start, end or OPEN_END]
     return "(" + " OR ".join(parts) + ")", params
 

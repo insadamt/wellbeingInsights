@@ -38,7 +38,8 @@ def scope(db, request):
         raise ValueError("Invalid filter")
     clause, params = account_clause(db, account)
     if provider:
-        clause, params = f"{clause} AND provider=?", [*params, provider]
+        # Unary + keeps SQLite on the covering report index instead of the narrower (provider,day) one.
+        clause, params = f"{clause} AND +provider=?", [*params, provider]
     if model:
         clause, params = f"{clause} AND kind='response' AND model=?", [*params, model]
     return clause, params

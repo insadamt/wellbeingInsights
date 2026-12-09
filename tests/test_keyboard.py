@@ -238,4 +238,4 @@ class KeyboardArchiveTests(unittest.TestCase):
         with closing(connect(legacy)) as upgraded:
             self.assertEqual(upgraded.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(upgraded.execute("SELECT active FROM days").fetchone()[0], 80)
-        self.assertEqual({path.stat().st_mode & 0o777 for path in self.folder.glob("before-schema-13-*.sqlite3")}, {0o600})
+        self.assertEqual({path.stat().st_mode & 0o777 for path in self.folder.glob("before-schema-14-*.sqlite3")}, {0o600})

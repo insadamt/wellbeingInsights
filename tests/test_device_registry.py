@@ -252,7 +252,7 @@ class DeviceRegistryTests(unittest.TestCase):
             self.assertEqual(raw.execute("PRAGMA user_version").fetchone()[0], 8)
             self.assertEqual(raw.execute("SELECT SUM(presses) FROM keyboard_counts").fetchone()[0], 12)
         self.use_archive(old)
-        self.assertTrue(list(self.path.parent.glob("before-schema-13-*.sqlite3")))
+        self.assertTrue(list(self.path.parent.glob("before-schema-14-*.sqlite3")))
         self.assertEqual(self.saved(self.SAVED)["identities"][0]["transport"], "unknown")
         result = self.observe(1, [self.detection(self.USB, previous=[self.OLD])])
         self.assertEqual(result["approved"], [self.USB])

@@ -19,9 +19,9 @@ from screen_store import SCHEMA as SCREEN_SCHEMA
 
 from network_schema import SCHEMA as NETWORK_SCHEMA
 
-from ai_schema import BILL_TERMS_MIGRATION, SCHEMA as AI_SCHEMA
+from ai_schema import BILL_TERMS_MIGRATION, REPORT_INDEX_MIGRATION, SCHEMA as AI_SCHEMA
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 
 def identity_id(raw_id):
@@ -37,11 +37,11 @@ def ensure_source(db, raw_id):
 
 def upgrade(db, path):
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, SCHEMA_VERSION):
+    if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, SCHEMA_VERSION):
         raise ValueError("Unsupported archive schema version")
     if version == SCHEMA_VERSION:
         return
-    if version in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12):
+    if version in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13):
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
         recovery = Path(path).with_name(f"before-schema-{SCHEMA_VERSION}-{stamp}.sqlite3")
         with closing(sqlite3.connect(recovery)) as target:
@@ -89,7 +89,7 @@ def upgrade(db, path):
             # Bills saved before schema 13 keep their values; their new terms stay NULL (none recorded).
             for statement in BILL_TERMS_MIGRATION:
                 db.execute(statement)
-        for statement in (*NETWORK_SCHEMA, *AI_SCHEMA):
+        for statement in (*REPORT_INDEX_MIGRATION, *NETWORK_SCHEMA, *AI_SCHEMA):
             db.execute(statement)
         db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 

@@ -184,12 +184,33 @@ class ImportSafety(ImportFixture):
         legacy.close()
         upgraded = connect(legacy_path)
         try:
-            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 14)
             self.assertEqual(upgraded.execute("SELECT active FROM days").fetchone()[0], 60)
             self.assertEqual(upgraded.execute("SELECT COUNT(*) FROM ai_records").fetchone()[0], 0)
-            recovery, = self.archive.parent.glob("before-schema-13-*.sqlite3")
+            recovery, = self.archive.parent.glob("before-schema-14-*.sqlite3")
             with closing(sqlite3.connect(recovery)) as copy:
                 self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 11)
+        finally:
+            upgraded.close()
+        self.db = connect(self.archive)
+
+    def test_schema_13_archive_gets_the_covering_report_index(self):
+        self.db.close()
+        legacy_path = self.archive.with_name("legacy13.sqlite3")
+        legacy = connect(legacy_path)
+        legacy.execute("DROP INDEX ai_records_report")
+        legacy.execute("CREATE INDEX ai_records_day ON ai_records(day,provider)")
+        legacy.execute("PRAGMA user_version=13")
+        legacy.commit()
+        legacy.close()
+        upgraded = connect(legacy_path)
+        try:
+            indexes = {row[0] for row in upgraded.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='ai_records'")}
+            self.assertIn("ai_records_report", indexes)
+            self.assertNotIn("ai_records_day", indexes)
+            plan = " ".join(row[-1] for row in upgraded.execute(
+                "EXPLAIN QUERY PLAN SELECT SUM(input),COUNT(DISTINCT session_key) FROM ai_records WHERE day BETWEEN '2026-01-01' AND '2026-12-31'"))
+            self.assertIn("COVERING INDEX ai_records_report", plan)
         finally:
             upgraded.close()
         self.db = connect(self.archive)

@@ -136,14 +136,14 @@ class BillMigrationAndBackups(AccountFixture):
         legacy.close()
         upgraded = connect(legacy_path)
         try:
-            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 14)
             row = dict(upgraded.execute("SELECT * FROM ai_bills").fetchone())
             self.assertEqual(row, {"id": "b" * 32, "account_id": account, "plan": "Max 20x", "start": "2026-01-01",
                                    "end": "2026-01-31", "amount_cents": 18000, "currency": "EUR", "payer": "Me",
                                    "preset": None, "tax_mode": None, "tax_rate_bp": None, "tax_cents": None})
             with self.assertRaises(sqlite3.IntegrityError):
                 upgraded.execute("UPDATE ai_bills SET tax_cents=18001")
-            recovery, = legacy_path.parent.glob("before-schema-13-*.sqlite3")
+            recovery, = legacy_path.parent.glob("before-schema-14-*.sqlite3")
             with closing(sqlite3.connect(recovery)) as copy:
                 self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 12)
                 self.assertEqual(len(copy.execute("SELECT * FROM ai_bills").fetchone()), 8)

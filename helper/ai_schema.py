@@ -1,4 +1,4 @@
-"""AI Activity archive tables (schema 12, bill terms in 13): imported Codex and Claude Code usage, accounts and bills.
+"""AI Activity archive tables (schema 12, bill terms in 13, report index in 14): imported Codex and Claude Code usage, accounts and bills.
 
 Why: keeps per-copy parse results (`ai_events`) separate from the counted
 winner of each response or prompt key (`ai_records`), so reimports, compressed
@@ -8,6 +8,7 @@ containing it (`ai_turns`); its copies in later sessions are never counted. Acco
 manual records; usage rows never reference them, so deleting an account cannot
 delete usage. Schema 13 adds nullable bill terms (plan preset and VAT snapshot);
 NULL means none was recorded, so bills saved before it keep their exact values.
+Schema 14 only swaps the day index for one covering every report column.
 Depends only on SQLite.
 """
 
@@ -17,6 +18,9 @@ TOKEN_COLUMNS = ("input", "cache_read", "cache_write", "output", "reasoning")
 EVENT_COLUMNS = ("provider", "kind", "key", "file_key", "session_key", "session_kind", "scope", "rank", "ts_ms", "day", "hour",
                  "model", "client", "effort", *TOKEN_COLUMNS, "derived")
 ACCOUNT_OWNERS = ("personal", "company", "other")
+REPORT_COLUMNS = ("day", "provider", "kind", "derived", "session_kind", "model", "hour", "session_key",
+                  "input", "cache_read", "cache_write", "output")
+REPORT_INDEX_MIGRATION = ("DROP INDEX IF EXISTS ai_records_day",)
 MANUAL_TABLES = ("ai_bills", "ai_periods", "ai_accounts")
 IMPORTED_TABLES = ("ai_records", "ai_lineage")
 REBUILDABLE_TABLES = ("ai_turns", "ai_events", "ai_files")
@@ -54,7 +58,9 @@ SCHEMA = (
        PRIMARY KEY(turn,file_key)) WITHOUT ROWID""",
     "CREATE INDEX IF NOT EXISTS ai_turns_file ON ai_turns(file_key)",
     f"CREATE TABLE IF NOT EXISTS ai_records({_USAGE}, PRIMARY KEY(provider,kind,key)) WITHOUT ROWID",
-    "CREATE INDEX IF NOT EXISTS ai_records_day ON ai_records(day,provider)",
+    # Covers every column the reports read, so a long period is one index scan instead of a lookup
+    # into the table per record (schema 14; it replaces the narrower ai_records_day).
+    f"CREATE INDEX IF NOT EXISTS ai_records_report ON ai_records({', '.join(REPORT_COLUMNS)})",
     "CREATE INDEX IF NOT EXISTS ai_records_provider ON ai_records(provider,day)",
     "CREATE TABLE IF NOT EXISTS ai_lineage(child TEXT NOT NULL, parent TEXT NOT NULL, PRIMARY KEY(child,parent)) WITHOUT ROWID",
     """CREATE TABLE IF NOT EXISTS ai_accounts(
