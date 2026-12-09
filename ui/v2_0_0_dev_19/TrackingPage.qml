@@ -20,7 +20,7 @@ ActivityFormScroll {
         StyledText {
             width: parent.width
             text: I18n.trFor("wellbeingInsights", "Tracking & limits")
-            font.pixelSize: Theme.fontSizeLarge + 3
+            font.pixelSize: Theme.fontSizeXLarge
             font.weight: Theme.fontWeightMedium
             Accessible.role: Accessible.Heading
             wrapMode: Text.Wrap

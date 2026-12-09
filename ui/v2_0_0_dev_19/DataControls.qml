@@ -186,7 +186,7 @@ Column {
 
     SectionTitle {
         text: root.tr("Archive")
-        font.pixelSize: Theme.fontSizeLarge + 3
+        font.pixelSize: Theme.fontSizeXLarge
     }
     Surface {
         objectName: "archiveLocalCard"
