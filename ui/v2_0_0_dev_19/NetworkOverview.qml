@@ -1,10 +1,11 @@
-// Native Network dashboard: measured traffic, transfer rates, trend and directional rankings.
+// Network dashboard: summary band for total traffic and speeds, traffic chart, and directional rankings.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import qs.Common
 import qs.DCommon.Widgets
 import "NetworkFormatDecimal.js" as Format
+import "Comparison.js" as Comparison
 
 Column {
     id: root
@@ -44,137 +45,66 @@ Column {
         return tr("Daily");
     }
 
-    DCard {
-        objectName: "networkTrafficSummary"
-        width: parent.width
-        color: root.panel
-        border.color: root.edge
-        implicitHeight: summary.implicitHeight + pad * 2
-
-        Column {
-            id: summary
-            width: parent.width
-            spacing: Theme.spacingM
-
-            Row {
-                width: parent.width
-                spacing: Theme.spacingM
-                Repeater {
-                    model: [ {icon: "download", value: root.current.rx, delta: root.report?.delta_rx},
-                             {icon: "upload", value: root.current.tx, delta: root.report?.delta_tx} ]
-                    Column {
-                        id: tile
-                        required property int index
-                        required property var modelData
-                        width: (summary.width - summary.spacing) / 2
-                        spacing: Theme.spacingS
-                        Row {
-                            spacing: Theme.spacingS
-                            DIcon { name: tile.modelData.icon; size: Theme.iconSizeSmall; color: Theme.surfaceText }
-                            StyledText { text: root.names[tile.index]; color: Theme.surfaceText }
-                        }
-                        StyledText {
-                            width: parent.width
-                            text: Format.bytes(tile.modelData.value)
-                            font.pixelSize: Theme.fontSizeDisplay
-                            minimumPixelSize: Theme.fontSizeMedium
-                            fontSizeMode: Text.HorizontalFit
-                            elide: Text.ElideRight
-                            color: Theme.surfaceText
-                        }
-                        DeltaBadge {
-                            width: Math.min(singleLineWidth, parent.width)
-                            visible: root.period !== "all"
-                            period: root.period
-                            delta: tile.modelData.delta
-                            changeText: Format.change(delta)
-                            missingComparisonText: root.tr("No comparison")
-                            increaseColor: Theme.primary
-                            decreaseColor: Theme.primary
-                        }
-                    }
-                }
-            }
-            Rectangle { width: parent.width; height: Theme.outlineWidth; color: root.line }
-            RowLayout {
-                width: parent.width
-                StyledText { Layout.fillWidth: true; text: root.tr("Traffic distribution"); color: root.muted; elide: Text.ElideRight }
-                StyledText { text: root.current.rx == null && root.current.tx == null ? "—" : Format.bytes(root.total); color: Theme.surfaceText }
-            }
-            Rectangle {
-                id: distribution
-                objectName: "networkTrafficDistribution"
-                width: parent.width
-                height: 7
-                radius: height / 2
-                color: root.total > 0 ? root.muted : root.line
-                clip: true
-                Rectangle { width: parent.width * root.receivedShare; height: parent.height; radius: parent.radius; color: Theme.surfaceText }
-                Rectangle {
-                    visible: root.receivedShare > 0 && root.receivedShare < 1
-                    x: Math.max(0, Math.min(parent.width - width, parent.width * root.receivedShare - width / 2))
-                    width: 3; height: parent.height; color: root.panel
-                }
-            }
-            RowLayout {
-                width: parent.width
-                Repeater {
-                    model: root.names
-                    StyledText {
-                        required property string modelData
-                        required property int index
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        horizontalAlignment: index ? Text.AlignRight : Text.AlignLeft
-                        elide: Text.ElideRight
-                        text: "● " + modelData + " · " + (root.total > 0 ? root.percent(index ? 1 - root.receivedShare : root.receivedShare) : "—")
-                        color: root.muted
-                        font.pixelSize: Theme.fontSizeSmall
-                    }
-                }
-            }
-        }
+    readonly property var totalDelta: {
+        const rx = report?.delta_rx?.seconds, tx = report?.delta_tx?.seconds;
+        if (rx === null || rx === undefined || tx === null || tx === undefined) return null;
+        const previous = root.total - rx - tx;
+        return {seconds: rx + tx, percent: previous > 0 ? (rx + tx) / previous * 100 : null};
+    }
+    function speedPair(values) {
+        return values ? "↓ " + Format.bytes(values[0], true) + "  ↑ " + Format.bytes(values[1], true) : "—";
     }
 
-    DCard {
-        objectName: "networkTransferSpeed"
+    SummaryBand {
+        objectName: "networkTrafficSummary"
         width: parent.width
-        color: root.panel
-        border.color: root.edge
-        implicitHeight: rateBody.implicitHeight + pad * 2
-        Column {
-            id: rateBody
-            width: parent.width
-            spacing: Theme.spacingM
-            RowLayout {
-                width: parent.width
-                StyledText { Layout.fillWidth: true; text: root.tr("Transfer speed"); color: Theme.surfaceText }
-                DIcon { name: "speed"; size: Theme.iconSizeSmall; color: root.muted }
-            }
-            Grid {
-                id: speeds
-                width: parent.width
-                columns: width < 300 ? 1 : 3
-                spacing: Theme.spacingM
-                Repeater {
-                    model: root.rates
-                    Column {
-                        id: rate
-                        required property int index
-                        required property var modelData
-                        width: (speeds.width - (speeds.columns - 1) * speeds.spacing) / speeds.columns
-                        spacing: Theme.spacingS
-                        Row {
-                            spacing: Theme.spacingXS
-                            Rectangle {
-                                visible: rate.index === 0 && rate.modelData.values != null
-                                width: 6; height: width; radius: width / 2
-                                color: "#78bc8a"; anchors.verticalCenter: parent.verticalCenter
-                            }
-                            StyledText { text: rate.modelData.label; color: root.muted }
+        metric: "network"
+        period: root.period
+        basis: root.report?.comparison_basis ?? null
+        leadLabel: root.tr("Data used")
+        leadIcon: "swap_vert"
+        leadValue: root.current.rx == null && root.current.tx == null ? "—" : Format.bytes(root.total)
+        leadDelta: root.totalDelta
+        leadChangeText: root.totalDelta ? Format.change(root.totalDelta) : ""
+        comparisonText: root.totalDelta ? Comparison.phrase(text => root.tr(text), basis, root.period, Format.bytes(root.total - root.totalDelta.seconds)) : ""
+        trend: (root.report?.trend ?? []).map(entry => ({start: entry.start, end: entry.end, observed: entry.observed,
+            value: (entry.values?.rx ?? 0) + (entry.values?.tx ?? 0)}))
+        formatTrendValue: value => Format.bytes(value)
+        metrics: [
+            {label: root.tr("Received"), value: Format.bytes(root.current.rx), delta: root.report?.delta_rx ?? null, changeText: Format.change(root.report?.delta_rx)},
+            {label: root.tr("Sent"), value: Format.bytes(root.current.tx), delta: root.report?.delta_tx ?? null, changeText: Format.change(root.report?.delta_tx)},
+            {label: root.tr("Live speed"), value: root.speedPair(root.report?.live), detail: " "},
+            {label: root.tr("Peak speed"), value: root.speedPair(root.current.peak_rx == null ? null : [root.current.peak_rx, root.current.peak_tx]), detail: " "}
+        ]
+        footer: Component {
+            Column {
+                objectName: "networkTransferSpeed"
+                spacing: Theme.spacingXS
+                Rectangle {
+                    id: distribution
+                    objectName: "networkTrafficDistribution"
+                    width: parent.width
+                    height: 6
+                    radius: height / 2
+                    color: root.total > 0 ? Theme.withAlpha(Theme.surfaceText, 0.28) : root.line
+                    clip: true
+                    Rectangle { width: parent.width * root.receivedShare; height: parent.height; radius: parent.radius; color: Theme.surfaceText }
+                }
+                RowLayout {
+                    width: parent.width
+                    Repeater {
+                        model: root.names
+                        StyledText {
+                            required property string modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            horizontalAlignment: index ? Text.AlignRight : Text.AlignLeft
+                            elide: Text.ElideRight
+                            text: modelData + " · " + (root.total > 0 ? root.percent(index ? 1 - root.receivedShare : root.receivedShare) : "—")
+                            color: root.muted
+                            font.pixelSize: Theme.fontSizeSmall
                         }
-                        StyledText { width: parent.width; text: "↓  " + Format.bytes(rate.modelData.values?.[0], true); elide: Text.ElideRight }
-                        StyledText { width: parent.width; text: "↑  " + Format.bytes(rate.modelData.values?.[1], true); elide: Text.ElideRight }
                     }
                 }
             }

@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import qs.Common
 import qs.DCommon.Widgets
 import "NetworkFormatDecimal.js" as Format
+import "Comparison.js" as Comparison
 
 Column {
     id: root
@@ -32,64 +33,42 @@ Column {
         return Qt.formatDate(new Date(pieces[0], pieces[1] - 1, pieces[2]), "dddd, d MMMM");
     }
 
-    component Stat: MetricTile {
-        required property string field
-        grouped: true
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        Layout.alignment: Qt.AlignTop
-        value: field === "sessions" ? String(root.summary[field] ?? "—")
-            : (field === "rx" || field === "tx") ? Format.bytes(root.summary[field]) : root.duration(root.summary[field])
-        period: root.period
-        delta: root.report?.comparisons?.[field] ?? null
-        omitComparison: root.period === "all" || root.report == null
-        neutralDelta: true
-        missingComparisonText: root.tr("No baseline")
-        changeText: {
-            if (!delta) return "";
-            if (field === "rx" || field === "tx") return Format.change(delta);
-            const sign = delta.seconds > 0 ? "+" : delta.seconds < 0 ? "−" : "";
-            return sign + (field === "sessions" ? Math.abs(delta.seconds).toString() : root.duration(Math.abs(delta.seconds)));
-        }
+    function display(field) {
+        return field === "sessions" ? String(summary[field] ?? "—")
+            : (field === "rx" || field === "tx") ? Format.bytes(summary[field]) : duration(summary[field]);
+    }
+    function changeText(field, delta) {
+        if (!delta) return "";
+        if (field === "rx" || field === "tx") return Format.change(delta);
+        const sign = delta.seconds > 0 ? "+" : delta.seconds < 0 ? "−" : "";
+        return sign + (field === "sessions" ? Math.abs(delta.seconds).toString() : duration(Math.abs(delta.seconds)));
+    }
+    readonly property var dataDelta: {
+        const rx = report?.comparisons?.rx?.seconds, tx = report?.comparisons?.tx?.seconds;
+        if (rx == null || tx == null) return null;
+        const now = (summary.rx ?? 0) + (summary.tx ?? 0), before = now - rx - tx;
+        return {seconds: rx + tx, percent: before > 0 ? (rx + tx) / before * 100 : null};
     }
 
-    Rectangle {
-        id: summaryPanel
+    SummaryBand {
         objectName: "networkHistorySummary"
         width: parent.width
-        height: summaryBody.implicitHeight + Theme.spacingM * 2
-        radius: Theme.cornerRadius
-        color: Theme.surfaceContainerHigh
-        border.width: Theme.outlineWidth
-        border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
-
-        ColumnLayout {
-            id: summaryBody
-            x: Theme.spacingM
-            y: Theme.spacingM
-            width: Math.max(0, parent.width - x * 2)
-            spacing: Theme.spacingM
-            GridLayout {
-                Layout.fillWidth: true
-                columns: width < 330 ? 2 : 3
-                columnSpacing: Theme.spacingM
-                rowSpacing: Theme.spacingM
-                Stat { field: "sessions"; label: root.tr("Sessions"); iconName: "wifi" }
-                Stat { field: "average_ms"; label: root.tr("Average session"); iconName: "schedule" }
-                Stat { field: "longest_ms"; label: root.tr("Longest session"); iconName: "timer" }
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: Theme.outlineWidth
-                color: Theme.withAlpha(Theme.outline, 0.28)
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Theme.spacingM
-                Stat { field: "rx"; label: root.tr("Received"); iconName: "download"; prominent: true }
-                Stat { field: "tx"; label: root.tr("Sent"); iconName: "upload"; prominent: true }
-            }
-        }
+        metric: "network"
+        period: root.period
+        basis: root.report?.comparison_basis ?? null
+        leadLabel: root.tr("Data used")
+        leadIcon: "swap_vert"
+        leadValue: root.summary.rx == null && root.summary.tx == null ? "—" : Format.bytes((root.summary.rx ?? 0) + (root.summary.tx ?? 0))
+        leadDelta: root.dataDelta
+        leadChangeText: root.dataDelta ? Format.change(root.dataDelta) : ""
+        comparisonText: root.dataDelta ? Comparison.phrase(text => root.tr(text), basis, root.period,
+            Format.bytes((root.summary.rx ?? 0) + (root.summary.tx ?? 0) - root.dataDelta.seconds)) : ""
+        trend: (root.report?.trend ?? []).map(entry => ({start: entry.start, end: entry.end, observed: entry.observed,
+            value: (entry.values?.rx ?? 0) + (entry.values?.tx ?? 0)}))
+        formatTrendValue: value => Format.bytes(value)
+        metrics: [["sessions", "Sessions"], ["average_ms", "Average session"], ["longest_ms", "Longest session"], ["rx", "Received"], ["tx", "Sent"]]
+            .map(([field, label]) => ({label: root.tr(label), value: root.display(field),
+                delta: root.report?.comparisons?.[field] ?? null, changeText: root.changeText(field, root.report?.comparisons?.[field] ?? null)}))
     }
 
     component SessionCard: Rectangle {

@@ -157,8 +157,6 @@ Item {
             changeText: Format.change(delta)
             period: root.period
             missingComparisonText: I18n.trFor("wellbeingInsights", "No baseline")
-            increaseColor: Theme.primary
-            decreaseColor: Theme.primary
         }
     }
 }

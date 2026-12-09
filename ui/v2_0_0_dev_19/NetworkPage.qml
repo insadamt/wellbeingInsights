@@ -163,7 +163,7 @@ Item {
                         ? (root.report?.interfaces?.find(link => link.id === root.interfaceId)?.name ?? I18n.trFor("wellbeingInsights", "Interface"))
                         : I18n.trFor("wellbeingInsights", root.titles[root.destination] ?? "Network")
                     textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontSizeLarge
+                    font.pixelSize: Theme.fontSizeXLarge
                     font.weight: Theme.fontWeightMedium
                     elide: Text.ElideRight
                 }
@@ -178,35 +178,6 @@ Item {
                     buttonHeight: Theme.buttonHeightXS
                     onClicked: connections.item?.beginEdit()
                 }
-                DDropdown {
-                    objectName: "digitalActivityNetworkHistoryScope"
-                    visible: root.destination === "history"
-                    Accessible.name: I18n.trFor("wellbeingInsights", "Network")
-                    text: ""
-                    dropdownWidth: Math.min(182, root.width * 0.49)
-                    Layout.preferredWidth: dropdownWidth
-                    optionValues: root.historyScopes.map(scope => scope.key)
-                    options: root.historyScopes.map(scope => scope.name)
-                    optionIcons: root.historyScopes.map(scope => scope.icon)
-                    enableFuzzySearch: true
-                    currentValue: root.scope === "global" ? "global" : root.scope + ":" + root.scopeId
-                    onValueChanged: value => {
-                        const parts = value.split(":");
-                        root.selectScope(parts[0], parts[1] ?? "");
-                    }
-                }
-                DDropdown {
-                    objectName: "networkInterfaceStatus"
-                    visible: root.destination === "interfaces" && root.interfaceId === ""
-                    Accessible.name: I18n.trFor("wellbeingInsights", "Filter by link status")
-                    text: ""
-                    dropdownWidth: Math.min(140, root.width * 0.41)
-                    Layout.preferredWidth: dropdownWidth
-                    optionValues: ["all", "up", "down", "absent", "unknown"]
-                    options: ["All", "Link up", "Link down", "Unavailable", "Status unavailable"].map(label => I18n.trFor("wellbeingInsights", label))
-                    currentValue: root.interfaceStatus
-                    onValueChanged: value => root.interfaceStatus = value
-                }
             }
             PeriodNavigation {
                 id: period
@@ -219,6 +190,37 @@ Item {
                 live: root.live
                 maximumCalendarHeight: Math.max(240, Math.min(460, root.height - 150))
                 onSelectionRequested: next => root.select(next)
+                filters: [
+                    DDropdown {
+                        objectName: "digitalActivityNetworkHistoryScope"
+                        visible: root.destination === "history"
+                        Accessible.name: I18n.trFor("wellbeingInsights", "Network")
+                        text: ""
+                        dropdownWidth: Math.min(182, root.width * 0.49)
+                        width: dropdownWidth
+                        optionValues: root.historyScopes.map(scope => scope.key)
+                        options: root.historyScopes.map(scope => scope.name)
+                        optionIcons: root.historyScopes.map(scope => scope.icon)
+                        enableFuzzySearch: true
+                        currentValue: root.scope === "global" ? "global" : root.scope + ":" + root.scopeId
+                        onValueChanged: value => {
+                            const parts = value.split(":");
+                            root.selectScope(parts[0], parts[1] ?? "");
+                        }
+                    },
+                    DDropdown {
+                        objectName: "networkInterfaceStatus"
+                        visible: root.destination === "interfaces" && root.interfaceId === ""
+                        Accessible.name: I18n.trFor("wellbeingInsights", "Filter by link status")
+                        text: ""
+                        dropdownWidth: Math.min(140, root.width * 0.41)
+                        width: dropdownWidth
+                        optionValues: ["all", "up", "down", "absent", "unknown"]
+                        options: ["All", "Link up", "Link down", "Unavailable", "Status unavailable"].map(label => I18n.trFor("wellbeingInsights", label))
+                        currentValue: root.interfaceStatus
+                        onValueChanged: value => root.interfaceStatus = value
+                    }
+                ]
             }
             StyledText {
                 width: parent.width

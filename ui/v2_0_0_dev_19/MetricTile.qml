@@ -22,7 +22,6 @@ DCard {
     property bool horizontalHero: false
     property bool grouped: false
     property bool valueFirst: false
-    // Pages whose changes are neither good nor bad (AI Activity) may override the comparison colours.
     property var increaseColor: undefined
     property var decreaseColor: undefined
     pad: grouped ? 0 : Theme.spacingM
@@ -88,8 +87,8 @@ DCard {
                 visible: root.showDelta && !root.omitComparison
                 changeText: root.changeText
                 missingComparisonText: root.missingComparisonText
-                increaseColor: root.increaseColor ?? (root.neutralDelta ? Theme.primary : Theme.error)
-                decreaseColor: root.decreaseColor ?? (root.neutralDelta ? Theme.primary : (darkSurface ? "#66BB6A" : "#1B7A37"))
+                increaseColor: root.increaseColor ?? Theme.error
+                decreaseColor: root.decreaseColor ?? (darkSurface ? "#66BB6A" : "#1B7A37")
                 metric: root.metric
                 delta: root.delta
                 comparison: root.comparison
@@ -160,8 +159,8 @@ DCard {
             visible: root.showDelta && !root.omitComparison
             changeText: root.changeText
                 missingComparisonText: root.missingComparisonText
-            increaseColor: root.increaseColor ?? (root.neutralDelta ? Theme.primary : Theme.error)
-            decreaseColor: root.decreaseColor ?? (root.neutralDelta ? Theme.primary : (darkSurface ? "#66BB6A" : "#1B7A37"))
+            increaseColor: root.increaseColor ?? Theme.error
+            decreaseColor: root.decreaseColor ?? (darkSurface ? "#66BB6A" : "#1B7A37")
             metric: root.metric
             delta: root.delta
             comparison: root.comparison
