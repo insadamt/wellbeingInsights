@@ -22,8 +22,7 @@ from screen_store import record as screen_record
 from device_registry import manage as device_manage
 from device_presence import observe as device_observe, catalog as device_catalog
 from network_reports import manage_group as network_manage, query as network_query
-from ai_reports import query as ai_query
-from ai_accounts import manage as ai_manage
+from ai_reports import accounts as ai_manage, query as ai_query
 from transfer import backup, export_csv, restore, clear_archive
 
 

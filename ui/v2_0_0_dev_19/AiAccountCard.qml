@@ -1,5 +1,6 @@
-// One manual AI account: name, owner and billed total, then tables of its activity periods and bills,
-// newest first; a row opens its editor and its trailing icon deletes it. Editing and deleting go back
+// One manual AI account: name, owner and agents; its attributed usage and API value beside what was
+// billed; then tables of activity periods and bills (each bill with the API value of its dates), newest
+// first. A row opens its editor, its trailing icon deletes it, and "+" in a table header adds one. Editing and deleting go back
 // to AiAccounts through signals; this card never changes data itself. Depends on DataTable.qml.
 pragma ComponentBehavior: Bound
 import QtQuick
@@ -20,6 +21,15 @@ DCard {
     readonly property var periods: (account.periods ?? []).slice().sort((a, b) => b.start.localeCompare(a.start))
     readonly property var bills: (account.bills ?? []).slice().sort((a, b) => b.start.localeCompare(a.start))
     readonly property string billed: (account.spent ?? []).map(item => Ai.money(item.amount_cents, item.currency)).join(" · ")
+    readonly property var agents: periods.map(item => item.provider).filter((value, index, list) => list.indexOf(value) === index)
+    readonly property var usage: account.usage ?? null
+    // API value as a share of what was paid, only when every bill is in USD like the estimate.
+    readonly property string valueShare: {
+        const spent = account.spent ?? [];
+        const low = usage?.cost?.low_micros ?? null;
+        if (spent.length !== 1 || spent[0].currency !== "USD" || !spent[0].amount_cents || low === null) return "";
+        return Ai.percent(low / 1e4 / spent[0].amount_cents) + " " + tr("of billed");
+    }
     color: Theme.surfaceContainerHigh
     border.width: Theme.outlineWidth
     border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
@@ -41,27 +51,27 @@ DCard {
     Column {
         id: body
         width: parent.width
-        spacing: Theme.spacingM
+        spacing: Theme.spacingL
 
         // ===== Header =====
         RowLayout {
             width: parent.width
             spacing: Theme.spacingM
             Rectangle {
-                Layout.preferredWidth: 36; Layout.preferredHeight: 36
-                radius: 18
-                color: Theme.withAlpha(Theme.surfaceText, 0.08)
+                Layout.preferredWidth: 40; Layout.preferredHeight: 40
+                radius: 20
+                color: Theme.withAlpha(Theme.primary, 0.14)
                 DIcon {
                     anchors.centerIn: parent
                     name: root.account.owner === "company" ? "business" : root.account.owner === "personal" ? "person" : "category"
-                    size: Theme.iconSizeSmall + 2
-                    color: Theme.surfaceText
+                    size: Theme.iconSizeMedium
+                    color: Theme.primary
                 }
             }
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                spacing: 0
+                spacing: 2
                 StyledText {
                     Layout.fillWidth: true
                     text: root.account.name ?? ""
@@ -71,27 +81,11 @@ DCard {
                     elide: Text.ElideRight
                 }
                 StyledText {
-                    text: root.tr(root.owners[root.account.owner] ?? "Other")
+                    Layout.fillWidth: true
+                    text: [root.tr(root.owners[root.account.owner] ?? "Other")].concat(root.agents.map(id => Ai.agentName(id))).join(" · ")
                     color: Theme.surfaceVariantText
                     font.pixelSize: Theme.fontSizeSmall
-                }
-            }
-            ColumnLayout {
-                visible: root.billed !== ""
-                spacing: 0
-                StyledText {
-                    objectName: "aiAccountBilled"
-                    Layout.alignment: Qt.AlignRight
-                    text: root.billed
-                    font.pixelSize: Theme.fontSizeLarge
-                    font.weight: Theme.fontWeightMedium
-                    font.features: ({tnum: 1})
-                }
-                StyledText {
-                    Layout.alignment: Qt.AlignRight
-                    text: root.tr("Billed")
-                    color: Theme.surfaceVariantText
-                    font.pixelSize: Theme.fontSizeSmall
+                    elide: Text.ElideRight
                 }
             }
             DActionButton {
@@ -113,12 +107,56 @@ DCard {
             }
         }
 
+        // ===== Usage against price =====
+        Grid {
+            id: stats
+            objectName: "aiAccountUsage"
+            width: parent.width
+            visible: root.usage !== null && root.periods.length > 0
+            columns: width >= Theme.fontSizeMedium * 42 ? 4 : 2
+            rowSpacing: Theme.spacingM
+            columnSpacing: Theme.spacingM
+            Repeater {
+                model: [
+                    {label: "Tokens", value: Ai.tokens(root.usage?.tokens), detail: ""},
+                    {label: "Responses", value: Ai.count(root.usage?.responses), detail: ""},
+                    {label: "API value", value: Ai.apiCost(root.usage?.cost) || "—", detail: root.valueShare},
+                    {label: "Billed", value: root.billed || "—", detail: ""}
+                ]
+                Column {
+                    id: stat
+                    required property var modelData
+                    width: (stats.width - (stats.columns - 1) * stats.columnSpacing) / stats.columns
+                    spacing: 2
+                    StyledText { text: root.tr(stat.modelData.label); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall }
+                    StyledText {
+                        objectName: stat.modelData.label === "Billed" ? "aiAccountBilled" : ""
+                        width: parent.width
+                        text: stat.modelData.value
+                        font.pixelSize: Theme.fontSizeLarge
+                        font.weight: Theme.fontWeightMedium
+                        font.features: ({tnum: 1})
+                        color: stat.modelData.value === "—" ? Theme.surfaceVariantText : Theme.surfaceText
+                        wrapMode: Text.NoWrap
+                        elide: Text.ElideRight
+                    }
+                    StyledText {
+                        visible: stat.modelData.detail !== ""
+                        text: stat.modelData.detail
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: Theme.fontSizeSmall
+                    }
+                }
+            }
+        }
+
         // ===== Activity periods =====
         DataTable {
             width: parent.width
-            visible: root.periods.length > 0
             rowsClickable: true
             trailingWidth: Theme.iconSize + Theme.spacingS
+            headerAction: ({icon: "add", tip: root.tr("Add period"), objectName: "aiAddPeriod", enabled: !root.busy})
+            onHeaderActionClicked: root.editRequested("period", {account_id: root.account.id, start: root.today})
             columns: [{label: root.tr("Activity periods")}, {label: root.tr("From"), width: 7.5, priority: 1},
                       {label: root.tr("To"), width: 7.5, priority: 2}, {label: root.tr("Days"), width: 4}]
             rows: root.periods.map(period => ({
@@ -138,11 +176,17 @@ DCard {
         // ===== Bills =====
         DataTable {
             width: parent.width
-            visible: root.bills.length > 0
             rowsClickable: true
             trailingWidth: Theme.iconSize + Theme.spacingS
-            columns: [{label: root.tr("Bills")}, {label: root.tr("Period"), width: 12, priority: 1},
-                      {label: root.tr("Paid by"), width: 7, priority: 2}, {label: root.tr("Amount"), width: 7}]
+            headerAction: ({icon: "add", tip: root.tr("Add bill"), objectName: "aiAddBill", enabled: !root.busy})
+            onHeaderActionClicked: {
+                const last = root.bills[0];
+                root.editRequested("bill", {account_id: root.account.id, start: root.today,
+                                            currency: last?.currency ?? "USD", payer: last?.payer ?? ""});
+            }
+            columns: [{label: root.tr("Bills")}, {label: root.tr("Period"), width: 11.5, priority: 2},
+                      {label: root.tr("Paid by"), width: 9.5, priority: 4}, {label: root.tr("API value"), width: 10.5, priority: 3},
+                      {label: root.tr("Amount"), width: 7.5, priority: 1}]
             rows: root.bills.map(bill => ({
                 id: bill.id, objectName: "aiBillRow", kind: "bill", operation: "ai_bill_delete",
                 icon: "receipt_long", details: root.billDetails(bill), title: bill.plan,
@@ -150,37 +194,12 @@ DCard {
                     : {icon: "info", tip: root.tr("incl. VAT") + " " + Ai.money(bill.tax_cents, bill.currency)},
                 draft: Object.assign({account_id: root.account.id}, bill),
                 confirm: root.tr("Deletes this bill."),
-                cells: [bill.plan, Ai.rangeLabel(bill.start, bill.end, ""), bill.payer, Ai.money(bill.amount_cents, bill.currency)],
+                cells: [bill.plan, Ai.rangeLabel(bill.start, bill.end, ""), bill.payer, Ai.apiCost(bill.usage?.cost) || "—",
+                        Ai.money(bill.amount_cents, bill.currency)],
                 action: {icon: "delete_outline", tip: root.tr("Delete bill"), enabled: !root.busy}
             }))
             onRowClicked: row => root.editRequested(row.kind, row.draft)
             onActionClicked: row => root.deleteRequested(row.operation, row.id, row.title + " · " + row.details, row.confirm)
-        }
-
-        Row {
-            spacing: Theme.spacingS
-            DButton {
-                objectName: "aiAddPeriod"
-                text: root.tr("Period")
-                iconName: "add"
-                variant: "tonal"
-                buttonHeight: Theme.buttonHeightXS
-                enabled: !root.busy
-                onClicked: root.editRequested("period", {account_id: root.account.id, start: root.today})
-            }
-            DButton {
-                objectName: "aiAddBill"
-                text: root.tr("Bill")
-                iconName: "add"
-                variant: "tonal"
-                buttonHeight: Theme.buttonHeightXS
-                enabled: !root.busy
-                onClicked: {
-                    const last = root.bills[0];
-                    root.editRequested("bill", {account_id: root.account.id, start: root.today,
-                                                currency: last?.currency ?? "USD", payer: last?.payer ?? ""});
-                }
-            }
         }
     }
 }

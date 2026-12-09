@@ -19,8 +19,11 @@ Column {
     property var rows: []
     property var total: null
     property bool rowsClickable: false
+    // Optional {icon, tip, objectName, enabled}: an icon button at the end of the header, such as "add".
+    property var headerAction: null
     property real trailingWidth: rowsClickable ? Theme.iconSizeSmall + Theme.spacingS : 0
     signal rowClicked(var row)
+    signal headerActionClicked()
     signal actionClicked(var row)
     readonly property real unit: Theme.fontSizeMedium
     // Same change colours as DeltaBadge: green for less, red for more.
@@ -34,7 +37,7 @@ Column {
         const keep = [0];
         let room = width - leadMinimum - trailingWidth - Theme.spacingS * 2;
         for (const index of order) {
-            const need = (columns[index].width ?? 6) * unit;
+            const need = (columns[index].width ?? 6) * unit + Theme.spacingS;
             if (need > room) break;
             room -= need;
             keep.push(index);
@@ -64,6 +67,8 @@ Column {
         Layout.preferredWidth: (root.columns[column].width ?? 6) * root.unit
         Layout.minimumWidth: Layout.preferredWidth
         Layout.maximumWidth: Layout.preferredWidth
+        // A gutter before every figure column keeps neighbouring values from touching.
+        Layout.leftMargin: Theme.spacingS
         visible: root.shown[column] ?? false
         horizontalAlignment: root.columns[column].align === "left" ? Text.AlignLeft : Text.AlignRight
         font.features: ({tnum: 1})
@@ -108,7 +113,21 @@ Column {
                 font.pixelSize: Theme.fontSizeSmall
             }
         }
-        Item { implicitWidth: root.trailingWidth + Theme.spacingS }
+        Item {
+            implicitWidth: root.trailingWidth + Theme.spacingS
+            Layout.fillHeight: true
+            DActionButton {
+                objectName: root.headerAction?.objectName ?? ""
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.headerAction !== null
+                iconName: root.headerAction?.icon ?? "add"
+                tooltipText: root.headerAction?.tip ?? ""
+                Accessible.name: tooltipText
+                enabled: root.headerAction?.enabled ?? true
+                onClicked: root.headerActionClicked()
+            }
+        }
     }
 
     // ===== Rows =====

@@ -19,7 +19,7 @@ from tests.test_ai_import import ImportFixture
 import ai_import
 from ai_accounts import manage
 from ai_sources import digest
-from ai_reports import query
+from ai_reports import accounts, query
 from transfer import backup, clear_archive, restore
 
 
@@ -94,6 +94,22 @@ class AccountRules(AccountFixture):
         account, = self.act("ai_accounts")["accounts"]
         self.assertEqual(account["spent"], [{"currency": "EUR", "amount_cents": 2000}, {"currency": "USD", "amount_cents": 500}])
         self.assertEqual(self.totals(account=work)["responses"], 0, "bills do not attribute usage")
+
+    def test_listing_reports_usage_per_account_and_bill(self):
+        work = self.account()
+        self.act("ai_period_save", account_id=work, provider="codex", start="2026-12-02", end="2026-12-02")
+        self.act("ai_bill_save", account_id=work, plan="Pro", start="2026-12-01", end="2026-12-31",
+                 amount_cents=2000, currency="USD", payer="Me")
+        self.act("ai_bill_save", account_id=work, plan="Old", start="2026-11-01", end="2026-11-30",
+                 amount_cents=2000, currency="USD", payer="Me")
+        account, = accounts(self.db, {"operation": "ai_accounts"})["accounts"]
+        expected = self.totals(account=work)
+        self.assertEqual(account["usage"]["responses"], expected["responses"])
+        self.assertEqual(account["usage"]["tokens"], expected["tokens"]["total"])
+        self.assertEqual(account["usage"]["cost"]["low_micros"], expected["cost"]["low_micros"])
+        december, november = account["bills"]
+        self.assertEqual(december["usage"]["responses"], expected["responses"], "bill covers the attributed day")
+        self.assertEqual(november["usage"]["responses"], 0, "usage outside a bill's dates is not counted for it")
 
 
 class AiBackups(AccountFixture):

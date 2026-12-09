@@ -14,7 +14,7 @@ periods.py, pacing.py, ai_accounts.py, ai_pricing.py and the archive store.
 import datetime as dt
 import json
 
-from ai_accounts import ALL, UNASSIGNED, account_clause
+from ai_accounts import ALL, UNASSIGNED, account_clause, manage as manage_accounts
 import ai_pricing
 from ai_schema import PROVIDERS
 from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, range_sql, trend_entries, trend_windows
@@ -329,3 +329,28 @@ def build(db, request):
     if view == "agents":
         result["status"] = status(db)
     return result
+
+
+# ============================================================
+# Accounts with usage
+# ============================================================
+
+EVER = ("0001-01-01", "9999-12-31")
+
+
+def _usage(db, base, start, end):
+    """Responses, tokens and estimated API cost of one account's attributed days within a window."""
+    counted = totals(db, base, start, end)
+    return {"responses": counted["responses"], "tokens": counted["tokens"]["total"], "cost": cost(db, base, start, end)}
+
+
+def accounts(db, request):
+    """The account listing plus what each account and each bill covered, so pages show value beside price."""
+    result = manage_accounts(db, request)
+    for account in result["accounts"]:
+        base = account_clause(db, account["id"])
+        account["usage"] = _usage(db, base, *EVER)
+        for bill in account["bills"]:
+            bill["usage"] = _usage(db, base, bill["start"], bill["end"] or EVER[1])
+    return result
+
