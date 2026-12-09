@@ -33,7 +33,8 @@ Item {
     readonly property string today: controller?.currentDate || Dates.dateKey(new Date())
     readonly property int firstDay: controller?.firstDayOfWeek ?? 1
     readonly property bool detailOpen: destination === "models" && modelDetail !== null
-    readonly property string backDestination: detailOpen ? tr("Back to Models") : ""
+    readonly property bool accountOpen: destination === "accounts" && (accountsPage.item?.openAccount ?? null) !== null
+    readonly property string backDestination: detailOpen ? tr("Back to Models") : accountOpen ? tr("Back to Accounts") : ""
     readonly property var accounts: listing?.accounts ?? []
     readonly property var accountChoices: [{id: "", name: tr("All accounts")}].concat(accounts)
         .concat([{id: "unassigned", name: tr("Unassigned")}])
@@ -165,14 +166,15 @@ Item {
                 width: parent.width
                 spacing: Theme.spacingS
                 ActivityBackButton {
-                    visible: !root.externalBack && root.detailOpen
+                    visible: !root.externalBack && (root.detailOpen || root.accountOpen)
                     destinationLabel: root.backDestination
-                    onClicked: root.closeModel()
+                    onClicked: root.detailOpen ? root.closeModel() : accountsPage.item.close()
                 }
                 StyledText {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    text: root.detailOpen ? root.modelDetail.model : root.tr(root.titles[root.destination] ?? "AI")
+                    text: root.detailOpen ? root.modelDetail.model : root.accountOpen ? accountsPage.item.openAccount.name
+                        : root.tr(root.titles[root.destination] ?? "AI")
                     textFormat: Text.PlainText
                     font.pixelSize: Theme.fontSizeXLarge
                     font.weight: Theme.fontWeightMedium
@@ -184,9 +186,27 @@ Item {
                     size: Theme.iconSizeSmall
                     Accessible.name: root.tr("Reading agent logs")
                 }
+                DActionButton {
+                    objectName: "aiAccountEdit"
+                    visible: root.accountOpen && (accountsPage.item?.form ?? "") === ""
+                    iconName: "edit"
+                    tooltipText: root.tr("Edit account")
+                    Accessible.name: tooltipText
+                    enabled: root.actionToken === ""
+                    onClicked: accountsPage.item.editOpen()
+                }
+                DActionButton {
+                    objectName: "aiAccountDelete"
+                    visible: root.accountOpen && (accountsPage.item?.form ?? "") === ""
+                    iconName: "delete_outline"
+                    tooltipText: root.tr("Delete account")
+                    Accessible.name: tooltipText
+                    enabled: root.actionToken === ""
+                    onClicked: accountsPage.item.removeOpen()
+                }
                 DButton {
                     objectName: "aiNewAccount"
-                    visible: root.destination === "accounts" && (accountsPage.item?.form ?? "") === ""
+                    visible: root.destination === "accounts" && !root.accountOpen && (accountsPage.item?.form ?? "") === ""
                     text: root.tr("Add account")
                     iconName: "add"
                     variant: "filled"

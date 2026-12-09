@@ -35,6 +35,15 @@ function change(delta, compact) {
     return sign + (compact ? tokens(amount) : count(amount));
 }
 
+// An account's API value (lower estimate) as a fraction of what it was billed; null unless every bill
+// is in USD like the estimate, so currencies are never mixed.
+function valueShare(account) {
+    const spent = account?.spent ?? [];
+    const low = account?.usage?.cost?.low_micros ?? null;
+    if (spent.length !== 1 || spent[0].currency !== "USD" || !spent[0].amount_cents || low === null) return null;
+    return low / 1e4 / spent[0].amount_cents;
+}
+
 // Table cell for a comparison: signed whole percent, newText when there was nothing before, or a dash.
 function percentChange(delta, newText) {
     if (!delta || delta.seconds === null || delta.seconds === undefined) return "—";

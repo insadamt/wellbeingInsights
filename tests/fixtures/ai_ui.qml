@@ -257,6 +257,13 @@ ShellRoot {
                     root.stage++;
                 } else if (root.stage === 16 && root.page.actionToken === "" && accounts[0]?.bills[0]?.tax_cents === null) {
                     root.expect(accounts[0].bills[0].amount_cents === 2050 && accounts[0].spent[0].amount_cents === 2050, "VAT off did not keep the entered price");
+                    const listed = root.named(root.page, "aiAccountRow");
+                    root.expect(listed && listed.cells[0] === "Fixture Work" && listed.cells[5] === Ai.money(2050, "USD"), "Account list row missing: " + listed?.cells);
+                    listed.clicked();
+                    root.expect(root.page.backDestination === "Back to Accounts" && root.named(root.page, "aiAccountUsage"), "Account page did not open");
+                    root.expect(root.view.handleKeyEvent({key: Qt.Key_Escape}) && root.page.backDestination === "" && root.named(root.page, "aiAccountList"),
+                                "Escape did not return to the account list");
+                    root.named(root.page, "aiAccountRow").clicked();
                     const row = root.named(root.page, "aiBillRow");
                     root.expect(row && row.details.startsWith(Ai.rangeLabel("2026-12-01", "2026-12-31", "")) && !row.details.includes("VAT"),
                                 "Bill without VAT shows tax: " + row?.details);
@@ -265,6 +272,7 @@ ShellRoot {
                     root.stage++;
                 } else if (root.stage === 17 && root.page.listing.accounts.length === 0 && root.page.actionToken === "") {
                     root.expect(root.page.listing.unassigned.length === 2, "Deleting the account lost its activity");
+                    root.expect(root.page.backDestination === "" && !root.named(root.page, "aiAccountUsage"), "Deleting the open account did not return to the list");
                     daemon.independentWindow.contentItem.Window.window.width = 560;
                     root.view.navigate("aiOverview");
                     root.stage++;

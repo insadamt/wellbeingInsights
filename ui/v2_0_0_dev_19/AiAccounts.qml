@@ -1,6 +1,7 @@
 // Manual AI accounts: activity periods that attribute usage by day, unassigned activity, and dated bills.
 // Usage is never assigned from bills; deleting an account removes its periods and bills, not usage.
-// Unassigned days are a table with an Assign action; each account is an AiAccountCard.
+// The page is a table of accounts (usage, API value and billed per row) plus unassigned days with an
+// Assign action; a row opens that account's own page (AiAccountDetail), closed by Back or Escape.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
@@ -20,13 +21,28 @@ Column {
     signal actionRequested(string operation, var draft)
     readonly property var accounts: listing?.accounts ?? []
     readonly property var unassigned: listing?.unassigned ?? []
+    property string openId: ""
+    readonly property var openAccount: accounts.find(item => item.id === openId) ?? null
+    readonly property var owners: ({personal: "Personal", company: "Company", other: "Other"})
     spacing: Theme.spacingM
 
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
     function begin(kind, value) { draft = value ?? {}; form = kind; }
-    function completed(operation) { form = ""; draft = null; }
+    function completed(operation) {
+        form = "";
+        draft = null;
+        if (operation === "ai_account_delete") openId = "";
+    }
+    function open(id) { form = ""; draft = null; openId = id; }
+    function close() { openId = ""; }
+    function editOpen() { detailLoader.item?.edit(); }
+    function removeOpen() { detailLoader.item?.remove(); }
     function handleEscape() {
-        if (form === "") return false;
+        if (form === "") {
+            if (openId === "") return false;
+            close();
+            return true;
+        }
         if (formLoader.item?.handleEscape()) return true;
         form = "";
         draft = null;
@@ -87,7 +103,7 @@ Column {
     DCard {
         objectName: "aiUnassigned"
         width: parent.width
-        visible: root.form === "" && root.unassigned.length > 0
+        visible: root.form === "" && root.openId === "" && root.unassigned.length > 0
         color: Theme.surfaceContainerHigh
         border.width: Theme.outlineWidth
         border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
@@ -111,6 +127,39 @@ Column {
     }
 
     // ===== Accounts =====
+    DCard {
+        objectName: "aiAccountList"
+        width: parent.width
+        visible: root.form === "" && root.openId === "" && root.accounts.length > 0
+        color: Theme.surfaceContainerHigh
+        border.width: Theme.outlineWidth
+        border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
+        implicitHeight: accountTable.implicitHeight + pad * 2
+        DataTable {
+            id: accountTable
+            width: parent.width
+            rowsClickable: true
+            columns: [{label: root.tr("Account")}, {label: root.tr("Type"), width: 6.5, priority: 4},
+                      {label: root.tr("Agents"), width: 8.5, priority: 3}, {label: root.tr("Tokens"), width: 5.5, priority: 2},
+                      {label: root.tr("API value"), width: 10.5}, {label: root.tr("Billed"), width: 7.5, priority: 1},
+                      {label: root.tr("Value"), width: 5, priority: 2}]
+            rows: root.accounts.map(account => {
+                const share = Ai.valueShare(account);
+                const agents = (account.periods ?? []).map(period => period.provider)
+                    .filter((value, index, list) => list.indexOf(value) === index);
+                return {
+                    objectName: "aiAccountRow", id: account.id,
+                    icon: account.owner === "company" ? "business" : account.owner === "personal" ? "person" : "category",
+                    cells: [account.name, root.tr(root.owners[account.owner] ?? "Other"),
+                            agents.length ? agents.map(id => Ai.agentName(id)).join(", ") : "—",
+                            Ai.tokens(account.usage?.tokens), Ai.apiCost(account.usage?.cost) || "—",
+                            (account.spent ?? []).map(item => Ai.money(item.amount_cents, item.currency)).join(" · ") || "—",
+                            share === null ? "—" : Ai.percent(share)]
+                };
+            })
+            onRowClicked: row => root.open(row.id)
+        }
+    }
     DCard {
         objectName: "aiNoAccounts"
         width: parent.width
@@ -140,12 +189,16 @@ Column {
             }
         }
     }
-    Repeater {
-        model: root.form === "" ? root.accounts : []
-        AiAccountCard {
-            required property var modelData
-            width: root.width
-            account: modelData
+
+    // ===== One account =====
+    Loader {
+        id: detailLoader
+        width: parent.width
+        active: root.openAccount !== null
+        visible: active && root.form === ""
+        sourceComponent: AiAccountDetail {
+            width: detailLoader.width
+            account: root.openAccount
             today: root.today
             busy: root.busy
             onEditRequested: (kind, draft) => root.begin(kind, draft)

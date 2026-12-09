@@ -92,8 +92,9 @@ Column {
                 Layout.minimumWidth: 0
                 text: root.title !== "" ? root.title : (root.columns[0]?.label ?? "")
                 color: root.title !== "" ? Theme.surfaceText : Theme.withAlpha(Theme.surfaceText, 0.62)
-                font.pixelSize: root.title !== "" ? Theme.fontSizeMedium : Theme.fontSizeSmall
-                font.weight: root.title !== "" ? Font.DemiBold : Theme.fontWeightMedium
+                // Size, not weight, sets the title apart: the configured font may lack its bold faces.
+                font.pixelSize: root.title !== "" ? Theme.fontSizeLarge : Theme.fontSizeSmall
+                font.weight: Theme.fontWeightMedium
                 elide: Text.ElideRight
             }
             Hint {
@@ -108,7 +109,8 @@ Column {
             Cell {
                 required property int index
                 column: index + 1
-                text: root.columns[column].label
+                // An empty table shows only its title and add action, never bare column labels.
+                text: root.rows.length > 0 ? root.columns[column].label : ""
                 color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 font.pixelSize: Theme.fontSizeSmall
             }
