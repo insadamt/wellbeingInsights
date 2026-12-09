@@ -90,7 +90,7 @@ DButton {
                         width: Math.min(implicitWidth, Math.max(0, presenceIndicator.width - 6 - presenceIndicator.spacing))
                         text: root.presenceLabel
                         font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         elide: Text.ElideRight
                     }
                 }
@@ -102,13 +102,13 @@ DButton {
                         DIcon {
                             name: Labels.transportIcon(parent.modelData)
                             size: 13
-                            color: Theme.surfaceVariantText
+                            color: Theme.withAlpha(Theme.surfaceText, 0.62)
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         StyledText {
                             text: I18n.trFor("wellbeingInsights", Labels.transport(parent.modelData))
                             font.pixelSize: Theme.fontSizeSmall
-                            color: Theme.surfaceVariantText
+                            color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         }
                     }
                 }
@@ -116,7 +116,7 @@ DButton {
                     visible: root.device.identities.length > 1
                     text: "· " + I18n.trFor("wellbeingInsights", "%1 linked").arg(root.device.identities.length)
                     font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 }
             }
             StyledText {
@@ -125,7 +125,7 @@ DButton {
                 text: root.device.identities.length === 1 ? I18n.trFor("wellbeingInsights", "1 linked identity")
                     : I18n.trFor("wellbeingInsights", "%1 linked identities").arg(root.device.identities.length)
                 font.pixelSize: Theme.fontSizeSmall
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 elide: Text.ElideRight
             }
             StyledText {
@@ -133,7 +133,7 @@ DButton {
                 width: parent.width
                 text: root.kindLabel
                 font.pixelSize: Theme.fontSizeSmall
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 elide: Text.ElideRight
             }
         }
@@ -148,7 +148,7 @@ DButton {
                     required property string modelData
                     name: Labels.transportIcon(modelData)
                     size: Theme.iconSizeSmall
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 }
             }
         }
@@ -174,7 +174,7 @@ DButton {
             anchors.verticalCenter: parent.verticalCenter
             name: root.mergePrimary ? "lock" : I18n.isRtl ? "chevron_left" : "chevron_right"
             size: Theme.iconSizeSmall
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
         }
     }
 }

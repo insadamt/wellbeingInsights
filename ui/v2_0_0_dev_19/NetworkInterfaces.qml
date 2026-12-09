@@ -28,7 +28,7 @@ Column {
     readonly property bool showVirtual: virtualExpanded || query.trim() !== "" || status !== "all"
     readonly property var selected: links.find(link => link.id === selectedId) ?? null
     readonly property var series: report?.interface_id === selectedId ? (report.chart ?? []) : []
-    readonly property color muted: Theme.surfaceVariantText
+    readonly property color muted: Theme.withAlpha(Theme.surfaceText, 0.62)
     spacing: Theme.spacingM
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
 

@@ -75,13 +75,13 @@ DCard {
                             anchors.verticalCenter: parent.verticalCenter
                             name: root.leadIcon
                             size: Theme.iconSizeSmall
-                            color: Theme.surfaceVariantText
+                            color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         }
                         StyledText {
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.max(0, parent.width - (root.leadIcon ? Theme.iconSizeSmall + Theme.spacingXS : 0))
                             text: root.leadLabel
-                            color: Theme.surfaceVariantText
+                            color: Theme.withAlpha(Theme.surfaceText, 0.62)
                             font.pixelSize: Theme.fontSizeMedium
                             font.weight: Theme.fontWeightMedium
                             elide: Text.ElideRight
@@ -124,7 +124,7 @@ DCard {
                         height: root.showLeadBadge ? comparisonBadge.height : implicitHeight
                         verticalAlignment: Text.AlignVCenter
                         text: root.comparisonText
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         font.pixelSize: Theme.fontSizeSmall
                         wrapMode: Text.WordWrap
                         width: Math.min(implicitWidth, parent.width)
@@ -176,7 +176,7 @@ DCard {
                     StyledText {
                         width: parent.width
                         text: cell.modelData.label
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         font.pixelSize: Theme.fontSizeSmall
                         elide: Text.ElideRight
                     }
@@ -203,7 +203,7 @@ DCard {
                         visible: !!cell.modelData.detail
                         width: parent.width
                         text: cell.modelData.detail ?? ""
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         font.pixelSize: Theme.fontSizeSmall
                         elide: Text.ElideRight
                     }

@@ -69,7 +69,7 @@ Column {
         required property string title
         required property string iconName
         property string subtitle: ""
-        property color subtitleColor: Theme.surfaceVariantText
+        property color subtitleColor: Theme.withAlpha(Theme.surfaceText, 0.62)
         property string endIcon: ""
         property bool actionable: false
         property alias accessory: rightSide.data
@@ -124,7 +124,7 @@ Column {
                 visible: row.endIcon !== ""
                 name: row.endIcon
                 size: Theme.iconSizeSmall
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
             }
         }
     }
@@ -138,7 +138,7 @@ Column {
             title: root.tr("Activity tracking")
             subtitle: root.trackingStatus
             subtitleColor: root.tracking && (root.updateRequired || ["permission_denied", "archive_error"].includes(root.state))
-                ? Theme.error : Theme.surfaceVariantText
+                ? Theme.error : Theme.withAlpha(Theme.surfaceText, 0.62)
             iconName: "monitoring"
             accessory: DToggle {
                 objectName: "deviceTrackingToggle"
@@ -172,7 +172,7 @@ Column {
             wrapMode: Text.Wrap
             text: root.feedback
             font.pixelSize: Theme.fontSizeSmall
-            color: root.feedbackError ? Theme.error : Theme.surfaceVariantText
+            color: root.feedbackError ? Theme.error : Theme.withAlpha(Theme.surfaceText, 0.62)
         }
     }
 
@@ -209,7 +209,7 @@ Column {
                 }
                 StyledText {
                     text: root.tr("sec")
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     font.pixelSize: Theme.fontSizeSmall
                 }
             }

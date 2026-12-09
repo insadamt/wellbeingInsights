@@ -94,7 +94,7 @@ Item {
                     StyledText {
                         width: parent.width
                         text: root.selectionLabel
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         font.pixelSize: Theme.fontSizeSmall
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight

@@ -29,7 +29,7 @@ Item {
                 visible: root.title !== "" || root.description !== ""
                 spacing: Theme.spacingXS
                 StyledText { width: parent.width; visible: text !== ""; text: root.title; font.weight: Theme.fontWeightMedium; wrapMode: Text.WordWrap }
-                StyledText { width: parent.width; visible: text !== ""; text: root.description; color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
+                StyledText { width: parent.width; visible: text !== ""; text: root.description; color: Theme.withAlpha(Theme.surfaceText, 0.62); wrapMode: Text.WordWrap }
             }
             Column { id: body; width: parent.width; spacing: Theme.spacingS }
         }

@@ -88,12 +88,12 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 name: cell.entry.icon
                 size: Theme.iconSizeSmall
-                color: cell.emphasized ? Theme.primary : Theme.surfaceVariantText
+                color: cell.emphasized ? Theme.primary : Theme.withAlpha(Theme.surfaceText, 0.62)
             }
             StyledText {
                 width: Math.max(0, parent.width - Theme.iconSizeSmall - parent.spacing)
                 text: I18n.trFor("wellbeingInsights", cell.entry.label)
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 font.pixelSize: Theme.fontSizeSmall
                 wrapMode: Text.Wrap
             }
@@ -114,7 +114,7 @@ Rectangle {
             StyledText {
                 visible: text !== ""
                 text: cell.entry.suffix ?? ""
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 font.pixelSize: Theme.fontSizeSmall
                 height: Theme.fontSizeLarge + Theme.spacingXS
                 verticalAlignment: Text.AlignBottom
@@ -133,7 +133,7 @@ Rectangle {
             width: parent.width
             text: cell.entry.detail ?? ""
             font.pixelSize: Theme.fontSizeSmall
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             wrapMode: Text.Wrap
         }
         Rectangle {
@@ -141,7 +141,7 @@ Rectangle {
             width: Math.min(parent.width, Theme.fontSizeMedium * 17)
             height: Math.max(3, Theme.outlineWidth * 3)
             radius: height / 2
-            color: Theme.withAlpha(Theme.surfaceVariantText, 0.23)
+            color: Theme.withAlpha(Theme.withAlpha(Theme.surfaceText, 0.62), 0.23)
             Rectangle {
                 width: parent.width * Math.max(0, Math.min(1, cell.entry.ratio ?? 0))
                 height: parent.height
@@ -181,7 +181,7 @@ Rectangle {
             visible: root.supportingEntries.length > 0
             width: parent.width
             height: Theme.outlineWidth
-            color: Theme.withAlpha(Theme.surfaceVariantText, 0.25)
+            color: Theme.withAlpha(Theme.withAlpha(Theme.surfaceText, 0.62), 0.25)
         }
         Grid {
             id: supportingGrid

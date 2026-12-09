@@ -85,7 +85,7 @@ DCard {
                     width: parent.width
                     visible: root.sources.length > 1
                     text: I18n.trFor("wellbeingInsights", "Merged from %1 sources").arg(root.sources.length)
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     font.pixelSize: Theme.fontSizeSmall
                     wrapMode: Text.Wrap
                 }
@@ -170,7 +170,7 @@ DCard {
                 height: visible ? Theme.iconSizeSmall : 0
                 spacing: Theme.spacingS
                 DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && root.loading }
-                StyledText { text: I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.surfaceVariantText }
+                StyledText { text: I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.withAlpha(Theme.surfaceText, 0.62) }
             }
             Column {
                 width: parent.width

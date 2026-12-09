@@ -64,7 +64,7 @@ DListView {
             visible: root.searching
             spacing: Theme.spacingS
             DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && root.searching }
-            StyledText { text: root.filtering ? I18n.trFor("wellbeingInsights", "Searching…") : I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.surfaceVariantText }
+            StyledText { text: root.filtering ? I18n.trFor("wellbeingInsights", "Searching…") : I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.withAlpha(Theme.surfaceText, 0.62) }
         }
         InsightsSummary { width: parent.width; report: root.shown; period: root.selectionKind; selectedMetric: root.metric; loading: root.loading }
         Loader {
@@ -138,7 +138,7 @@ DListView {
                 : root.shown?.metric && root.shown.metric !== "screen_time"
                 ? I18n.trFor("wellbeingInsights", root.shown.current.observed_days ? "No activity recorded" : "No tracking data for this period")
                 : I18n.trFor("wellbeingInsights", "No app usage recorded")
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             wrapMode: Text.WordWrap
         }
     }

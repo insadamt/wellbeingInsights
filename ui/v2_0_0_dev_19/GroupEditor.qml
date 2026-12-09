@@ -94,7 +94,7 @@ DFlickable {
                         width: Math.max(0, parent.width - Theme.iconSizeLarge - removeButton.implicitWidth - parent.spacing * 2)
                         anchors.verticalCenter: parent.verticalCenter
                         StyledText { width: parent.width; text: memberSection.modelData.name; elide: Text.ElideRight }
-                        StyledText { width: parent.width; text: memberSection.modelData.id; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; elide: Text.ElideMiddle }
+                        StyledText { width: parent.width; text: memberSection.modelData.id; color: Theme.withAlpha(Theme.surfaceText, 0.62); font.pixelSize: Theme.fontSizeSmall; elide: Text.ElideMiddle }
                     }
                     DButton { id: removeButton; text: I18n.trFor("wellbeingInsights", "Separate"); variant: "tonal"; enabled: !root.busy; onClicked: root.removeRequested(memberSection.modelData) }
                 }

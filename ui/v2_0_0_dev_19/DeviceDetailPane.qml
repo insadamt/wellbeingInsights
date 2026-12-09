@@ -71,7 +71,7 @@ Column {
                     StyledText {
                         Layout.fillWidth: true
                         text: root.tr(Labels.kind(root.device?.kind))
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         wrapMode: Text.Wrap
                     }
                 }
@@ -104,7 +104,7 @@ Column {
                     StyledText {
                         width: parent.width
                         text: root.tr("Connection")
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         wrapMode: Text.Wrap
                     }
                     Flow {
@@ -133,7 +133,7 @@ Column {
                     StyledText {
                         width: parent.width
                         text: root.tr("Linked identities")
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         wrapMode: Text.Wrap
                     }
                     StyledText {
@@ -246,13 +246,13 @@ Column {
                                 DIcon {
                                     name: Labels.transportIcon(item.modelData.transport)
                                     size: 13
-                                    color: Theme.surfaceVariantText
+                                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                                 }
                                 StyledText {
                                     Layout.fillWidth: true
                                     text: item.modelData.transport === "unknown" ? root.tr("Unknown connection")
                                         : root.tr(Labels.transport(item.modelData.transport))
-                                    color: Theme.surfaceVariantText
+                                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                                     font.pixelSize: Theme.fontSizeSmall
                                     wrapMode: Text.Wrap
                                 }
@@ -310,12 +310,12 @@ Column {
                     StyledText {
                         Layout.fillWidth: true
                         text: root.tr("Stop tracking this device")
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         font.pixelSize: Theme.fontSizeSmall
                         wrapMode: Text.Wrap
                     }
                 }
-                DIcon { name: I18n.isRtl ? "chevron_left" : "chevron_right"; size: Theme.iconSizeSmall; color: Theme.surfaceVariantText }
+                DIcon { name: I18n.isRtl ? "chevron_left" : "chevron_right"; size: Theme.iconSizeSmall; color: Theme.withAlpha(Theme.surfaceText, 0.62) }
             }
         }
     }

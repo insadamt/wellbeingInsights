@@ -45,7 +45,7 @@ Item {
                 width: parent.width
                 text: root.subtitle
                 font.pixelSize: Theme.fontSizeSmall
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 elide: Text.ElideRight
             }
         }

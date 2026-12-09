@@ -34,7 +34,7 @@ DCard {
             StyledText {
                 Layout.fillWidth: true
                 text: I18n.trFor("wellbeingInsights", Labels.transport(root.detection.transport))
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 wrapMode: Text.Wrap
             }
         }

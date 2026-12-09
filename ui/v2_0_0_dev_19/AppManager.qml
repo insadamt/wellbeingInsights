@@ -290,7 +290,7 @@ DCard {
                     width: parent.width
                     visible: root.savedTotal >= 0
                     text: I18n.trFor("wellbeingInsights", "%1 saved apps").arg(root.savedTotal)
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     font.pixelSize: Theme.fontSizeSmall
                     wrapMode: Text.WordWrap
                 }
@@ -338,7 +338,7 @@ DCard {
                     wrapText: true
                     buttonHeight: Theme.buttonHeightXS
                     text: I18n.trFor("wellbeingInsights", "All apps")
-                    textColor: root.mode === "catalog" ? Theme.onPrimary : Theme.surfaceVariantText
+                    textColor: root.mode === "catalog" ? Theme.onPrimary : Theme.withAlpha(Theme.surfaceText, 0.62)
                     variant: root.mode === "catalog" ? "filled" : "text"
                     Accessible.selected: root.mode === "catalog"
                     onClicked: if (root.mode !== "catalog") root.showBrowser("catalog")
@@ -350,7 +350,7 @@ DCard {
                     buttonHeight: Theme.buttonHeightXS
                     text: root.matches ? I18n.trFor("wellbeingInsights", "Suggestions (%1)").arg(root.matches.total) : I18n.trFor("wellbeingInsights", "Suggestions")
                     variant: root.mode === "suggestions" ? "filled" : "text"
-                    textColor: root.mode === "suggestions" ? Theme.onPrimary : Theme.surfaceVariantText
+                    textColor: root.mode === "suggestions" ? Theme.onPrimary : Theme.withAlpha(Theme.surfaceText, 0.62)
                     Accessible.selected: root.mode === "suggestions"
                     onClicked: if (root.mode !== "suggestions") root.showBrowser("suggestions")
                 }
@@ -362,7 +362,7 @@ DCard {
                     buttonHeight: Theme.buttonHeightXS
                     text: root.groups ? I18n.trFor("wellbeingInsights", "Merged groups (%1)").arg(root.groups.total) : I18n.trFor("wellbeingInsights", "Merged groups")
                     variant: root.mode === "groups" ? "filled" : "text"
-                    textColor: root.mode === "groups" ? Theme.onPrimary : Theme.surfaceVariantText
+                    textColor: root.mode === "groups" ? Theme.onPrimary : Theme.withAlpha(Theme.surfaceText, 0.62)
                     Accessible.selected: root.mode === "groups"
                     onClicked: if (root.mode !== "groups") root.showBrowser("groups")
                 }
@@ -443,7 +443,7 @@ DCard {
             visible: root.loading || root.pendingAction || searchDelay.running
             spacing: Theme.spacingS
             DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && parent.visible }
-            StyledText { text: root.mode === "catalog" && root.searchKey ? I18n.trFor("wellbeingInsights", "Searching…") : I18n.trFor("wellbeingInsights", "Loading…"); color: Theme.surfaceVariantText }
+            StyledText { text: root.mode === "catalog" && root.searchKey ? I18n.trFor("wellbeingInsights", "Searching…") : I18n.trFor("wellbeingInsights", "Loading…"); color: Theme.withAlpha(Theme.surfaceText, 0.62) }
         }
     }
     DListView {
@@ -594,7 +594,7 @@ DCard {
                 text: root.mode === "suggestions" ? I18n.trFor("wellbeingInsights", "No suggestions")
                     : root.mode === "groups" ? I18n.trFor("wellbeingInsights", "No merged groups")
                     : root.searchKey ? I18n.trFor("wellbeingInsights", "No matching apps") : I18n.trFor("wellbeingInsights", "No apps in the archive yet")
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 wrapMode: Text.WordWrap
             }
         }
@@ -686,7 +686,7 @@ DCard {
                         width: parent.width
                         text: sourceEntry.modelData.sources.map(source => source.raw_id + " · " + source.source + " · " + source.edition).join("\n")
                         font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         wrapMode: Text.WrapAnywhere
                     }
                 }

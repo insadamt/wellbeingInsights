@@ -47,7 +47,7 @@ Column {
     StyledText {
         visible: !root.detail && root.ranked.length === 0
         text: root.tr("No model use in this period")
-        color: Theme.surfaceVariantText
+        color: Theme.withAlpha(Theme.surfaceText, 0.62)
     }
     DCard {
         width: parent.width

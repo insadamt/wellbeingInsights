@@ -209,7 +209,7 @@ ActivityFormScroll {
                         visible: root.loaded
                         text: root.catalog.devices.length === 1 ? root.tr("1 saved device")
                             : root.tr("%1 saved devices").arg(root.catalog.devices.length.toLocaleString(Qt.locale(), "f", 0))
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         wrapMode: Text.Wrap
                     }
                 }
@@ -255,7 +255,7 @@ ActivityFormScroll {
                 width: parent.width
                 visible: root.visibleDevices.length === 0
                 text: root.tr(!root.loaded ? "Loading devices…" : root.catalog.devices.length ? "No matching devices" : "No saved devices")
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 wrapMode: Text.Wrap
             }
             Repeater {
@@ -272,14 +272,14 @@ ActivityFormScroll {
                         StyledText {
                             width: Math.max(0, parent.width - countLabel.implicitWidth - parent.spacing)
                             text: section.modelData.label
-                            color: Theme.surfaceVariantText
+                            color: Theme.withAlpha(Theme.surfaceText, 0.62)
                             font.pixelSize: Theme.fontSizeSmall
                             elide: Text.ElideRight
                         }
                         StyledText {
                             id: countLabel
                             text: section.modelData.devices.length.toLocaleString(Qt.locale(), "f", 0)
-                            color: Theme.surfaceVariantText
+                            color: Theme.withAlpha(Theme.surfaceText, 0.62)
                             font.pixelSize: Theme.fontSizeSmall
                         }
                     }
@@ -313,7 +313,7 @@ ActivityFormScroll {
             Column {
                 width: parent.width
                 spacing: Theme.spacingS
-                StyledText { text: root.tr("Primary device"); color: Theme.surfaceVariantText }
+                StyledText { text: root.tr("Primary device"); color: Theme.withAlpha(Theme.surfaceText, 0.62) }
                 Loader {
                     width: parent.width
                     active: root.page === "merge" && !!root.detailDevice
@@ -352,7 +352,7 @@ ActivityFormScroll {
                         id: selectionLabel
                         objectName: "digitalActivityMergeCount"
                         text: root.tr("%1 selected").arg(root.mergeSelectionCount.toLocaleString(Qt.locale(), "f", 0))
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         font.pixelSize: Theme.fontSizeSmall
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -376,7 +376,7 @@ ActivityFormScroll {
                     text: !root.compatible.length ? root.tr("No compatible devices")
                         : !root.visibleMergeCandidates.length ? root.tr("No matching devices")
                         : root.tr("You can select up to %1 devices at a time").arg(root.maxMergeCandidates)
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     wrapMode: Text.Wrap
                 }
                 Repeater {
@@ -431,7 +431,7 @@ ActivityFormScroll {
                 width: parent.width
                 visible: !root.catalog.detections.length
                 text: root.tr(root.collectorMessages[root.collectorState] ?? (root.loaded ? "No new devices detected" : "Looking for devices…"))
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 wrapMode: Text.Wrap
             }
             DButton {
@@ -487,7 +487,7 @@ ActivityFormScroll {
                 StyledText {
                     width: parent.width
                     text: root.tr("Permanently deletes this device and its activity.")
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     wrapMode: Text.Wrap
                 }
                 Flow {

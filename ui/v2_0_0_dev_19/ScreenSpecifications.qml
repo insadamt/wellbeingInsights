@@ -51,7 +51,7 @@ Column {
                     text: card.modelData.status === "connected"
                         ? (card.modelData.on ? root.tr("Connected · On") : root.tr("Connected · Off"))
                         : card.modelData.status === "disconnected" ? root.tr("Disconnected") : root.tr("Connection status unavailable")
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 }
                 Flow {
                     width: parent.width
@@ -61,7 +61,7 @@ Column {
                         Column {
                             required property var modelData
                             spacing: Theme.spacingXS
-                            StyledText { text: parent.modelData.label; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceVariantText }
+                            StyledText { text: parent.modelData.label; font.pixelSize: Theme.fontSizeSmall; color: Theme.withAlpha(Theme.surfaceText, 0.62) }
                             StyledText { text: parent.modelData.value }
                         }
                     }

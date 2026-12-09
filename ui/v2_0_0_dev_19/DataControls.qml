@@ -163,7 +163,7 @@ Column {
                     Layout.fillWidth: true
                     visible: row.subtitle !== ""
                     text: row.subtitle
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     font.pixelSize: Theme.fontSizeSmall
                     wrapMode: Text.Wrap
                 }
@@ -172,14 +172,14 @@ Column {
                 visible: row.endIcon !== ""
                 name: row.endIcon
                 size: Theme.iconSizeSmall
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
             }
         }
     }
     component Feedback: StyledText {
         width: parent.width
         visible: text !== ""
-        color: root.feedbackError ? Theme.error : Theme.surfaceVariantText
+        color: root.feedbackError ? Theme.error : Theme.withAlpha(Theme.surfaceText, 0.62)
         font.pixelSize: Theme.fontSizeSmall
         wrapMode: Text.WrapAnywhere
     }
@@ -214,7 +214,7 @@ Column {
                         Layout.alignment: Qt.AlignHCenter
                         name: parent.modelData.icon
                         size: Theme.iconSizeMedium
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     }
                     StyledText {
                         Layout.fillWidth: true
@@ -288,7 +288,7 @@ Column {
         }
         Feedback {
             text: root.messageFor("export") || exportPeriod.feedback
-            color: root.feedbackError || exportPeriod.queryFailed ? Theme.error : Theme.surfaceVariantText
+            color: root.feedbackError || exportPeriod.queryFailed ? Theme.error : Theme.withAlpha(Theme.surfaceText, 0.62)
         }
     }
 
@@ -310,7 +310,7 @@ Column {
             visible: root.storageExpanded
             text: root.controller?.archiveLocation ?? ""
             textFormat: Text.PlainText
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.WrapAnywhere
         }

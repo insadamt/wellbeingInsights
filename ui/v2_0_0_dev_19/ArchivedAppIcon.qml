@@ -31,5 +31,5 @@ Item {
             iconSize: root.iconSize
         }
     }
-    DIcon { anchors.centerIn: parent; name: "apps"; size: root.iconSize; color: Theme.surfaceVariantText; visible: !fallback.active && archived.status !== Image.Ready }
+    DIcon { anchors.centerIn: parent; name: "apps"; size: root.iconSize; color: Theme.withAlpha(Theme.surfaceText, 0.62); visible: !fallback.active && archived.status !== Image.Ready }
 }

@@ -126,7 +126,7 @@ Column {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: root.status?.last_import ? root.tr("Last read") + " " + Dates.syncLabel(root.status.last_import, Qt.locale()) : root.tr("Not read yet")
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     font.pixelSize: Theme.fontSizeSmall
                     elide: Text.ElideRight
                 }

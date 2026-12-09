@@ -121,7 +121,7 @@ ShellRoot {
                         throw new Error("Increase did not use the configured increase tone");
                     badgeFixture.delta = {seconds: 60, percent: null};
                     if (badgeFixture.labelText !== "No baseline" || badgeFixture.tooltipText !== "+1m" || badgeFixture.showTrend
-                        || String(badgeFixture.ink) !== String(Theme.surfaceVariantText))
+                        || String(badgeFixture.ink) !== String(Theme.withAlpha(Theme.surfaceText, 0.62)))
                         throw new Error("Badge lost the exact change without a percentage baseline");
                     badgeFixture.delta = {seconds: 0, percent: 0};
                     if (badgeFixture.labelText !== "No change") throw new Error("Badge displayed a false change");

@@ -54,7 +54,7 @@ Column {
         property string tip: ""
         implicitWidth: Theme.iconSizeSmall
         implicitHeight: Theme.iconSizeSmall
-        DIcon { anchors.centerIn: parent; name: hint.iconName; size: Theme.iconSizeSmall - 2; color: Theme.surfaceVariantText }
+        DIcon { anchors.centerIn: parent; name: hint.iconName; size: Theme.iconSizeSmall - 2; color: Theme.withAlpha(Theme.surfaceText, 0.62) }
         HoverHandler {
             onHoveredChanged: hovered ? tooltip.show(hint.tip, hint, 0, 0, "top") : tooltip.hide()
         }
@@ -91,9 +91,9 @@ Column {
             StyledText {
                 Layout.minimumWidth: 0
                 text: root.title !== "" ? root.title : (root.columns[0]?.label ?? "")
-                color: root.title !== "" ? Theme.surfaceText : Theme.surfaceVariantText
+                color: root.title !== "" ? Theme.surfaceText : Theme.withAlpha(Theme.surfaceText, 0.62)
                 font.pixelSize: root.title !== "" ? Theme.fontSizeMedium : Theme.fontSizeSmall
-                font.weight: Theme.fontWeightMedium
+                font.weight: root.title !== "" ? Font.DemiBold : Theme.fontWeightMedium
                 elide: Text.ElideRight
             }
             Hint {
@@ -109,7 +109,7 @@ Column {
                 required property int index
                 column: index + 1
                 text: root.columns[column].label
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 font.pixelSize: Theme.fontSizeSmall
             }
         }
@@ -182,7 +182,7 @@ Column {
                         visible: (line.modelData.icon ?? "") !== ""
                         name: line.modelData.icon ?? ""
                         size: Theme.iconSizeSmall
-                        color: line.modelData.muted ? Theme.surfaceVariantText : Theme.surfaceText
+                        color: line.modelData.muted ? Theme.withAlpha(Theme.surfaceText, 0.62) : Theme.surfaceText
                     }
                     Rectangle {
                         visible: line.modelData.shade !== undefined
@@ -193,7 +193,7 @@ Column {
                         Layout.minimumWidth: 0
                         text: line.modelData.cells[0]
                         textFormat: Text.PlainText
-                        color: line.modelData.muted ? Theme.surfaceVariantText : Theme.surfaceText
+                        color: line.modelData.muted ? Theme.withAlpha(Theme.surfaceText, 0.62) : Theme.surfaceText
                         elide: Text.ElideRight
                     }
                     Rectangle {
@@ -220,7 +220,7 @@ Column {
                         readonly property string tone: line.modelData.tones?.[column] ?? ""
                         text: line.modelData.cells[column] ?? ""
                         color: tone === "increase" ? Theme.error : tone === "decrease" ? root.decreaseColor
-                            : line.modelData.muted || text === "—" || text === "Not reported" ? Theme.surfaceVariantText : Theme.surfaceText
+                            : line.modelData.muted || text === "—" || text === "Not reported" ? Theme.withAlpha(Theme.surfaceText, 0.62) : Theme.surfaceText
                     }
                 }
                 Item {
@@ -233,7 +233,7 @@ Column {
                         visible: root.rowsClickable && line.modelData.action === undefined
                         name: "chevron_right"
                         size: Theme.iconSizeSmall
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     }
                     DActionButton {
                         objectName: line.modelData.action?.objectName ?? ""

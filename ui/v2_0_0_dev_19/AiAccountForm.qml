@@ -246,7 +246,7 @@ DCard {
             visible: root.kind === "bill" && root.vatMode !== "" && root.entered >= 0
             text: root.tr("Before VAT") + " " + Ai.money(root.breakdown.base, root.currencyCode) + " · " + root.tr("VAT") + " " + root.vatLabel + " "
                 + Ai.money(root.breakdown.tax, root.currencyCode) + " · " + root.tr("Total") + " " + Ai.money(root.breakdown.total, root.currencyCode)
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.Wrap
         }
@@ -254,7 +254,7 @@ DCard {
             width: parent.width
             visible: root.kind === "bill" && root.preset !== null
             text: root.tr("USD web list price checked") + " " + (root.preset?.verified ?? "") + "; " + root.tr("edit it to match your receipt.")
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.Wrap
         }
@@ -292,7 +292,7 @@ DCard {
             width: parent.width
             visible: root.kind === "period"
             text: root.tr("Only this agent's activity on these days is counted for the account.")
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.Wrap
         }

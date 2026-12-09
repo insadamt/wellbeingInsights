@@ -57,14 +57,14 @@ DCard {
                         Layout.preferredWidth: 6
                         Layout.preferredHeight: 6
                         radius: 3
-                        color: root.link.status === "up" ? Theme.surfaceText : Theme.surfaceVariantText
+                        color: root.link.status === "up" ? Theme.surfaceText : Theme.withAlpha(Theme.surfaceText, 0.62)
                         opacity: root.link.status === "up" ? 1 : 0.52
                     }
                     StyledText {
                         Layout.fillWidth: true
                         text: root.status + " · " + root.kind
                         font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         elide: Text.ElideRight
                     }
                 }
@@ -73,7 +73,7 @@ DCard {
                 visible: root.clickable
                 name: I18n.isRtl ? "chevron_left" : "chevron_right"
                 size: Theme.iconSizeSmall
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
             }
         }
         Rectangle { width: parent.width; height: Theme.outlineWidth; color: root.border.color }
@@ -89,7 +89,7 @@ DCard {
                     required property var modelData
                     width: (metrics.width - metrics.spacing) / 2
                     spacing: Theme.spacingS
-                    StyledText { width: parent.width; text: parent.modelData.title; color: Theme.surfaceVariantText; elide: Text.ElideRight }
+                    StyledText { width: parent.width; text: parent.modelData.title; color: Theme.withAlpha(Theme.surfaceText, 0.62); elide: Text.ElideRight }
                     StyledText {
                         width: parent.width
                         text: Format.bytes(parent.modelData.amount)
@@ -106,7 +106,7 @@ DCard {
                         period: root.period
                         missingComparisonText: I18n.trFor("wellbeingInsights", "No baseline")
                     }
-                    StyledText { width: parent.width; visible: parent.modelData.rate != null; text: Format.bytes(parent.modelData.rate, true); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; elide: Text.ElideRight }
+                    StyledText { width: parent.width; visible: parent.modelData.rate != null; text: Format.bytes(parent.modelData.rate, true); color: Theme.withAlpha(Theme.surfaceText, 0.62); font.pixelSize: Theme.fontSizeSmall; elide: Text.ElideRight }
                 }
             }
         }

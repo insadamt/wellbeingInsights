@@ -30,7 +30,7 @@ Item {
         id: captionText
         anchors.right: parent.right
         text: root.caption
-        color: Theme.surfaceVariantText
+        color: Theme.withAlpha(Theme.surfaceText, 0.62)
         font.pixelSize: Theme.fontSizeSmall
     }
     Row {
@@ -87,7 +87,7 @@ Item {
                 width: root.barWidth
                 horizontalAlignment: Text.AlignHCenter
                 text: Comparison.barLabel(modelData, root.period, Qt.locale())
-                color: index === root.entries.length - 1 ? Theme.surfaceText : Theme.surfaceVariantText
+                color: index === root.entries.length - 1 ? Theme.surfaceText : Theme.withAlpha(Theme.surfaceText, 0.62)
                 font.pixelSize: Theme.fontSizeSmall - 1
                 font.weight: index === root.entries.length - 1 ? Theme.fontWeightMedium : Font.Normal
                 elide: Text.ElideNone

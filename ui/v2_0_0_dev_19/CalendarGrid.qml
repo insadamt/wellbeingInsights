@@ -53,7 +53,7 @@ Column {
                 text: Qt.locale().dayName((root.firstDay + index + 6) % 7 + 1, Locale.ShortFormat)
                 font.pixelSize: Theme.fontSizeSmall
                 font.weight: Theme.fontWeightMedium
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
             }
         }
     }

@@ -22,7 +22,7 @@ Rectangle {
     readonly property bool darkSurface: (Theme.surfaceContainerHigh.r * 0.299 + Theme.surfaceContainerHigh.g * 0.587 + Theme.surfaceContainerHigh.b * 0.114) < 0.5
     property color decreaseColor: darkSurface ? "#66BB6A" : "#1B7A37"
     property color increaseColor: Theme.error
-    readonly property color ink: !showTrend ? Theme.surfaceVariantText : delta.seconds < 0 ? decreaseColor : increaseColor
+    readonly property color ink: !showTrend ? Theme.withAlpha(Theme.surfaceText, 0.62) : delta.seconds < 0 ? decreaseColor : increaseColor
     readonly property real horizontalPadding: plain ? 0 : Theme.spacingS
     readonly property real verticalPadding: plain ? 0 : Theme.spacingXS
     objectName: "digitalActivityDeltaBadge"

@@ -145,7 +145,7 @@ ActivityFormScroll {
             visible: root.message !== ""
             text: root.message
             wrapMode: Text.WordWrap
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
         }
 
         Loader { width: parent.width; active: root.setup !== null && root.live; sourceComponent: root.setup }

@@ -49,7 +49,7 @@ DCard {
                 Rectangle {
                     width: root.grouped ? 18 : 28; height: width
                     radius: Math.min(Theme.cornerRadius, 8)
-                    color: root.grouped ? "transparent" : Theme.withAlpha(root.prominent ? Theme.primary : Theme.surfaceVariantText, 0.14)
+                    color: root.grouped ? "transparent" : Theme.withAlpha(root.prominent ? Theme.primary : Theme.withAlpha(Theme.surfaceText, 0.62), 0.14)
                     anchors.verticalCenter: parent.verticalCenter
                     DIcon { anchors.centerIn: parent; name: root.iconName; size: Theme.iconSizeSmall; color: root.prominent ? Theme.primary : root.contentColor }
                 }
@@ -127,7 +127,7 @@ DCard {
             Rectangle {
                 width: root.grouped || root.valueFirst ? 18 : 28; height: width
                 radius: Math.min(Theme.cornerRadius, 8)
-                color: root.grouped || root.valueFirst ? "transparent" : Theme.withAlpha(root.prominent ? Theme.primary : Theme.surfaceVariantText, 0.14)
+                color: root.grouped || root.valueFirst ? "transparent" : Theme.withAlpha(root.prominent ? Theme.primary : Theme.withAlpha(Theme.surfaceText, 0.62), 0.14)
                 anchors.verticalCenter: parent.verticalCenter
                 DIcon { anchors.centerIn: parent; name: root.iconName; size: Theme.iconSizeSmall; color: root.prominent ? Theme.primary : root.contentColor }
             }

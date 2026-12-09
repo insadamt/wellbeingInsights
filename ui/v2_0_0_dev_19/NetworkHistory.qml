@@ -123,7 +123,7 @@ Column {
                         text: card.currentSession ? "● " + root.tr("Connected") + " · " + card.entry.interface
                             : root.clock(card.entry.start_ms) + " – " + root.clock(card.entry.last_ms)
                         textFormat: Text.PlainText
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         font.pixelSize: Theme.fontSizeSmall
                         elide: Text.ElideRight
                     }
@@ -143,7 +143,7 @@ Column {
                         text: card.currentSession ? root.tr("Observed from") + " " + root.clock(card.entry.start_ms)
                             : Format.pair(card.entry.rx, card.entry.tx)
                         font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         horizontalAlignment: Text.AlignRight
                         wrapMode: Text.WordWrap
                     }
@@ -152,7 +152,7 @@ Column {
                     visible: !card.currentSession
                     name: card.expanded ? "expand_less" : "chevron_right"
                     size: Theme.iconSizeSmall
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 }
             }
             Rectangle {
@@ -173,7 +173,7 @@ Column {
                 objectName: "networkHistorySessionDetails"
                 text: card.entry.interface + "\n" + root.tr("First seen") + ": " + Format.timestamp(card.entry.start_ms)
                     + "\n" + root.tr("Last seen") + ": " + Format.timestamp(card.entry.last_ms)
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 font.pixelSize: Theme.fontSizeSmall
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
@@ -213,7 +213,7 @@ Column {
         text: root.tr(root.current.length ? "No completed sessions in this period" : "No sessions in this period")
         width: parent.width
         wrapMode: Text.WordWrap
-        color: Theme.surfaceVariantText
+        color: Theme.withAlpha(Theme.surfaceText, 0.62)
     }
     Column {
         width: parent.width
@@ -231,7 +231,7 @@ Column {
                 StyledText {
                     visible: timelineEntry.newDay
                     text: root.dayLabel(timelineEntry.modelData.start_day)
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     font.pixelSize: Theme.fontSizeSmall
                 }
                 Item {
@@ -248,7 +248,7 @@ Column {
                         x: Theme.spacingXS - 2
                         y: 11
                         width: 5; height: width; radius: width / 2
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     }
                     SessionCard {
                         id: session

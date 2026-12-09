@@ -24,7 +24,7 @@ DFlickable {
                 ArchivedAppIcon { app: root.preview?.group ?? ({}); iconSize: Theme.iconSizeLarge }
                 StyledText { width: Math.max(0, parent.width - Theme.iconSizeLarge - parent.spacing); anchors.verticalCenter: parent.verticalCenter; text: root.preview?.group.name ?? "—"; font.weight: Theme.fontWeightMedium; wrapMode: Text.WordWrap }
             }
-            StyledText { width: parent.width; text: root.preview?.group.source_ids.join(" · ") ?? ""; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WrapAnywhere }
+            StyledText { width: parent.width; text: root.preview?.group.source_ids.join(" · ") ?? ""; color: Theme.withAlpha(Theme.surfaceText, 0.62); font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WrapAnywhere }
         }
         StyledText { text: I18n.trFor("wellbeingInsights", "Separate into"); font.weight: Theme.fontWeightMedium; visible: !!root.preview }
         Repeater {
@@ -41,7 +41,7 @@ DFlickable {
                         width: Math.max(0, parent.width - Theme.iconSizeLarge - parent.spacing)
                         spacing: Theme.spacingXS
                         StyledText { width: parent.width; text: restoredGroup.modelData.name; font.weight: Theme.fontWeightMedium; wrapMode: Text.WordWrap }
-                        StyledText { width: parent.width; text: restoredGroup.modelData.source_ids.join("\n"); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WrapAnywhere }
+                        StyledText { width: parent.width; text: restoredGroup.modelData.source_ids.join("\n"); color: Theme.withAlpha(Theme.surfaceText, 0.62); font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WrapAnywhere }
                     }
                 }
             }

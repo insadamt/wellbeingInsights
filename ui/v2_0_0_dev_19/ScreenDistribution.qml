@@ -43,7 +43,7 @@ DCard {
                     width: parent.width
                     text: root.tr("%1 by screen").arg(root.tr(root.metrics.find(item => item.id === root.selected)?.label ?? "Activity"))
                     font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     elide: Text.ElideRight
                 }
             }
@@ -93,7 +93,7 @@ DCard {
                         elide: Text.ElideRight
                         text: root.formatValue(row.modelData.value)
                             + (row.modelData.value != null && root.total > 0 ? "  ·  " + Math.round(row.fraction * 100) + "%" : "")
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     }
                 }
                 Rectangle {

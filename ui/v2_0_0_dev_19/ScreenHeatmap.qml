@@ -46,7 +46,7 @@ DCard {
                     width: parent.width
                     text: root.tr(root.metric === "movement" ? "Cursor movement across the screen"
                         : root.metric === "presence" ? "Cursor presence across the screen" : "Click intensity across the screen")
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     font.pixelSize: Theme.fontSizeSmall
                     elide: Text.ElideRight
                 }
@@ -80,7 +80,7 @@ DCard {
         StyledText {
             visible: root.peak === 0
             text: root.tr("No heatmap activity for this period")
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             width: parent.width
             wrapMode: Text.WordWrap
         }
@@ -153,7 +153,7 @@ DCard {
         StyledText {
             visible: cells.visible && cells.activeFocus
             text: root.describe(root.cell)
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
         }
         Rectangle {
             width: parent.width

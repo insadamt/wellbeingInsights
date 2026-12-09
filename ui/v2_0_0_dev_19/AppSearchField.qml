@@ -43,7 +43,7 @@ FocusScope {
         anchors.verticalCenter: parent.verticalCenter
         name: "search"
         size: Theme.iconSizeSmall
-        color: Theme.surfaceVariantText
+        color: Theme.withAlpha(Theme.surfaceText, 0.62)
     }
     T.TextField {
         id: editor
@@ -77,7 +77,7 @@ FocusScope {
             anchors.fill: parent
             verticalAlignment: Text.AlignVCenter
             text: root.placeholderText
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             elide: Text.ElideRight
             visible: editor.text === "" && !editor.inputMethodComposing
             Accessible.ignored: true

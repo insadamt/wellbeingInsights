@@ -68,7 +68,7 @@ DCard {
         }
         StyledText {
             text: root.error || root.tr("DPI changes recalculate previous mouse distances")
-            color: root.error ? Theme.error : Theme.surfaceVariantText
+            color: root.error ? Theme.error : Theme.withAlpha(Theme.surfaceText, 0.62)
             width: parent.width
             wrapMode: Text.WordWrap
         }

@@ -244,7 +244,7 @@ Item {
                 width: parent.width
                 visible: text !== ""
                 text: root.queryError || (root.controller?.aiImportError ? root.tr("Agent logs could not be read") + ": " + root.controller.aiImportError : "")
-                color: root.queryError ? Theme.error : Theme.surfaceVariantText
+                color: root.queryError ? Theme.error : Theme.withAlpha(Theme.surfaceText, 0.62)
                 wrapMode: Text.WordWrap
             }
             DCard {
@@ -256,12 +256,12 @@ Item {
                     id: emptyBody
                     width: parent.width
                     spacing: Theme.spacingS
-                    DIcon { name: "smart_toy"; size: Theme.iconSizeLarge; color: Theme.surfaceVariantText }
+                    DIcon { name: "smart_toy"; size: Theme.iconSizeLarge; color: Theme.withAlpha(Theme.surfaceText, 0.62) }
                     StyledText { width: parent.width; text: root.tr("No AI activity yet"); font.weight: Theme.fontWeightMedium; wrapMode: Text.Wrap }
                     StyledText {
                         width: parent.width
                         text: root.tr("Codex and Claude Code use on this device appears here after their local logs are read.")
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         wrapMode: Text.Wrap
                     }
                 }
@@ -270,7 +270,7 @@ Item {
                 visible: root.loading && root.report === null
                 spacing: Theme.spacingS
                 DSpinner { size: Theme.iconSizeSmall }
-                StyledText { text: root.tr("Loading"); color: Theme.surfaceVariantText }
+                StyledText { text: root.tr("Loading"); color: Theme.withAlpha(Theme.surfaceText, 0.62) }
             }
             Loader {
                 width: parent.width

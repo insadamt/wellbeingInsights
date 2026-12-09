@@ -84,7 +84,7 @@ Item {
             text: root.subtitle
             textFormat: Text.PlainText
             horizontalAlignment: Text.AlignLeft
-            color: root.actionable ? action.supportingContentColor : Theme.surfaceVariantText
+            color: root.actionable ? action.supportingContentColor : Theme.withAlpha(Theme.surfaceText, 0.62)
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: root.wrapSubtitle ? Text.WordWrap : Text.NoWrap
             elide: Text.ElideRight
@@ -120,7 +120,7 @@ Item {
             width: parent.width
             visible: root.detail !== ""
             text: root.detail
-            color: root.actionable ? action.supportingContentColor : Theme.surfaceVariantText
+            color: root.actionable ? action.supportingContentColor : Theme.withAlpha(Theme.surfaceText, 0.62)
             horizontalAlignment: Text.AlignRight
             font.pixelSize: Theme.fontSizeSmall
             elide: Text.ElideRight

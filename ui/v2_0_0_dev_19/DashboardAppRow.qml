@@ -55,19 +55,19 @@ DListItem {
                 height: Theme.spacingXXS
                 radius: height / 2
                 anchors.verticalCenter: parent.verticalCenter
-                color: Theme.withAlpha(Theme.surfaceVariantText, 0.12)
+                color: Theme.withAlpha(Theme.withAlpha(Theme.surfaceText, 0.62), 0.12)
                 Rectangle {
                     width: parent.width * Math.max(0, Math.min(1, (root.app.share || 0) / 100))
                     height: parent.height
                     radius: parent.radius
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 }
             }
             StyledText {
                 id: shareLabel
                 text: root.app.observed === false ? "—" : (root.app.share || 0).toLocaleString(Qt.locale(), "f", 1) + "%"
                 font.pixelSize: Theme.fontSizeSmall
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
             }
         }
     }
@@ -78,6 +78,6 @@ DListItem {
         anchors.verticalCenter: parent.verticalCenter
         name: "chevron_right"
         size: Theme.iconSizeSmall
-        color: Theme.surfaceVariantText
+        color: Theme.withAlpha(Theme.surfaceText, 0.62)
     }
 }

@@ -86,7 +86,7 @@ DCard {
         StyledText {
             width: parent.width
             text: root.tr(root.target === "end" ? "Choose the last day" : "Choose the first day")
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             font.pixelSize: Theme.fontSizeSmall
             horizontalAlignment: Text.AlignHCenter
         }

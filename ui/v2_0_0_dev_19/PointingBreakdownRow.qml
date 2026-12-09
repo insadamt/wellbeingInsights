@@ -86,7 +86,7 @@ Column {
             text: root.shareText
             visible: text !== ""
             font.pixelSize: Theme.fontSizeSmall
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             elide: Text.ElideRight
         }
         DeltaBadge {

@@ -165,7 +165,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             name: statusCard.isError ? "warning" : "info"
                             size: Theme.iconSizeSmall
-                            color: statusCard.isError ? Theme.error : Theme.surfaceVariantText
+                            color: statusCard.isError ? Theme.error : Theme.withAlpha(Theme.surfaceText, 0.62)
                         }
                         StyledText {
                             width: Math.max(0, statusCopy.width - Theme.iconSizeSmall - statusCopy.spacing)

@@ -72,7 +72,7 @@ Item {
                     text: root.iconOnly ? "" : modelData.label.text
                     variant: selected ? "tonal" : "text"
                     backgroundColor: selected ? Theme.withAlpha(Theme.surfaceText, 0.14) : "transparent"
-                    textColor: selected ? Theme.surfaceText : Theme.surfaceVariantText
+                    textColor: selected ? Theme.surfaceText : Theme.withAlpha(Theme.surfaceText, 0.62)
                     tooltipText: root.iconOnly ? modelData.label.text : ""
                     Accessible.role: Accessible.PageTab
                     Accessible.name: modelData.label.text

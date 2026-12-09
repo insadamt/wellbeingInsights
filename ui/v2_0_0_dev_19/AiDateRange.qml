@@ -186,7 +186,7 @@ Column {
                 return days > 0 ? range + " · " + days + " " + root.tr(days === 1 ? "day so far" : "days so far") : range;
             return range + " · " + days + " " + root.tr(days === 1 ? "day" : "days");
         }
-        color: Theme.surfaceVariantText
+        color: Theme.withAlpha(Theme.surfaceText, 0.62)
         font.pixelSize: Theme.fontSizeSmall
         wrapMode: Text.Wrap
     }

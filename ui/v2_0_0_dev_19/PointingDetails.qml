@@ -121,7 +121,7 @@ Column {
                         visible: root.trackpadOnly
                         width: Math.min(implicitWidth, parent.width / 2)
                         text: root.tr("%1 clicks").arg(root.number(root.count))
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         elide: Text.ElideRight
                     }
                 }
@@ -211,7 +211,7 @@ Column {
                     }
                     StyledText {
                         text: root.tr("Scroll steps")
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         font.pixelSize: Theme.fontSizeSmall
                     }
                     TotalBadge {
@@ -251,7 +251,7 @@ Column {
         width: parent.width
         visible: root.showsTouchpad
         text: root.tr("Touchpad scroll and contact distance are estimates.")
-        color: Theme.surfaceVariantText
+        color: Theme.withAlpha(Theme.surfaceText, 0.62)
         wrapMode: Text.WordWrap
     }
 
@@ -259,7 +259,7 @@ Column {
         width: parent.width
         visible: !!root.report?.distance_partial
         text: root.tr("Distance is available for some devices only")
-        color: Theme.surfaceVariantText
+        color: Theme.withAlpha(Theme.surfaceText, 0.62)
         wrapMode: Text.WordWrap
     }
 

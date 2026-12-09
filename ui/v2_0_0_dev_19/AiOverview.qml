@@ -75,11 +75,11 @@ Column {
         width: parent.width
         visible: root.calculated.length > 0
         spacing: Theme.spacingS
-        DIcon { name: "calculate"; size: Theme.iconSizeSmall; color: Theme.surfaceVariantText }
+        DIcon { name: "calculate"; size: Theme.iconSizeSmall; color: Theme.withAlpha(Theme.surfaceText, 0.62) }
         StyledText {
             Layout.fillWidth: true
             text: root.tr("Calculated from older logs") + ": " + root.calculated.join(" · ")
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.Wrap
         }

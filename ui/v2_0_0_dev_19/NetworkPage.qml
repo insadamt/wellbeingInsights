@@ -230,7 +230,7 @@ Item {
                     : root.report?.state === "wifi_unavailable" && root.destination !== "interfaces"
                     ? I18n.trFor("wellbeingInsights", "Wi-Fi detection unavailable") : "")
                 wrapMode: Text.WordWrap
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
             }
             Loader {
                 width: parent.width

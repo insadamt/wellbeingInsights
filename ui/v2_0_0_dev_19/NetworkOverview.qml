@@ -26,7 +26,7 @@ Column {
     readonly property var rankings: report?.rankings ?? []
     readonly property real rankedTotal: rankings.reduce((sum, entry) => sum + (entry[rankMetric] ?? 0), 0)
     readonly property var ranked: rankings.slice().sort((a, b) => (b[rankMetric] ?? 0) - (a[rankMetric] ?? 0)).slice(0, 20)
-    readonly property color muted: Theme.surfaceVariantText
+    readonly property color muted: Theme.withAlpha(Theme.surfaceText, 0.62)
     readonly property color line: Theme.withAlpha(Theme.outline, 0.32)
     readonly property color edge: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
     readonly property color panel: Theme.surfaceContainerHigh

@@ -132,7 +132,7 @@ Column {
                             StyledText {
                                 Layout.fillWidth: true
                                 text: summary.modelData.type === "group" ? root.tr("%1 networks").arg(summary.modelData.members?.length ?? 0) : root.tr("Current connection")
-                                color: Theme.surfaceVariantText
+                                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                                 elide: Text.ElideRight
                             }
                             StyledText {
@@ -171,7 +171,7 @@ Column {
                                     fontSizeMode: Text.HorizontalFit
                                     elide: Text.ElideRight
                                 }
-                                StyledText { width: parent.width; text: traffic.modelData.label; color: Theme.surfaceVariantText; elide: Text.ElideRight }
+                                StyledText { width: parent.width; text: traffic.modelData.label; color: Theme.withAlpha(Theme.surfaceText, 0.62); elide: Text.ElideRight }
                                 DeltaBadge {
                                     width: Math.min(singleLineWidth, traffic.width)
                                     visible: root.period !== "all" && traffic.modelData.amount != null
@@ -214,7 +214,7 @@ Column {
         RowLayout {
             width: parent.width
             StyledText { Layout.fillWidth: true; text: root.tr("Networks"); font.weight: Theme.fontWeightMedium }
-            StyledText { text: String(root.entries.length); color: Theme.surfaceVariantText }
+            StyledText { text: String(root.entries.length); color: Theme.withAlpha(Theme.surfaceText, 0.62) }
         }
         Repeater {
             model: root.entries
@@ -237,7 +237,7 @@ Column {
             width: parent.width
             visible: root.entries.length === 0
             text: root.source.length ? root.tr("No networks match your search") : root.report ? root.tr("No Wi-Fi connections observed") : root.tr("Loading connections…")
-            color: Theme.surfaceVariantText
+            color: Theme.withAlpha(Theme.surfaceText, 0.62)
             wrapMode: Text.WordWrap
         }
     }
@@ -304,7 +304,7 @@ Column {
                         color: Theme.withAlpha(Theme.surfaceText, 0.16)
                         Rectangle { width: parent.width * root.fraction; height: parent.height; radius: 2; color: Theme.surfaceText }
                     }
-                    StyledText { visible: root.share !== "—"; text: root.share; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall }
+                    StyledText { visible: root.share !== "—"; text: root.share; color: Theme.withAlpha(Theme.surfaceText, 0.62); font.pixelSize: Theme.fontSizeSmall }
                 }
             }
             Column {
@@ -338,7 +338,7 @@ Column {
                 visible: body.width >= 270
                 name: I18n.isRtl ? "chevron_left" : "chevron_right"
                 size: Theme.iconSizeSmall
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
             }
         }
     }
@@ -364,7 +364,7 @@ Column {
             horizontalAlignment: Text.AlignRight
             elide: Text.ElideRight
             font.pixelSize: Theme.fontSizeSmall
-            color: line.activeMetric === line.direction ? Theme.surfaceText : Theme.surfaceVariantText
+            color: line.activeMetric === line.direction ? Theme.surfaceText : Theme.withAlpha(Theme.surfaceText, 0.62)
         }
         DeltaBadge {
             id: badge

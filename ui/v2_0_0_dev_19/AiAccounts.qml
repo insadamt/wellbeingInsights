@@ -63,7 +63,7 @@ Column {
             width: parent.width
             spacing: Theme.spacingS
             StyledText { width: parent.width; text: root.draft?.title ?? ""; textFormat: Text.PlainText; font.weight: Theme.fontWeightMedium; wrapMode: Text.Wrap }
-            StyledText { width: parent.width; text: root.draft?.message ?? ""; color: Theme.surfaceVariantText; wrapMode: Text.Wrap }
+            StyledText { width: parent.width; text: root.draft?.message ?? ""; color: Theme.withAlpha(Theme.surfaceText, 0.62); wrapMode: Text.Wrap }
             StyledText { width: parent.width; visible: root.actionError !== ""; text: root.actionError; color: Theme.error; wrapMode: Text.Wrap }
             Flow {
                 width: parent.width
@@ -120,12 +120,12 @@ Column {
             id: emptyBody
             width: parent.width
             spacing: Theme.spacingM
-            DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "manage_accounts"; size: Theme.iconSizeLarge * 1.5; color: Theme.surfaceVariantText }
+            DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "manage_accounts"; size: Theme.iconSizeLarge * 1.5; color: Theme.withAlpha(Theme.surfaceText, 0.62) }
             StyledText {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: root.tr("No accounts yet")
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.62)
                 wrapMode: Text.Wrap
             }
             DButton {

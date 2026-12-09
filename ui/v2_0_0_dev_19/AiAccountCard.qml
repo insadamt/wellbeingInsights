@@ -77,13 +77,13 @@ DCard {
                     text: root.account.name ?? ""
                     textFormat: Text.PlainText
                     font.pixelSize: Theme.fontSizeLarge
-                    font.weight: Theme.fontWeightMedium
+                    font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
                 StyledText {
                     Layout.fillWidth: true
                     text: [root.tr(root.owners[root.account.owner] ?? "Other")].concat(root.agents.map(id => Ai.agentName(id))).join(" · ")
-                    color: Theme.surfaceVariantText
+                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
                     font.pixelSize: Theme.fontSizeSmall
                     elide: Text.ElideRight
                 }
@@ -128,27 +128,29 @@ DCard {
                     required property var modelData
                     width: (stats.width - (stats.columns - 1) * stats.columnSpacing) / stats.columns
                     spacing: 2
-                    StyledText { text: root.tr(stat.modelData.label); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall }
+                    StyledText { text: root.tr(stat.modelData.label); color: Theme.withAlpha(Theme.surfaceText, 0.62); font.pixelSize: Theme.fontSizeSmall }
                     StyledText {
                         objectName: stat.modelData.label === "Billed" ? "aiAccountBilled" : ""
                         width: parent.width
                         text: stat.modelData.value
-                        font.pixelSize: Theme.fontSizeLarge
-                        font.weight: Theme.fontWeightMedium
+                        font.pixelSize: Theme.fontSizeXLarge
+                        font.weight: Font.Normal
                         font.features: ({tnum: 1})
-                        color: stat.modelData.value === "—" ? Theme.surfaceVariantText : Theme.surfaceText
+                        color: stat.modelData.value === "—" ? Theme.withAlpha(Theme.surfaceText, 0.62) : Theme.surfaceText
                         wrapMode: Text.NoWrap
                         elide: Text.ElideRight
                     }
                     StyledText {
                         visible: stat.modelData.detail !== ""
                         text: stat.modelData.detail
-                        color: Theme.surfaceVariantText
+                        color: Theme.withAlpha(Theme.surfaceText, 0.62)
                         font.pixelSize: Theme.fontSizeSmall
                     }
                 }
             }
         }
+
+        Rectangle { width: parent.width; height: Theme.outlineWidth; color: Theme.withAlpha(Theme.outline, 0.4) }
 
         // ===== Activity periods =====
         DataTable {
@@ -157,7 +159,8 @@ DCard {
             trailingWidth: Theme.iconSize + Theme.spacingS
             headerAction: ({icon: "add", tip: root.tr("Add period"), objectName: "aiAddPeriod", enabled: !root.busy})
             onHeaderActionClicked: root.editRequested("period", {account_id: root.account.id, start: root.today})
-            columns: [{label: root.tr("Activity periods")}, {label: root.tr("From"), width: 7.5, priority: 1},
+            title: root.tr("Activity periods")
+            columns: [{label: ""}, {label: root.tr("From"), width: 7.5, priority: 1},
                       {label: root.tr("To"), width: 7.5, priority: 2}, {label: root.tr("Days"), width: 4}]
             rows: root.periods.map(period => ({
                 id: period.id, objectName: "aiPeriodRow", kind: "period", operation: "ai_period_delete",
@@ -184,7 +187,8 @@ DCard {
                 root.editRequested("bill", {account_id: root.account.id, start: root.today,
                                             currency: last?.currency ?? "USD", payer: last?.payer ?? ""});
             }
-            columns: [{label: root.tr("Bills")}, {label: root.tr("Period"), width: 11.5, priority: 2},
+            title: root.tr("Bills")
+            columns: [{label: ""}, {label: root.tr("Period"), width: 11.5, priority: 2},
                       {label: root.tr("Paid by"), width: 9.5, priority: 4}, {label: root.tr("API value"), width: 10.5, priority: 3},
                       {label: root.tr("Amount"), width: 7.5, priority: 1}]
             rows: root.bills.map(bill => ({
