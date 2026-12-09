@@ -4,14 +4,17 @@ Why: account ownership of usage is never inferred. Usage on a local day belongs
 to the account whose activity period for that agent covers the day; otherwise
 it stays Unassigned. Periods of one agent never overlap, so each day has at most
 one active account per agent. Bills are dated records only and never assign
-usage. Deleting an account removes its periods and bills, never usage rows.
-Depends on ai_schema.py and the archive store.
+usage. A bill stores what was saved (amount charged, optional plan preset and
+VAT snapshot) and is never repriced. Deleting an account removes its periods
+and bills, never usage rows. Depends on ai_schema.py, ai_plans.py and the
+archive store.
 """
 
 import datetime as dt
 import re
 import uuid
 
+from ai_plans import PRESET_IDS, PRESETS, TAX_MODES, VAT_BP, vat
 from ai_schema import ACCOUNT_OWNERS, PROVIDERS
 from store import parse_date
 
@@ -105,6 +108,18 @@ def amount(value):
     return value
 
 
+def bill_terms(entered, preset, tax_mode):
+    """(amount charged, preset, tax mode, tax rate, tax) for an amount as entered in the bill form."""
+    if preset is not None and preset not in PRESET_IDS:
+        raise ValueError("Choose a listed plan or a custom amount")
+    if tax_mode is not None and tax_mode not in TAX_MODES:
+        raise ValueError("Unknown VAT choice")
+    _, tax, total = vat(amount(entered), tax_mode)
+    if total > 10**12:
+        raise ValueError("Enter an amount")
+    return total, preset, tax_mode, VAT_BP if tax_mode else None, tax
+
+
 def currency(value):
     if not isinstance(value, str) or not re.fullmatch("[A-Z]{3}", value):
         raise ValueError("Use a three-letter currency code")
@@ -121,13 +136,13 @@ def listing(db):
         account["periods"] = [dict(row) for row in db.execute(
             "SELECT id,provider,start,end FROM ai_periods WHERE account_id=? ORDER BY start DESC", (account["id"],))]
         account["bills"] = [dict(row) for row in db.execute(
-            "SELECT id,plan,start,end,amount_cents,currency,payer FROM ai_bills WHERE account_id=? ORDER BY start DESC",
-            (account["id"],))]
+            """SELECT id,plan,start,end,amount_cents,currency,payer,preset,tax_mode,tax_rate_bp,tax_cents
+               FROM ai_bills WHERE account_id=? ORDER BY start DESC""", (account["id"],))]
         spent = {}
         for bill in account["bills"]:
             spent[bill["currency"]] = spent.get(bill["currency"], 0) + bill["amount_cents"]
         account["spent"] = [{"currency": code, "amount_cents": total} for code, total in sorted(spent.items())]
-    return {"accounts": accounts, "unassigned": unassigned_ranges(db)}
+    return {"accounts": accounts, "unassigned": unassigned_ranges(db), "presets": PRESETS, "vat_bp": VAT_BP}
 
 
 def manage(db, request):
@@ -180,15 +195,19 @@ def save_period(db, request):
 
 
 def save_bill(db, request):
+    """amount_cents is the amount as entered: the price before VAT when tax_mode is "added", else the amount charged."""
     account = record_id(request.get("account_id"), "ai_accounts", db)
     start, end = date_range(request.get("start"), request.get("end"), open_end=False)
     bill = record_id(request["id"], "ai_bills", db) if request.get("id") else uuid.uuid4().hex
     others = db.execute("SELECT start,end FROM ai_bills WHERE account_id=? AND id!=?", (account, bill)).fetchall()
     if overlaps(others, start, end):
         raise ValueError("Another bill for this account already covers these dates")
-    values = (label(request.get("plan"), 80, "Enter a plan name"), start, end, amount(request.get("amount_cents")),
-              currency(request.get("currency")), label(request.get("payer"), 80, "Enter who paid"))
-    db.execute("""INSERT INTO ai_bills VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+    total, preset, tax_mode, rate, tax = bill_terms(request.get("amount_cents"), request.get("preset"), request.get("tax_mode"))
+    values = (label(request.get("plan"), 80, "Enter a plan name"), start, end, total,
+              currency(request.get("currency")), label(request.get("payer"), 80, "Enter who paid"), preset, tax_mode, rate, tax)
+    db.execute("""INSERT INTO ai_bills(id,account_id,plan,start,end,amount_cents,currency,payer,preset,tax_mode,tax_rate_bp,tax_cents)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                   account_id=excluded.account_id,plan=excluded.plan,start=excluded.start,end=excluded.end,
-                  amount_cents=excluded.amount_cents,currency=excluded.currency,payer=excluded.payer""",
+                  amount_cents=excluded.amount_cents,currency=excluded.currency,payer=excluded.payer,preset=excluded.preset,
+                  tax_mode=excluded.tax_mode,tax_rate_bp=excluded.tax_rate_bp,tax_cents=excluded.tax_cents""",
                (bill, account, *values))

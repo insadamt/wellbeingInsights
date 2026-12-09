@@ -184,10 +184,10 @@ class ImportSafety(ImportFixture):
         legacy.close()
         upgraded = connect(legacy_path)
         try:
-            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 12)
+            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 13)
             self.assertEqual(upgraded.execute("SELECT active FROM days").fetchone()[0], 60)
             self.assertEqual(upgraded.execute("SELECT COUNT(*) FROM ai_records").fetchone()[0], 0)
-            recovery, = self.archive.parent.glob("before-schema-12-*.sqlite3")
+            recovery, = self.archive.parent.glob("before-schema-13-*.sqlite3")
             with closing(sqlite3.connect(recovery)) as copy:
                 self.assertEqual(copy.execute("PRAGMA user_version").fetchone()[0], 11)
         finally:

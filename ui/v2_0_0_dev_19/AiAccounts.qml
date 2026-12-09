@@ -1,5 +1,7 @@
 // Manual AI accounts: activity periods that attribute usage by day, unassigned activity, and dated bills.
 // Usage is never assigned from bills; deleting an account removes its periods and bills, not usage.
+// A bill shows the amount charged as saved, with its VAT only when VAT was recorded. A summary
+// strip totals accounts, bills and unassigned days; each account is an AiAccountCard.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
@@ -19,7 +21,13 @@ Column {
     signal actionRequested(string operation, var draft)
     readonly property var accounts: listing?.accounts ?? []
     readonly property var unassigned: listing?.unassigned ?? []
-    readonly property var owners: ({personal: "Personal", company: "Company", other: "Other"})
+    readonly property var billedTotals: {
+        const totals = {};
+        for (const account of accounts)
+            for (const item of account.spent) totals[item.currency] = (totals[item.currency] ?? 0) + item.amount_cents;
+        return Object.keys(totals).sort().map(code => Ai.money(totals[code], code));
+    }
+    readonly property int unassignedDays: unassigned.reduce((sum, gap) => sum + Ai.dayCount(gap.start, gap.end, today), 0)
     spacing: Theme.spacingM
 
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
@@ -27,6 +35,7 @@ Column {
     function completed(operation) { form = ""; draft = null; }
     function handleEscape() {
         if (form === "") return false;
+        if (formLoader.item?.handleEscape()) return true;
         form = "";
         draft = null;
         return true;
@@ -35,6 +44,7 @@ Column {
 
     // ===== Forms =====
     Loader {
+        id: formLoader
         width: parent.width
         active: ["account", "period", "bill"].includes(root.form)
         visible: active
@@ -42,6 +52,9 @@ Column {
             kind: root.form
             draft: root.draft
             accounts: root.accounts
+            presets: root.listing?.presets ?? []
+            today: root.today
+            vatBp: root.listing?.vat_bp ?? 2000
             busy: root.busy
             error: root.actionError
             onSaved: (operation, payload) => root.actionRequested(operation, payload)
@@ -78,6 +91,46 @@ Column {
         }
     }
 
+    // ===== Summary =====
+    Grid {
+        id: summary
+        objectName: "aiAccountsSummary"
+        width: parent.width
+        visible: root.form === "" && root.accounts.length > 0
+        columns: width >= 520 ? 3 : 1
+        spacing: Theme.spacingS
+        Repeater {
+            model: [
+                {icon: "group", label: "Accounts", value: Ai.count(root.accounts.length)},
+                {icon: "receipt_long", label: "Billed", value: root.billedTotals.length ? root.billedTotals.join(" · ") : "—"},
+                {icon: "help_outline", label: "Unassigned", value: root.unassignedDays > 0
+                    ? Ai.count(root.unassignedDays) + " " + root.tr(root.unassignedDays === 1 ? "day" : "days") : root.tr("None")}
+            ]
+            DCard {
+                id: stat
+                required property var modelData
+                width: (summary.width - (summary.columns - 1) * summary.spacing) / summary.columns
+                pad: Theme.spacingM
+                color: Theme.surfaceContainerHigh
+                border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
+                implicitHeight: statRow.implicitHeight + pad * 2
+                RowLayout {
+                    id: statRow
+                    width: parent.width
+                    spacing: Theme.spacingS
+                    DIcon { name: stat.modelData.icon; size: Theme.iconSizeMedium; color: Theme.surfaceVariantText }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 0
+                        StyledText { text: root.tr(stat.modelData.label); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall }
+                        StyledText { Layout.fillWidth: true; text: stat.modelData.value; font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
+                    }
+                }
+            }
+        }
+    }
+
     // ===== Unassigned activity =====
     Column {
         objectName: "aiUnassigned"
@@ -85,6 +138,14 @@ Column {
         spacing: Theme.spacingS
         visible: root.form === "" && root.unassigned.length > 0
         StyledText { text: root.tr("Unassigned activity"); font.weight: Theme.fontWeightMedium }
+        StyledText {
+            width: parent.width
+            visible: root.accounts.length > 0
+            text: root.tr("Days with usage that no account covers. Assign them to count them for an account.")
+            color: Theme.surfaceVariantText
+            font.pixelSize: Theme.fontSizeSmall
+            wrapMode: Text.Wrap
+        }
         StyledText {
             width: parent.width
             visible: root.accounts.length === 0
@@ -111,12 +172,20 @@ Column {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         spacing: 0
-                        StyledText { Layout.fillWidth: true; text: Ai.agentName(gap.modelData.provider) + " · " + Ai.dateRange(gap.modelData.start, gap.modelData.end); elide: Text.ElideRight }
-                        StyledText { text: Ai.count(gap.modelData.responses) + " " + root.tr("responses"); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall }
+                        StyledText { Layout.fillWidth: true; text: Ai.agentName(gap.modelData.provider) + " · " + Ai.rangeLabel(gap.modelData.start, gap.modelData.end, root.tr("ongoing")); elide: Text.ElideRight }
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: Ai.count(gap.modelData.responses) + " " + root.tr("responses") + " · "
+                                + Ai.count(Ai.dayCount(gap.modelData.start, gap.modelData.end, root.today)) + " " + root.tr("days")
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: Theme.fontSizeSmall
+                            elide: Text.ElideRight
+                        }
                     }
                     DButton {
                         objectName: "aiAssign"
                         text: root.tr("Assign")
+                        iconName: "assignment_ind"
                         variant: "tonal"
                         buttonHeight: Theme.buttonHeightXS
                         enabled: root.accounts.length > 0 && !root.busy
@@ -132,122 +201,41 @@ Column {
         objectName: "aiNoAccounts"
         width: parent.width
         visible: root.form === "" && root.accounts.length === 0
-        implicitHeight: emptyText.implicitHeight + pad * 2
-        StyledText {
-            id: emptyText
+        implicitHeight: emptyBody.implicitHeight + pad * 2
+        Column {
+            id: emptyBody
             width: parent.width
-            text: root.tr("No accounts yet. Accounts are added by hand, and activity counts for an account only on the days you assign.")
-            color: Theme.surfaceVariantText
-            wrapMode: Text.Wrap
+            spacing: Theme.spacingM
+            DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "manage_accounts"; size: Theme.iconSizeLarge * 1.5; color: Theme.surfaceVariantText }
+            StyledText {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: root.tr("No accounts yet. Accounts are added by hand, and activity counts for an account only on the days you assign.")
+                color: Theme.surfaceVariantText
+                wrapMode: Text.Wrap
+            }
+            DButton {
+                objectName: "aiEmptyAddAccount"
+                anchors.horizontalCenter: parent.horizontalCenter
+                buttonHeight: Theme.buttonHeightXS
+                variant: "tonal"
+                iconName: "add"
+                text: root.tr("Add account")
+                enabled: !root.busy
+                onClicked: root.begin("account", null)
+            }
         }
     }
     Repeater {
         model: root.form === "" ? root.accounts : []
-        DCard {
-            id: account
+        AiAccountCard {
             required property var modelData
-            objectName: "aiAccountCard"
             width: root.width
-            color: Theme.surfaceContainerHigh
-            border.color: Theme.withAlpha(Theme.outline, 0.32)
-            implicitHeight: accountBody.implicitHeight + pad * 2
-            Column {
-                id: accountBody
-                width: parent.width
-                spacing: Theme.spacingS
-                RowLayout {
-                    width: parent.width
-                    spacing: Theme.spacingS
-                    DIcon { name: account.modelData.owner === "company" ? "business" : account.modelData.owner === "personal" ? "person" : "category"; size: Theme.iconSizeMedium; color: Theme.surfaceText }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        spacing: 0
-                        StyledText { Layout.fillWidth: true; text: account.modelData.name; textFormat: Text.PlainText; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: root.tr(root.owners[account.modelData.owner] ?? "Other")
-                                + (account.modelData.spent.length ? " · " + root.tr("Billed") + " " + account.modelData.spent.map(item => Ai.money(item.amount_cents, item.currency)).join(", ") : "")
-                            color: Theme.surfaceVariantText
-                            font.pixelSize: Theme.fontSizeSmall
-                            elide: Text.ElideRight
-                        }
-                    }
-                    DActionButton {
-                        objectName: "aiAccountEdit"
-                        iconName: "edit"
-                        tooltipText: root.tr("Edit account")
-                        Accessible.name: tooltipText
-                        enabled: !root.busy
-                        onClicked: root.begin("account", {id: account.modelData.id, name: account.modelData.name, owner: account.modelData.owner})
-                    }
-                    DActionButton {
-                        objectName: "aiAccountDelete"
-                        iconName: "delete_outline"
-                        tooltipText: root.tr("Delete account")
-                        Accessible.name: tooltipText
-                        enabled: !root.busy
-                        onClicked: root.remove("ai_account_delete", account.modelData.id, account.modelData.name,
-                                               root.tr("Deletes the account, its activity periods and bills. Usage history is kept and becomes unassigned."))
-                    }
-                }
-                Section {
-                    title: root.tr("Activity periods")
-                    entries: account.modelData.periods.map(period => ({
-                        id: period.id, icon: Ai.agentIcon(period.provider), operation: "ai_period_delete",
-                        text: Ai.agentName(period.provider) + " · " + (period.end ? Ai.dateRange(period.start, period.end) : period.start + " – " + root.tr("ongoing")),
-                        edit: () => root.begin("period", Object.assign({account_id: account.modelData.id}, period))
-                    }))
-                    addLabel: root.tr("Add period")
-                    onAddRequested: root.begin("period", {account_id: account.modelData.id, start: root.today})
-                }
-                Section {
-                    title: root.tr("Bills")
-                    entries: account.modelData.bills.map(bill => ({
-                        id: bill.id, icon: "receipt_long", operation: "ai_bill_delete",
-                        text: bill.plan + " · " + Ai.dateRange(bill.start, bill.end) + " · " + Ai.money(bill.amount_cents, bill.currency) + " · " + bill.payer,
-                        edit: () => root.begin("bill", Object.assign({account_id: account.modelData.id}, bill))
-                    }))
-                    addLabel: root.tr("Add bill")
-                    onAddRequested: root.begin("bill", {account_id: account.modelData.id})
-                }
-            }
-        }
-    }
-
-    component Section: Column {
-        id: section
-        property string title
-        property var entries: []
-        property string addLabel
-        signal addRequested()
-        width: parent.width
-        spacing: Theme.spacingXS
-        Rectangle { width: parent.width; height: Theme.outlineWidth; color: Theme.withAlpha(Theme.outline, 0.24) }
-        RowLayout {
-            width: parent.width
-            StyledText { Layout.fillWidth: true; text: section.title; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; elide: Text.ElideRight }
-            DButton { text: section.addLabel; iconName: "add"; variant: "text"; buttonHeight: Theme.buttonHeightXS; enabled: !root.busy; onClicked: section.addRequested() }
-        }
-        Repeater {
-            model: section.entries
-            RowLayout {
-                id: entry
-                required property var modelData
-                width: section.width
-                spacing: Theme.spacingS
-                DIcon { name: entry.modelData.icon; size: Theme.iconSizeSmall; color: Theme.surfaceVariantText }
-                StyledText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: entry.modelData.text; textFormat: Text.PlainText; elide: Text.ElideRight }
-                DActionButton { iconName: "edit"; tooltipText: root.tr("Edit"); Accessible.name: tooltipText; enabled: !root.busy; onClicked: entry.modelData.edit() }
-                DActionButton {
-                    iconName: "delete_outline"
-                    tooltipText: root.tr("Delete")
-                    Accessible.name: tooltipText
-                    enabled: !root.busy
-                    onClicked: root.remove(entry.modelData.operation, entry.modelData.id, entry.modelData.text,
-                                           root.tr(entry.modelData.operation === "ai_bill_delete" ? "Deletes this bill." : "Deletes this period. Its activity becomes unassigned."))
-                }
-            }
+            account: modelData
+            today: root.today
+            busy: root.busy
+            onEditRequested: (kind, draft) => root.begin(kind, draft)
+            onDeleteRequested: (operation, id, title, message) => root.remove(operation, id, title, message)
         }
     }
 }

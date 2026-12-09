@@ -1,4 +1,5 @@
-// DMS-styled day grid with range highlights and disabled future dates; depends on Calendar helpers.
+// DMS-styled day grid with range highlights; days after `latest` (today by default) are disabled.
+// Depends on Calendar helpers.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -10,6 +11,8 @@ Column {
     id: root
     property string displayMonth: Dates.dateKey(new Date())
     property string today: Dates.dateKey(new Date())
+    // Bill and account forms pass "9999-12-31" so future renewal dates can be picked.
+    property string latest: today
     property int firstDay: 1
     property var draft: ({kind: "day", anchor: today})
     property string focusKey: draft.anchor || draft.start || today
@@ -21,7 +24,7 @@ Column {
 
     function moveFocus(key, offset) {
         let next = Calendar.shiftDay(key, offset);
-        if (next > today) next = today;
+        if (next > latest) next = latest;
         focusKey = next;
         if (!days.some(day => day.key === next)) browse(next);
         Qt.callLater(() => {
@@ -87,7 +90,7 @@ Column {
                     text: String(dayCell.modelData.day)
                     variant: dayCell.endpoint ? "filled" : "text"
                     opacity: dayCell.modelData.inMonth ? 1 : 0.45
-                    enabled: dayCell.modelData.key <= root.today && !!Dates.parseDate(dayCell.modelData.key)
+                    enabled: dayCell.modelData.key <= root.latest && !!Dates.parseDate(dayCell.modelData.key)
                     focusPolicy: activeFocus || dayCell.modelData.key === root.tabKey ? Qt.StrongFocus : Qt.ClickFocus
                     tooltipText: Dates.parseDate(dayCell.modelData.key)?.toLocaleDateString(Qt.locale(), Locale.LongFormat) ?? ""
                     Accessible.name: tooltipText

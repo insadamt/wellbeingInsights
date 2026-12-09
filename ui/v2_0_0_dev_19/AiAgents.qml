@@ -42,7 +42,7 @@ Column {
             objectName: "aiAgentCard"
             width: root.width
             color: Theme.surfaceContainerHigh
-            border.color: Theme.withAlpha(Theme.outline, 0.32)
+            border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
             implicitHeight: cardBody.implicitHeight + pad * 2
             Column {
                 id: cardBody
@@ -116,8 +116,6 @@ Column {
         footerLabel: root.tr(Ai.aggregation(root.report?.chart, root.period))
         minimumPlotHeight: width >= 430 ? 150 : 104
         strokeColor: Theme.surfaceText
-        color: "transparent"
-        border.color: Theme.withAlpha(Theme.outline, 0.32)
         metric: "ai"
         period: root.period
         live: root.live
@@ -131,8 +129,9 @@ Column {
             DDropdown {
                 id: agentChoice
                 objectName: "aiChartAgent"
-                text: root.tr("Agent")
-                showLabel: false
+                Accessible.name: root.tr("Agent")
+                text: ""
+                emptyText: root.tr("All agents")
                 width: Math.min(150, chart.width * 0.3)
                 dropdownWidth: width
                 optionValues: ["", "codex", "claude"]
@@ -143,8 +142,8 @@ Column {
             DDropdown {
                 id: metricChoice
                 objectName: "aiAgentsChartMetric"
-                text: root.tr("Chart metric")
-                showLabel: false
+                Accessible.name: root.tr("Chart metric")
+                text: ""
                 width: Math.min(130, chart.width * 0.26)
                 dropdownWidth: width
                 alignPopupRight: true
@@ -160,7 +159,7 @@ Column {
         objectName: "aiImportStatus"
         width: parent.width
         color: Theme.surfaceContainerHigh
-        border.color: Theme.withAlpha(Theme.outline, 0.32)
+        border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
         implicitHeight: statusBody.implicitHeight + pad * 2
         Column {
             id: statusBody

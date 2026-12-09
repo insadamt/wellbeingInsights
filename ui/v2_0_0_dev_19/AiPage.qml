@@ -177,7 +177,7 @@ Item {
                     Layout.minimumWidth: 0
                     text: root.detailOpen ? root.modelDetail.model : root.tr(root.titles[root.destination] ?? "AI")
                     textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontSizeLarge + 3
+                    font.pixelSize: Theme.fontSizeLarge
                     font.weight: Theme.fontWeightMedium
                     elide: Text.ElideRight
                 }
@@ -219,8 +219,9 @@ Item {
                     id: agentFilter
                     objectName: "aiAgentFilter"
                     visible: root.destination === "overview" || root.destination === "models" && !root.detailOpen
-                    text: root.tr("Agent")
-                    showLabel: false
+                    Accessible.name: root.tr("Agent")
+                    text: ""
+                    emptyText: root.tr("All agents")
                     dropdownWidth: Math.min(170, root.width * 0.48)
                     width: dropdownWidth
                     optionValues: ["", "codex", "claude"]
@@ -233,8 +234,9 @@ Item {
                     id: accountFilter
                     objectName: "aiAccountFilter"
                     visible: root.accounts.length > 0
-                    text: root.tr("Account")
-                    showLabel: false
+                    Accessible.name: root.tr("Account")
+                    text: ""
+                    emptyText: root.tr("All accounts")
                     dropdownWidth: Math.min(190, root.width * 0.48)
                     width: dropdownWidth
                     optionValues: root.accountChoices.map(item => item.id)

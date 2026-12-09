@@ -30,7 +30,7 @@ from store import archive_path, connect
 with connect(archive_path()) as db:
     ai_import.run(db, sys.argv[1])
     report = query(db, {"view": "overview", "kind": "all", "today": sys.argv[2]})
-print(json.dumps({key: report["current"][key] for key in ("sessions", "prompts", "responses", "responses_derived")}
+print(json.dumps({key: report["current"][key] for key in ("sessions", "prompts", "responses", "responses_derived", "cost")}
                  | {"tokens": report["current"]["tokens"]["total"], "models": len(report["models"])}))
 """
 
@@ -83,7 +83,8 @@ def main():
         if result.returncode or "AI_UI_PASS" not in log or errors:
             raise RuntimeError(f"AI UI check exited {result.returncode}\n{log[-10000:]}")
         print("PASS: AI tab, import on open, empty and loaded states, filters, neutral comparisons, calculated and unreported values,"
-              " agents and import status, model detail, accounts, assignment, bills, overlap error, deletion keeps usage, narrow layout")
+              " estimated API cost (zero, lower bound, unpriced, range, rates), agents and import status, model detail, accounts,"
+              " assignment, bill presets, VAT on/off and unchanged re-save, overlap error, deletion keeps usage, narrow layout")
         print("Expected:", json.dumps(json.loads(expected)))
 
 

@@ -35,8 +35,8 @@ Column {
         StyledText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: root.tr("Most used"); font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
         DDropdown {
             objectName: "aiModelRanking"
-            text: root.tr("Rank models by")
-            showLabel: false
+            Accessible.name: root.tr("Rank models by")
+            text: ""
             dropdownWidth: Math.min(150, Math.floor(root.width * 0.43))
             Layout.preferredWidth: dropdownWidth
             alignPopupRight: true
@@ -61,7 +61,7 @@ Column {
             objectName: "aiModelRow"
             width: root.width
             color: Theme.surfaceContainerHigh
-            border.color: Theme.withAlpha(Theme.outline, 0.32)
+            border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
             clickable: true
             pad: Theme.spacingM
             implicitHeight: rowContent.implicitHeight + pad * 2
@@ -99,28 +99,41 @@ Column {
                         StyledText { text: root.rankedTotal ? Ai.percent(row.fraction) : "—"; color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall }
                     }
                 }
+                // The ranked figure leads, with its comparison beside it as in Network lists; the other figure is secondary.
                 Column {
+                    Layout.maximumWidth: row.width * 0.55
                     spacing: Theme.spacingXS
-                    StyledText {
+                    Row {
+                        objectName: "aiModelRankedValue"
                         anchors.right: parent.right
-                        text: Ai.tokens(row.modelData.tokens.total) + " " + root.tr("tokens")
-                        color: root.rankBy === "tokens" ? Theme.surfaceText : Theme.surfaceVariantText
-                        font.pixelSize: Theme.fontSizeSmall
+                        spacing: Theme.spacingS
+                        StyledText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.rankBy === "tokens" ? Ai.tokens(row.modelData.tokens.total) + " " + root.tr("tokens")
+                                : Ai.count(row.modelData.responses) + " " + root.tr("responses")
+                            width: Math.min(implicitWidth, row.width * 0.55 - (modelBadge.visible ? modelBadge.width + Theme.spacingS : 0))
+                            color: Theme.surfaceText
+                            font.weight: Theme.fontWeightMedium
+                            elide: Text.ElideRight
+                        }
+                        DeltaBadge {
+                            id: modelBadge
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(singleLineWidth, row.width * 0.3)
+                            visible: root.period !== "all" && root.rankBy === "tokens"
+                            period: root.period
+                            delta: row.modelData.delta_tokens
+                            changeText: Ai.change(delta, true)
+                            increaseColor: root.increaseColor
+                            decreaseColor: root.decreaseColor
+                        }
                     }
                     StyledText {
                         anchors.right: parent.right
-                        text: Ai.count(row.modelData.responses) + " " + root.tr("responses")
-                        color: root.rankBy === "responses" ? Theme.surfaceText : Theme.surfaceVariantText
+                        text: root.rankBy === "tokens" ? Ai.count(row.modelData.responses) + " " + root.tr("responses")
+                            : Ai.tokens(row.modelData.tokens.total) + " " + root.tr("tokens")
+                        color: Theme.surfaceVariantText
                         font.pixelSize: Theme.fontSizeSmall
-                    }
-                    DeltaBadge {
-                        anchors.right: parent.right
-                        visible: root.period !== "all" && root.rankBy === "tokens"
-                        period: root.period
-                        delta: row.modelData.delta_tokens
-                        changeText: Ai.change(delta, true)
-                        increaseColor: root.increaseColor
-                        decreaseColor: root.decreaseColor
                     }
                 }
             }
@@ -132,22 +145,23 @@ Column {
         id: tiles
         width: parent.width
         visible: root.detail
-        columns: width >= 560 ? 3 : width >= 240 ? 2 : 1
+        columns: width >= 640 ? 4 : width >= 240 ? 2 : 1
         spacing: Theme.spacingM
         Repeater {
             model: [{id: "responses", label: "Responses", icon: "smart_toy"}, {id: "tokens", label: "Tokens", icon: "token"},
-                    {id: "sessions", label: "Sessions", icon: "forum"}]
+                    {id: "sessions", label: "Sessions", icon: "forum"}, {id: "cost", label: "API cost", icon: "payments"}]
             MetricTile {
                 required property var modelData
                 objectName: "aiModelMetric_" + modelData.id
                 width: Math.max(0, (tiles.width - (tiles.columns - 1) * tiles.spacing) / tiles.columns)
                 label: root.tr(modelData.label)
                 iconName: modelData.icon
-                value: modelData.id === "tokens" ? Ai.tokens(root.current.tokens?.total) : Ai.count(root.current[modelData.id])
+                value: modelData.id === "cost" ? (Ai.apiCost(root.current.cost) || "—")
+                    : modelData.id === "tokens" ? Ai.tokens(root.current.tokens?.total) : Ai.count(root.current[modelData.id])
                 metric: "ai"
                 period: root.period
                 delta: root.report?.deltas?.[modelData.id] ?? null
-                changeText: Ai.change(delta, modelData.id === "tokens")
+                changeText: modelData.id === "cost" ? Ai.costChange(delta) : Ai.change(delta, modelData.id === "tokens")
                 omitComparison: root.period === "all"
                 increaseColor: root.increaseColor
                 decreaseColor: root.decreaseColor
@@ -163,32 +177,44 @@ Column {
         footerLabel: root.tr(Ai.aggregation(root.report?.chart, root.period))
         minimumPlotHeight: width >= 430 ? 150 : 104
         strokeColor: Theme.surfaceText
-        color: "transparent"
-        border.color: Theme.withAlpha(Theme.outline, 0.32)
         metric: "ai"
         period: root.period
         live: root.live && root.detail
         scrollHost: root.scrollHost
         drillDown: false
-        measurementFormatter: value => root.chartMetric === "tokens" ? Ai.tokens(value) : Ai.count(value)
+        measurementFormatter: value => Ai.measure(value, root.chartMetric)
         buckets: root.detail ? Ai.chartBuckets(root.report?.chart, root.chartMetric) : []
         headerControl: DDropdown {
             objectName: "aiModelChartMetric"
-            text: root.tr("Chart metric")
-            showLabel: false
+            Accessible.name: root.tr("Chart metric")
+            text: ""
             width: Math.min(150, chart.width * 0.45)
             dropdownWidth: width
             alignPopupRight: true
-            optionValues: ["tokens", "responses"]
-            options: [root.tr("Tokens"), root.tr("Responses")]
+            optionValues: ["tokens", "responses", "cost"]
+            options: [root.tr("Tokens"), root.tr("Responses"), root.tr("API cost")]
             currentValue: root.chartMetric
             onValueChanged: value => root.chartMetric = value
         }
     }
-    AiTokenBreakdown {
+    // Cost beside tokens when there is room: both use the same shades per token type.
+    Grid {
+        id: usage
+        readonly property real cellWidth: (width - (columns - 1) * spacing) / columns
         width: parent.width
         visible: root.detail
-        tokens: root.current.tokens ?? null
-        derived: root.current.tokens_derived ?? null
+        columns: width >= 760 && (root.current.cost ?? null) !== null ? 2 : 1
+        spacing: Theme.spacingM
+        AiApiCost {
+            width: usage.cellWidth
+            visible: cost !== null
+            cost: root.current.cost ?? null
+            rates: root.report?.rates ?? null
+        }
+        AiTokenBreakdown {
+            width: usage.cellWidth
+            tokens: root.current.tokens ?? null
+            derived: root.current.tokens_derived ?? null
+        }
     }
 }

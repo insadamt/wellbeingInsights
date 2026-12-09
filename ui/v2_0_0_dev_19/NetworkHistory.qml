@@ -218,8 +218,8 @@ Column {
         StyledText { Layout.fillWidth: true; text: root.tr("Sessions"); font.weight: Theme.fontWeightMedium }
         DDropdown {
             objectName: "networkHistorySort"
-            text: root.tr("Sort sessions")
-            showLabel: false
+            Accessible.name: root.tr("Sort sessions")
+            text: ""
             dropdownWidth: Math.min(155, root.width * 0.52)
             Layout.preferredWidth: dropdownWidth
             optionValues: ["recent", "oldest", "duration"]

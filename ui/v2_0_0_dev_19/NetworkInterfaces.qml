@@ -69,7 +69,7 @@ Column {
             visible: root.virtual.length > 0
             width: parent.width
             color: Theme.surfaceContainerHigh
-            border.color: Theme.withAlpha(Theme.outline, 0.25)
+            border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
             clickable: root.query.trim() === "" && root.status === "all"
             implicitHeight: disclosureBody.implicitHeight + pad * 2
             Accessible.name: root.tr("Virtual interfaces") + ", " + virtualCount.text
@@ -160,7 +160,6 @@ Column {
                 footerLabel: root.period === "day" ? root.tr("Hourly") : ""
                 minimumPlotHeight: 125
                 strokeColor: Theme.surfaceText
-                color: "transparent"
                 metric: "network"
                 period: root.period
                 live: root.live

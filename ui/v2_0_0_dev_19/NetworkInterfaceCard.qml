@@ -15,7 +15,7 @@ DCard {
     readonly property string status: I18n.trFor("wellbeingInsights", Labels.status(link.status))
     readonly property string kind: I18n.trFor("wellbeingInsights", Labels.kind(link.kind))
     color: Theme.surfaceContainerHigh
-    border.color: Theme.withAlpha(Theme.outline, 0.25)
+    border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
     implicitHeight: content.implicitHeight + pad * 2
     Accessible.name: link.name + ", " + status + ", " + kind + ", " + Format.pair(link.rx, link.tx)
     Accessible.role: clickable ? Accessible.Button : Accessible.Pane

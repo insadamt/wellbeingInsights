@@ -1,5 +1,6 @@
-// Token categories of one filtered set. Unreported categories read "Not reported", never zero,
-// and the part calculated from older running totals is shown apart from recorded tokens.
+// Token categories of one filtered set; the estimated API cost of the same set is its own card
+// (AiApiCost.qml) using the same shades. Unreported categories read "Not reported", never zero, and
+// the part calculated from older running totals is shown apart from recorded tokens.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
@@ -22,7 +23,7 @@ DCard {
     ]
     readonly property color muted: Theme.surfaceVariantText
     color: Theme.surfaceContainerHigh
-    border.color: Theme.withAlpha(Theme.outline, 0.32)
+    border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
     implicitHeight: content.implicitHeight + pad * 2
 
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }

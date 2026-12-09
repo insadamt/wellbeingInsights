@@ -1,4 +1,4 @@
-"""AI Activity archive tables (schema 12): imported Codex and Claude Code usage, accounts and bills.
+"""AI Activity archive tables (schema 12, bill terms in 13): imported Codex and Claude Code usage, accounts and bills.
 
 Why: keeps per-copy parse results (`ai_events`) separate from the counted
 winner of each response or prompt key (`ai_records`), so reimports, compressed
@@ -6,7 +6,9 @@ or archived copies and forks never double count, and history survives after
 the agents delete their own logs. A Codex turn belongs to the earliest session
 containing it (`ai_turns`); its copies in later sessions are never counted. Accounts, activity periods and bills are
 manual records; usage rows never reference them, so deleting an account cannot
-delete usage. Depends only on SQLite.
+delete usage. Schema 13 adds nullable bill terms (plan preset and VAT snapshot);
+NULL means none was recorded, so bills saved before it keep their exact values.
+Depends only on SQLite.
 """
 
 PROVIDERS = ("codex", "claude")
@@ -19,6 +21,14 @@ MANUAL_TABLES = ("ai_bills", "ai_periods", "ai_accounts")
 IMPORTED_TABLES = ("ai_records", "ai_lineage")
 REBUILDABLE_TABLES = ("ai_turns", "ai_events", "ai_files")
 OWNER_WIDTH = 48
+# Columns added by schema 13, in both the table definition and the migration of schema-12 archives.
+BILL_TERMS = (
+    "preset TEXT CHECK(preset IS NULL OR length(preset) BETWEEN 1 AND 40)",
+    "tax_mode TEXT CHECK(tax_mode IS NULL OR tax_mode IN ('added','included'))",
+    "tax_rate_bp INTEGER CHECK(tax_rate_bp IS NULL OR tax_rate_bp BETWEEN 1 AND 10000)",
+    "tax_cents INTEGER CHECK(tax_cents IS NULL OR tax_cents BETWEEN 0 AND amount_cents)",
+)
+BILL_TERMS_MIGRATION = tuple(f"ALTER TABLE ai_bills ADD COLUMN {column}" for column in BILL_TERMS)
 
 _USAGE = """provider TEXT NOT NULL CHECK(provider IN ('codex','claude')),
        kind TEXT NOT NULL CHECK(kind IN ('response','prompt')), key TEXT NOT NULL,
@@ -58,6 +68,7 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS ai_bills(
        id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES ai_accounts(id) ON DELETE CASCADE,
        plan TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL CHECK(end>=start),
-       amount_cents INTEGER NOT NULL CHECK(amount_cents>=0), currency TEXT NOT NULL, payer TEXT NOT NULL)""",
+       amount_cents INTEGER NOT NULL CHECK(amount_cents>=0), currency TEXT NOT NULL, payer TEXT NOT NULL,
+       """ + ", ".join(BILL_TERMS) + ")",
     "CREATE INDEX IF NOT EXISTS ai_bills_account ON ai_bills(account_id,start)",
 )

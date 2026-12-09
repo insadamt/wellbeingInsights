@@ -22,7 +22,7 @@ from icons import asset_directory, decode_asset, encoded_assets, save_icon
 import ai_backup
 
 FORMAT = "wellbeingInsights"
-BACKUP_VERSION = 12
+BACKUP_VERSION = 13
 CATALOG_TABLES = {
     "identities": ("id", "name", "icon"),
     "sources": ("raw_id", "identity_id", "original_id", "name", "icon", "desktop_id", "component_id", "source", "edition"),
@@ -97,7 +97,7 @@ def backup(db, payload):
 
 
 def validated_backup(data):
-    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, BACKUP_VERSION):
+    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, BACKUP_VERSION):
         raise ValueError("Unsupported backup format or version")
     rows = data.get("days")
     meta = data.get("metadata")
@@ -205,7 +205,7 @@ def restore(db, payload):
                     restore_network(candidate, data.get("network"))
                 # Older backups have no AI Activity section; the live AI data is kept instead.
                 if data["version"] >= 12:
-                    ai_backup.restore(candidate, data.get("ai"))
+                    ai_backup.restore(candidate, data.get("ai"), data["version"])
                 else:
                     ai_backup.preserve(db, candidate)
                 ai_backup.next_generation(db, candidate)

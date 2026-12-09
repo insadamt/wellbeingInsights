@@ -1,4 +1,5 @@
 // Uses the native DMS list item for Network links, with the same compact geometry for report rows.
+// Traffic comparisons sit beside their amounts, like the connection list and Apps rows.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -91,12 +92,16 @@ Item {
     }
     Column {
         id: amounts
+        readonly property real numberWidth: Math.max(downLine.numberWidth, upLine.numberWidth)
+        readonly property real badgeWidth: Math.max(downLine.badgeWidth, upLine.badgeWidth)
+        readonly property real numberColumn: Math.min(numberWidth, width)
         anchors.right: parent.right
         anchors.rightMargin: Theme.spacingS
         anchors.verticalCenter: parent.verticalCenter
         width: Math.min(Math.max(root.value ? valueText.implicitWidth : 0,
                                  root.detail ? detailText.implicitWidth : 0,
-                                 root.showTrafficComparison ? Math.max(downBadge.singleLineWidth, upBadge.singleLineWidth) : 0), parent.width * 0.5)
+                                 root.showTrafficComparison ? numberWidth + (badgeWidth > 0 ? Theme.spacingS + badgeWidth : 0) : 0),
+                        parent.width * 0.5)
         spacing: Theme.spacingXS
         StyledText {
             id: valueText
@@ -108,44 +113,8 @@ Item {
             font.pixelSize: Theme.fontSizeSmall
             elide: Text.ElideRight
         }
-        StyledText {
-            width: parent.width
-            visible: root.showTrafficComparison
-            text: "↓ " + Format.bytes(root.traffic?.rx)
-            horizontalAlignment: Text.AlignRight
-            font.pixelSize: Theme.fontSizeSmall
-        }
-        DeltaBadge {
-            id: downBadge
-            anchors.right: parent.right
-            width: Math.min(singleLineWidth, parent.width)
-            visible: root.showTrafficComparison
-            delta: root.traffic?.delta_rx ?? null
-            changeText: Format.change(delta)
-            period: root.period
-            missingComparisonText: I18n.trFor("wellbeingInsights", "No baseline")
-            increaseColor: Theme.primary
-            decreaseColor: Theme.primary
-        }
-        StyledText {
-            width: parent.width
-            visible: root.showTrafficComparison
-            text: "↑ " + Format.bytes(root.traffic?.tx)
-            horizontalAlignment: Text.AlignRight
-            font.pixelSize: Theme.fontSizeSmall
-        }
-        DeltaBadge {
-            id: upBadge
-            anchors.right: parent.right
-            width: Math.min(singleLineWidth, parent.width)
-            visible: root.showTrafficComparison
-            delta: root.traffic?.delta_tx ?? null
-            changeText: Format.change(delta)
-            period: root.period
-            missingComparisonText: I18n.trFor("wellbeingInsights", "No baseline")
-            increaseColor: Theme.primary
-            decreaseColor: Theme.primary
-        }
+        TrafficLine { id: downLine; direction: "rx" }
+        TrafficLine { id: upLine; direction: "tx" }
         StyledText {
             id: detailText
             width: parent.width
@@ -155,6 +124,41 @@ Item {
             horizontalAlignment: Text.AlignRight
             font.pixelSize: Theme.fontSizeSmall
             elide: Text.ElideRight
+        }
+    }
+
+    // One direction's amount with its comparison beside it, laid out like the connection list:
+    // amounts share a right-aligned column so the badges line up.
+    component TrafficLine: Row {
+        id: line
+        required property string direction
+        readonly property real numberWidth: amount.implicitWidth
+        readonly property real badgeWidth: badge.singleLineWidth
+        objectName: "networkRowTrafficLine"
+        width: amounts.width
+        visible: root.showTrafficComparison
+        spacing: Theme.spacingS
+        StyledText {
+            id: amount
+            anchors.verticalCenter: parent.verticalCenter
+            width: amounts.numberColumn
+            text: (line.direction === "rx" ? "↓ " : "↑ ") + Format.bytes(root.traffic?.[line.direction])
+            color: root.actionable ? action.contentColor : Theme.surfaceText
+            horizontalAlignment: Text.AlignRight
+            font.pixelSize: Theme.fontSizeSmall
+            elide: Text.ElideRight
+        }
+        DeltaBadge {
+            id: badge
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(0, Math.min(singleLineWidth, line.width - amounts.numberColumn - line.spacing))
+            visible: width > 0
+            delta: root.traffic?.["delta_" + line.direction] ?? null
+            changeText: Format.change(delta)
+            period: root.period
+            missingComparisonText: I18n.trFor("wellbeingInsights", "No baseline")
+            increaseColor: Theme.primary
+            decreaseColor: Theme.primary
         }
     }
 }

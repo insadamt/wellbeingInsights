@@ -27,6 +27,7 @@ Column {
     readonly property var ranked: rankings.slice().sort((a, b) => (b[rankMetric] ?? 0) - (a[rankMetric] ?? 0)).slice(0, 20)
     readonly property color muted: Theme.surfaceVariantText
     readonly property color line: Theme.withAlpha(Theme.outline, 0.32)
+    readonly property color edge: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
     readonly property color panel: Theme.surfaceContainerHigh
     readonly property var rates: [
         { label: tr("Live"), values: report?.live },
@@ -47,7 +48,7 @@ Column {
         objectName: "networkTrafficSummary"
         width: parent.width
         color: root.panel
-        border.color: root.line
+        border.color: root.edge
         implicitHeight: summary.implicitHeight + pad * 2
 
         Column {
@@ -139,7 +140,7 @@ Column {
         objectName: "networkTransferSpeed"
         width: parent.width
         color: root.panel
-        border.color: root.line
+        border.color: root.edge
         implicitHeight: rateBody.implicitHeight + pad * 2
         Column {
             id: rateBody
@@ -189,8 +190,6 @@ Column {
         footerValue: recordedPoints > 0 ? root.tr("Peak") + " · " + Format.bytes(root.bucketPeak) : ""
         minimumPlotHeight: width >= 430 ? 150 : 104
         strokeColor: Theme.surfaceText
-        color: "transparent"
-        border.color: root.line
         metric: "network"
         period: root.period
         live: root.live
@@ -233,8 +232,8 @@ Column {
         Item { Layout.fillWidth: true }
         DDropdown {
             objectName: "networkRankingMetric"
-            text: root.tr("Rank networks by")
-            showLabel: false
+            Accessible.name: root.tr("Rank networks by")
+            text: ""
             dropdownWidth: Math.min(140, Math.floor(root.width * 0.43))
             Layout.preferredWidth: dropdownWidth
             options: root.names
@@ -258,7 +257,7 @@ Column {
             readonly property real fraction: root.rankedTotal > 0 ? (modelData[root.rankMetric] ?? 0) / root.rankedTotal : 0
             width: root.width
             color: root.panel
-            border.color: root.line
+            border.color: root.edge
             clickable: true
             pad: Theme.spacingM
             implicitHeight: rankContent.implicitHeight + pad * 2

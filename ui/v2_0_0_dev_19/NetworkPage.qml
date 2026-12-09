@@ -163,7 +163,7 @@ Item {
                         ? (root.report?.interfaces?.find(link => link.id === root.interfaceId)?.name ?? I18n.trFor("wellbeingInsights", "Interface"))
                         : I18n.trFor("wellbeingInsights", root.titles[root.destination] ?? "Network")
                     textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontSizeLarge + 3
+                    font.pixelSize: Theme.fontSizeLarge
                     font.weight: Theme.fontWeightMedium
                     elide: Text.ElideRight
                 }
@@ -181,8 +181,8 @@ Item {
                 DDropdown {
                     objectName: "digitalActivityNetworkHistoryScope"
                     visible: root.destination === "history"
-                    text: I18n.trFor("wellbeingInsights", "Network")
-                    showLabel: false
+                    Accessible.name: I18n.trFor("wellbeingInsights", "Network")
+                    text: ""
                     dropdownWidth: Math.min(182, root.width * 0.49)
                     Layout.preferredWidth: dropdownWidth
                     optionValues: root.historyScopes.map(scope => scope.key)
@@ -198,8 +198,8 @@ Item {
                 DDropdown {
                     objectName: "networkInterfaceStatus"
                     visible: root.destination === "interfaces" && root.interfaceId === ""
-                    text: I18n.trFor("wellbeingInsights", "Filter by link status")
-                    showLabel: false
+                    Accessible.name: I18n.trFor("wellbeingInsights", "Filter by link status")
+                    text: ""
                     dropdownWidth: Math.min(140, root.width * 0.41)
                     Layout.preferredWidth: dropdownWidth
                     optionValues: ["all", "up", "down", "absent", "unknown"]

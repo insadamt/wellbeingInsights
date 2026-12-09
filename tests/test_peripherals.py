@@ -187,7 +187,7 @@ class PeripheralArchiveTests(unittest.TestCase):
         self.assertEqual(upgraded.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(execute(upgraded, {"operation": "keyboard_query", "today": self.DATE})["current"]["total"], 17)
         self.assertEqual(upgraded.execute("SELECT COUNT(*) FROM device_hardware WHERE device IS NOT NULL").fetchone()[0], 2)
-        self.assertTrue(next(self.root.glob("before-schema-12-*")).is_file())
+        self.assertTrue(next(self.root.glob("before-schema-13-*")).is_file())
 
     def test_disconnected_unavailable_and_unknown_panel_dimensions(self):
         activity, (first, second), time = self.make_display_report()

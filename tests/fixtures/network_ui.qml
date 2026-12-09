@@ -107,6 +107,14 @@ ShellRoot {
                     root.expect(virtual?.label === "vpn-fixture", "Virtual interface did not expand");
                     const virtualDeltas = root.matching(virtual, item => item.objectName === "digitalActivityDeltaBadge" && item.visible);
                     root.expect(virtualDeltas.length === 2 && virtualDeltas.every(badge => badge.labelText === "No baseline"), "No baseline badges missing for the virtual link");
+                    const virtualLines = root.matching(virtual, item => item.objectName === "networkRowTrafficLine" && item.visible);
+                    virtualLines.forEach(line => line.forceLayout());
+                    root.expect(virtualLines.length === 2 && virtualLines.every(line => {
+                        const amount = line.children[0];
+                        const badge = root.named(line, "digitalActivityDeltaBadge");
+                        return badge.visible && badge.x >= amount.x + amount.width && Math.abs(badge.y + badge.height / 2 - amount.y - amount.height / 2) < 1
+                            && badge.x + badge.width <= line.width + 1;
+                    }), "Virtual link badges are not beside their traffic numbers");
                     disclosure.clicked();
                     const search = root.named(ui, "networkInterfaceSearch");
                     search.forceActiveFocus();

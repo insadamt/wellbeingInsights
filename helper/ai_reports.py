@@ -4,14 +4,17 @@ Why: every figure is computed from the counted records (`ai_records`) for the
 exact filtered set, so distinct sessions are correct for any period, agent,
 model or account, and are never summed from smaller periods. Calculated
 (derived) values are always returned separately from recorded ones, and token
-categories an agent does not report are null, never zero. Depends on
-periods.py, ai_accounts.py and the archive store.
+categories an agent does not report are null, never zero. The estimated API
+cost is priced from the same filtered records, per period, per chart bucket and
+against the previous period (its lower estimate). Depends on periods.py,
+ai_accounts.py, ai_pricing.py and the archive store.
 """
 
 import datetime as dt
 import json
 
 from ai_accounts import ALL, UNASSIGNED, account_clause
+import ai_pricing
 from ai_schema import PROVIDERS
 from periods import DAY, month_start, periods
 from store import metadata, parse_date
@@ -86,6 +89,37 @@ def totals(db, base, start, end):
             "tokens_derived": derived}
 
 
+def _cost_groups(db, base, start, end, bucket="''"):
+    clause, params = where(base, start, end)
+    return db.execute(f"""SELECT {bucket} AS bucket,provider,model,derived,{ai_pricing.band_sql()} AS band,
+                                   (input IS NULL OR cache_read IS NULL OR output IS NULL) AS missing_core,
+                                   (cache_write IS NULL) AS missing_write, COUNT(*) AS responses,
+                                   SUM(input) AS input, SUM(cache_read) AS cache_read,
+                                   SUM(cache_write) AS cache_write, SUM(output) AS output
+                            FROM ai_records WHERE kind='response' AND {clause}
+                            GROUP BY bucket,provider,model,derived,band,missing_core,missing_write""", params)
+
+
+def cost(db, base, start, end):
+    """Estimated API cost of the filtered responses, priced per model, prompt size and reported buckets."""
+    return ai_pricing.estimate(dict(row) for row in _cost_groups(db, base, start, end))
+
+
+def bucket_costs(db, base, start, end, expression):
+    """Lower estimate per chart bucket in micro-dollars; None where nothing in a bucket could be priced."""
+    grouped = {}
+    for row in _cost_groups(db, base, start, end, expression):
+        grouped.setdefault(row["bucket"], []).append(dict(row))
+    return {key: ai_pricing.estimate(rows)["low_micros"] for key, rows in grouped.items()}
+
+
+def cost_delta(current, previous):
+    """Change of the lower estimate; None when either period has nothing priced."""
+    if previous is None or current["low_micros"] is None or previous["low_micros"] is None:
+        return None
+    return delta(current["low_micros"], previous["low_micros"])
+
+
 def delta(current, previous):
     if previous is None:
         return None
@@ -126,8 +160,9 @@ def buckets(start, end, kind):
     return ("substr(day,1,4)" if yearly else "substr(day,1,7)"), keys
 
 
-def chart(db, base, start, end, kind, today, earliest, now_hour):
+def chart(db, base, start, end, kind, today, earliest, now_hour, priced=False):
     expression, keys = buckets(start, end, kind)
+    costs = bucket_costs(db, base, start, end, expression) if priced else {}
     clause, params = where(base, start, end)
     values = {row["bucket"]: dict(row) for row in db.execute(
         f"""SELECT {expression} AS bucket,
@@ -145,8 +180,12 @@ def chart(db, base, start, end, kind, today, earliest, now_hour):
         if kind == "day" and bucket_start == today and int(key) > now_hour:
             known = False
         row = values.get(key)
-        points.append({"date": date, "label": label, **{name: (row[name] or 0) if row else (0 if known else None)
-                       for name in ("sessions", "prompts", "responses", "responses_derived", "tokens", "tokens_derived")}})
+        point = {"date": date, "label": label, **{name: (row[name] or 0) if row else (0 if known else None)
+                 for name in ("sessions", "prompts", "responses", "responses_derived", "tokens", "tokens_derived")}}
+        if priced:
+            # Micro-dollars; a bucket whose responses all lack a published rate is a gap, not $0.
+            point["cost"] = costs[key] if key in costs else (0 if known else None)
+        points.append(point)
     return points
 
 
@@ -245,11 +284,16 @@ def build(db, request):
     result.update(period={"kind": kind, "start": str(start), "end": str(end)}, current=current,
                   deltas=comparisons(current, previous), has_history=earliest is not None,
                   coverage=coverage(db), filters={key: request.get(key, "") for key in ("provider", "account", "model")})
+    if view in ("overview", "model"):
+        current["cost"] = cost(db, base, start, finish)
+        result["deltas"]["cost"] = cost_delta(current["cost"], cost(db, base, *prior) if prior else None)
+    if view == "model":
+        result["rates"] = ai_pricing.rate_card(request.get("provider", ""), request.get("model", ""))
     if view in ("overview", "agents", "model"):
         now_hour = request.get("hour", dt.datetime.now().hour)
         if type(now_hour) is not int or not 0 <= now_hour <= 23:
             raise ValueError("Invalid hour")
-        result["chart"] = chart(db, base, start, end, kind, today, earliest, now_hour)
+        result["chart"] = chart(db, base, start, end, kind, today, earliest, now_hour, priced=view in ("overview", "model"))
     if view in ("overview", "agents"):
         result["agents"] = agents(db, request, start, finish, prior)
     if view in ("overview", "models"):

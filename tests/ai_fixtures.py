@@ -191,7 +191,7 @@ def human(session, stamp, uuid, prompt, text, origin=True, **extra):
     return row("user", session, stamp, uuid, **fields)
 
 
-def reply(session, stamp, uuid, request, usage_fields, model="claude-test", **extra):
+def reply(session, stamp, uuid, request, usage_fields, model="claude-sonnet-4-6", **extra):
     return row("assistant", session, stamp, uuid, requestId=request, effort="high",
                message={"id": "msg_" + request, "model": model, "role": "assistant",
                         "content": [{"type": "text", "text": f"{CANARY} answer"}], "usage": usage_fields}, **extra)
@@ -223,7 +223,7 @@ def build_claude(home):
         row("assistant", s1, "2026-12-01T09:00:11Z", "x1", message={"model": "<synthetic>", "usage": claude_usage(0, 0, 0, 0)}),
         human(s1, "2026-12-01T10:00:00Z", "u2", "p2", "second prompt"),
         reply(s1, "2026-12-01T10:00:05Z", "a4", "req_2", claude_usage(2, 200, 0, 10)),
-        {"type": "cost-state", "sessionId": s1, "modelUsage": {"claude-test": {"inputTokens": 5, "outputTokens": 50}}},
+        {"type": "cost-state", "sessionId": s1, "modelUsage": {"claude-sonnet-4-6": {"inputTokens": 5, "outputTokens": 50}}},
     ])
     write_lines(projects / s1 / "subagents" / "agent-a1.jsonl", [
         row("user", s1, "2026-12-01T09:30:00Z", "su1", isSidechain=True, agentId="a1", message={"content": "task"}),

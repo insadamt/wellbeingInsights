@@ -109,7 +109,7 @@ Column {
                 width: list.width
                 implicitHeight: content.implicitHeight + pad * 2
                 color: Theme.surfaceContainerHigh
-                border.color: Theme.withAlpha(Theme.outline, 0.25)
+                border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
                 Accessible.name: modelData.name + ", " + Format.pair(modelData.rx, modelData.tx)
                 Column {
                     id: content
@@ -203,8 +203,8 @@ Column {
             }
             DDropdown {
                 objectName: "networkConnectionSort"
-                text: root.tr("Sort networks")
-                showLabel: false
+                Accessible.name: root.tr("Sort networks")
+                text: ""
                 dropdownWidth: Math.min(138, list.width * 0.42)
                 Layout.preferredWidth: dropdownWidth
                 options: [root.tr("Received"), root.tr("Sent"), root.tr("Name")]

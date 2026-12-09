@@ -1,4 +1,5 @@
-// AI Activity overview: period totals with neutral comparisons, history by metric, agent split and tokens.
+// AI Activity overview: period totals and the estimated API cost as KPI tiles with neutral comparisons,
+// history by metric (cost included), agent split, cost and tokens.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
@@ -26,7 +27,8 @@ Column {
         {id: "sessions", label: "Sessions", icon: "forum"},
         {id: "prompts", label: "Prompts", icon: "chat"},
         {id: "responses", label: "Responses", icon: "smart_toy"},
-        {id: "tokens", label: "Tokens", icon: "token"}
+        {id: "tokens", label: "Tokens", icon: "token"},
+        {id: "cost", label: "API cost", icon: "payments"}
     ]
     readonly property var calculated: [
         (current.prompts_derived ?? 0) > 0 ? Ai.count(current.prompts_derived) + " " + tr("prompts") : "",
@@ -42,7 +44,7 @@ Column {
     Grid {
         id: tiles
         width: parent.width
-        columns: width >= 640 ? 4 : width >= 240 ? 2 : 1
+        columns: width >= 760 ? 5 : width >= 480 ? 3 : width >= 240 ? 2 : 1
         spacing: Theme.spacingM
         Repeater {
             model: root.metrics
@@ -52,11 +54,12 @@ Column {
                 width: Math.max(0, (tiles.width - (tiles.columns - 1) * tiles.spacing) / tiles.columns)
                 label: root.tr(modelData.label)
                 iconName: modelData.icon
-                value: modelData.id === "tokens" ? Ai.tokens(root.current.tokens?.total) : Ai.count(root.current[modelData.id])
+                value: modelData.id === "cost" ? (Ai.apiCost(root.current.cost) || "—")
+                    : modelData.id === "tokens" ? Ai.tokens(root.current.tokens?.total) : Ai.count(root.current[modelData.id])
                 metric: "ai"
                 period: root.period
                 delta: root.report?.deltas?.[modelData.id] ?? null
-                changeText: Ai.change(delta, modelData.id === "tokens")
+                changeText: modelData.id === "cost" ? Ai.costChange(delta) : Ai.change(delta, modelData.id === "tokens")
                 omitComparison: root.period === "all"
                 increaseColor: root.increaseColor
                 decreaseColor: root.decreaseColor
@@ -88,19 +91,17 @@ Column {
             + (root.chartMetric === "tokens" ? Ai.tokens(root.chartCalculated) : Ai.count(root.chartCalculated)) : ""
         minimumPlotHeight: width >= 430 ? 150 : 104
         strokeColor: Theme.surfaceText
-        color: "transparent"
-        border.color: Theme.withAlpha(Theme.outline, 0.32)
         metric: "ai"
         period: root.period
         live: root.live
         scrollHost: root.scrollHost
         drillDown: false
-        measurementFormatter: value => root.chartMetric === "tokens" ? Ai.tokens(value) : Ai.count(value)
+        measurementFormatter: value => Ai.measure(value, root.chartMetric)
         buckets: Ai.chartBuckets(root.report?.chart, root.chartMetric)
         headerControl: DDropdown {
             objectName: "aiChartMetric"
-            text: root.tr("Chart metric")
-            showLabel: false
+            Accessible.name: root.tr("Chart metric")
+            text: ""
             width: Math.min(150, chart.width * 0.45)
             dropdownWidth: width
             alignPopupRight: true
@@ -116,7 +117,7 @@ Column {
         width: parent.width
         visible: root.provider === ""
         color: Theme.surfaceContainerHigh
-        border.color: Theme.withAlpha(Theme.outline, 0.32)
+        border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
         implicitHeight: split.implicitHeight + pad * 2
         Column {
             id: split
@@ -177,10 +178,23 @@ Column {
         }
     }
 
-    AiTokenBreakdown {
+    // Cost beside tokens when there is room: both use the same shades per token type.
+    Grid {
+        id: usage
+        readonly property real cellWidth: (width - (columns - 1) * spacing) / columns
         width: parent.width
-        tokens: root.current.tokens ?? null
-        derived: root.current.tokens_derived ?? null
-        codexIncluded: root.provider !== "claude" && (root.codex?.responses ?? 0) > 0
+        columns: width >= 760 && (root.current.cost ?? null) !== null ? 2 : 1
+        spacing: Theme.spacingM
+        AiApiCost {
+            width: usage.cellWidth
+            visible: cost !== null
+            cost: root.current.cost ?? null
+        }
+        AiTokenBreakdown {
+            width: usage.cellWidth
+            tokens: root.current.tokens ?? null
+            derived: root.current.tokens_derived ?? null
+            codexIncluded: root.provider !== "claude" && (root.codex?.responses ?? 0) > 0
+        }
     }
 }

@@ -1,11 +1,13 @@
-"""AI Activity section of version-12 backups, restore validation, preservation and deletion.
+"""AI Activity section of version-12 and 13 backups, restore validation, preservation and deletion.
 
 Why: Claude Code deletes its own logs after 30 days, so imported records,
 lineage, accounts, periods and bills travel in backups. Per-file parse state
 is left out and rebuilt by the next import. Restoring an older backup keeps the
-live AI Activity data instead of erasing it. Every restore or deletion changes
-the import generation so a running importer stops instead of writing over it.
-Depends on ai_schema.py and ai_accounts.py.
+live AI Activity data instead of erasing it. Version 13 adds each bill's plan
+preset and VAT snapshot; version-12 bills restore with none recorded, never an
+inferred one. Every restore or deletion changes the import generation so a
+running importer stops instead of writing over it. Depends on ai_schema.py,
+ai_plans.py and ai_accounts.py.
 """
 
 import json
@@ -13,11 +15,14 @@ import re
 import time
 
 from ai_accounts import OPEN_END, overlaps
+from ai_plans import consistent
 from ai_schema import ACCOUNT_OWNERS, EVENT_COLUMNS, IMPORTED_TABLES, MANUAL_TABLES, PROVIDERS, REBUILDABLE_TABLES
 
 ACCOUNT_COLUMNS = ("id", "name", "owner", "created")
 PERIOD_COLUMNS = ("id", "account_id", "provider", "start", "end")
-BILL_COLUMNS = ("id", "account_id", "plan", "start", "end", "amount_cents", "currency", "payer")
+LEGACY_BILL_COLUMNS = ("id", "account_id", "plan", "start", "end", "amount_cents", "currency", "payer")
+BILL_COLUMNS = (*LEGACY_BILL_COLUMNS, "preset", "tax_mode", "tax_rate_bp", "tax_cents")
+PRESET = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 DIGEST = re.compile(r"[0-9a-f]{32}")
 
@@ -66,7 +71,7 @@ def valid_record(row):
             and record["derived"] in (0, 1))
 
 
-def restore(candidate, section):
+def restore(candidate, section, version):
     """Validate the AI section into the candidate archive; any defect rejects the whole restore."""
     if not isinstance(section, dict) or section.get("columns") != list(EVENT_COLUMNS):
         raise ValueError("Invalid AI Activity backup")
@@ -79,7 +84,8 @@ def restore(candidate, section):
         raise ValueError("Invalid AI Activity lineage")
     accounts = _rows(section.get("accounts"), ACCOUNT_COLUMNS)
     periods = _rows(section.get("periods"), PERIOD_COLUMNS)
-    bills = _rows(section.get("bills"), BILL_COLUMNS)
+    bills = _rows(section.get("bills"), BILL_COLUMNS if version >= 13 else LEGACY_BILL_COLUMNS)
+    bills = [{"preset": None, "tax_mode": None, "tax_rate_bp": None, "tax_cents": None, **row} for row in bills]
     _validate_manual(accounts, periods, bills)
     candidate.executemany(f"INSERT INTO ai_records({','.join(EVENT_COLUMNS)}) VALUES ({','.join('?' * len(EVENT_COLUMNS))})", records)
     candidate.executemany("INSERT INTO ai_lineage VALUES (?,?)", lineage)
@@ -114,7 +120,11 @@ def _validate_manual(accounts, periods, bills):
         if (not _text(row["id"], 32, DIGEST) or row["account_id"] not in ids or not _text(row["plan"], 80)
                 or not _text(row["start"], 10, DATE) or not _text(row["end"], 10, DATE) or row["end"] < row["start"]
                 or not _count(row["amount_cents"], False) or not _text(row["currency"], 3, re.compile("[A-Z]{3}"))
-                or not _text(row["payer"], 80) or overlaps(covered.setdefault(row["account_id"], []), row["start"], row["end"])):
+                or not _text(row["payer"], 80) or not (row["preset"] is None or _text(row["preset"], 40, PRESET))
+                or not (row["tax_rate_bp"] is None or type(row["tax_rate_bp"]) is int)
+                or not (row["tax_cents"] is None or _count(row["tax_cents"], False))
+                or not consistent(row["amount_cents"], row["tax_mode"], row["tax_rate_bp"], row["tax_cents"])
+                or overlaps(covered.setdefault(row["account_id"], []), row["start"], row["end"])):
             raise ValueError("Invalid AI bill backup")
         covered[row["account_id"]].append((row["start"], row["end"]))
 

@@ -1,7 +1,13 @@
 // One form for a manual account, an activity period or a dated bill. Checks input before saving;
 // the helper validates again and its message (for example an overlapping period) is shown here.
+// A bill can start from a plan preset of the account's agents (an editable USD web list price) and
+// record optional 20% VAT: added to a preset price, or taken out of a custom amount that already
+// includes it. Saved bills reopen with their stored amounts; nothing is repriced or renamed.
+// Dates come from AiDateRange (typed or picked); a preset also fills the end of its billing cycle,
+// and payers already used on bills are offered as one-click suggestions.
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
 import qs.Common
 import qs.DCommon.Widgets
 import "AiFormat.js" as Ai
@@ -12,27 +18,38 @@ DCard {
     property string kind: "account"
     property var draft: ({})
     property var accounts: []
+    property var presets: []
+    property string today: ""
+    property int vatBp: 2000
     property bool busy: false
     property string error: ""
     signal saved(string operation, var payload)
     signal cancelled()
     readonly property bool editing: !!draft?.id
-    readonly property string startError: kind !== "account" && !Ai.validDate(start.text.trim()) ? tr("Use YYYY-MM-DD") : ""
-    readonly property string endError: {
-        const text = end.text.trim();
-        if (kind === "account" || (kind === "period" && text === "")) return "";
-        if (!Ai.validDate(text)) return tr("Use YYYY-MM-DD");
-        return !startError && text < start.text.trim() ? tr("Ends before it starts") : "";
+    readonly property var providers: (accounts.find(item => item.id === draft?.account_id)?.periods ?? []).map(item => item.provider)
+    readonly property var presetChoices: presets.filter(item => providers.length === 0 || providers.includes(item.provider) || item.id === draft?.preset)
+    readonly property var preset: presets.find(item => item.id === presetChoice.currentValue) ?? null
+    property string vatMode: draft?.tax_mode ?? ""
+    property string autoPlan: ""
+    readonly property int entered: Ai.cents(amount.text)
+    readonly property var breakdown: Ai.vat(entered, vatMode, vatBp)
+    readonly property string vatLabel: (vatBp / 100) + "%"
+    readonly property string currencyCode: currency.text.trim().toUpperCase()
+    // Payers already named on bills, the account's own name first, for one-click entry.
+    readonly property var payerSuggestions: {
+        const own = accounts.find(item => item.id === draft?.account_id);
+        const names = (own ? [own.name] : []).concat(...accounts.map(item => item.bills.map(bill => bill.payer)));
+        return names.filter((value, index) => value && names.indexOf(value) === index).slice(0, 4);
     }
     readonly property bool valid: {
         if (kind === "account") return name.text.trim() !== "" && owner.currentValue !== "";
-        if (startError || endError) return false;
+        if (!dates.valid) return false;
         if (kind === "period") return accountChoice.currentValue !== "" && agent.currentValue !== "";
         return plan.text.trim() !== "" && payer.text.trim() !== "" && Ai.cents(amount.text) >= 0
             && /^[A-Z]{3}$/.test(currency.text.trim().toUpperCase());
     }
     color: Theme.surfaceContainerHigh
-    border.color: Theme.withAlpha(Theme.outline, 0.32)
+    border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
     implicitHeight: fields.implicitHeight + pad * 2
 
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
@@ -43,24 +60,62 @@ DCard {
             saved("ai_account_save", Object.assign(id, {name: name.text.trim(), owner: owner.currentValue}));
         else if (kind === "period")
             saved("ai_period_save", Object.assign(id, {account_id: accountChoice.currentValue, provider: agent.currentValue,
-                                                       start: start.text.trim(), end: end.text.trim() || null}));
+                                                       start: dates.startText, end: dates.endText || null}));
         else
-            saved("ai_bill_save", Object.assign(id, {account_id: draft.account_id, plan: plan.text.trim(), start: start.text.trim(),
-                                                     end: end.text.trim(), amount_cents: Ai.cents(amount.text),
-                                                     currency: currency.text.trim().toUpperCase(), payer: payer.text.trim()}));
+            saved("ai_bill_save", Object.assign(id, {account_id: draft.account_id, plan: plan.text.trim(), start: dates.startText,
+                                                     end: dates.endText, amount_cents: entered,
+                                                     currency: currency.text.trim().toUpperCase(), payer: payer.text.trim(),
+                                                     preset: presetChoice.currentValue || null, tax_mode: vatMode || null}));
     }
-    Component.onCompleted: (kind === "account" ? name : kind === "period" ? start : plan).forceActiveFocus()
+    function presetLabel(item) {
+        return item.plan + (item.formerly ? " (" + tr("formerly") + " " + item.formerly + ")" : "") + " · "
+            + Ai.money(item.amount_cents, item.currency) + " / " + tr(item.billing === "year" ? "year" : "month");
+    }
+    // A preset fills the price and currency; it fills the plan name only if the name was empty or
+    // came from another preset, so a typed or saved name (such as "Max 20x") is never replaced.
+    function applyPreset(value) {
+        if (vatMode !== "") vatMode = value !== "" ? "added" : "included";
+        const item = presets.find(entry => entry.id === value);
+        if (!item) return;
+        amount.text = (item.amount_cents / 100).toFixed(2);
+        currency.text = item.currency;
+        if (!editing) dates.followCycle(item.billing === "year" ? 12 : 1);
+        if (plan.text.trim() === "" || plan.text === autoPlan) {
+            plan.text = item.plan;
+            autoPlan = item.plan;
+        }
+    }
+    function handleEscape() { return dates.handleEscape(); }
+    Component.onCompleted: (kind === "account" ? name : kind === "period" ? accountChoice : plan).forceActiveFocus()
 
     Column {
         id: fields
         width: parent.width
         spacing: Theme.spacingM
-        StyledText {
+        RowLayout {
             width: parent.width
-            text: root.tr(({account: root.editing ? "Edit account" : "New account", period: root.editing ? "Edit activity period" : "Assign activity",
-                            bill: root.editing ? "Edit bill" : "New bill"})[root.kind])
-            font.weight: Theme.fontWeightMedium
-            elide: Text.ElideRight
+            spacing: Theme.spacingS
+            DIcon {
+                name: ({account: "manage_accounts", period: "date_range", bill: "receipt_long"})[root.kind]
+                size: Theme.iconSizeMedium
+                color: Theme.primary
+            }
+            StyledText {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: root.tr(({account: root.editing ? "Edit account" : "New account", period: root.editing ? "Edit activity period" : "Assign activity",
+                                bill: root.editing ? "Edit bill" : "New bill"})[root.kind])
+                font.pixelSize: Theme.fontSizeLarge
+                font.weight: Theme.fontWeightMedium
+                elide: Text.ElideRight
+            }
+            DActionButton {
+                iconName: "close"
+                tooltipText: root.tr("Cancel")
+                Accessible.name: tooltipText
+                enabled: !root.busy
+                onClicked: root.cancelled()
+            }
         }
         DTextField {
             id: name
@@ -110,6 +165,18 @@ DCard {
             currentValue: root.draft?.provider ?? "codex"
             onValueChanged: value => currentValue = value
         }
+        DDropdown {
+            id: presetChoice
+            objectName: "aiBillPreset"
+            visible: root.kind === "bill"
+            width: parent.width
+            dropdownWidth: width
+            text: root.tr("Plan price")
+            optionValues: [""].concat(root.presetChoices.map(item => item.id))
+            options: [root.tr("Custom amount")].concat(root.presetChoices.map(item => root.presetLabel(item)))
+            currentValue: root.presets.some(item => item.id === root.draft?.preset) ? root.draft.preset : ""
+            onValueChanged: value => { currentValue = value; root.applyPreset(value); }
+        }
         DTextField {
             id: plan
             objectName: "aiBillPlan"
@@ -121,36 +188,16 @@ DCard {
             enabled: !root.busy
             onAccepted: root.submit()
         }
-        Row {
+        AiDateRange {
+            id: dates
             visible: root.kind !== "account"
             width: parent.width
-            spacing: Theme.spacingS
-            DTextField {
-                id: start
-                objectName: "aiFormStart"
-                width: (parent.width - parent.spacing) / 2
-                labelText: root.tr("From")
-                placeholderText: "YYYY-MM-DD"
-                text: root.draft?.start ?? ""
-                maximumLength: 10
-                isError: text !== "" && root.startError !== ""
-                supportingText: isError ? root.startError : ""
-                enabled: !root.busy
-                onAccepted: root.submit()
-            }
-            DTextField {
-                id: end
-                objectName: "aiFormEnd"
-                width: (parent.width - parent.spacing) / 2
-                labelText: root.tr(root.kind === "period" ? "Until (empty: ongoing)" : "Until")
-                placeholderText: "YYYY-MM-DD"
-                text: root.draft?.end ?? ""
-                maximumLength: 10
-                isError: text !== "" && root.endError !== ""
-                supportingText: isError ? root.endError : ""
-                enabled: !root.busy
-                onAccepted: root.submit()
-            }
+            kind: root.kind === "bill" ? "bill" : "period"
+            today: root.today
+            initialStart: root.draft?.start ?? ""
+            initialEnd: root.draft?.end ?? ""
+            busy: root.busy
+            onAccepted: root.submit()
         }
         Row {
             visible: root.kind === "bill"
@@ -160,9 +207,11 @@ DCard {
                 id: amount
                 objectName: "aiBillAmount"
                 width: (parent.width - parent.spacing) * 0.62
-                labelText: root.tr("Amount")
+                labelText: root.tr(root.vatMode === "added" ? "Price before VAT" : root.vatMode === "included" ? "Amount incl. VAT" : "Amount")
                 placeholderText: "0.00"
-                text: root.draft?.amount_cents !== undefined ? (root.draft.amount_cents / 100).toFixed(2) : ""
+                // Reopens the amount as it was entered, so saving unchanged gives the same stored values.
+                text: root.draft?.amount_cents !== undefined
+                    ? ((root.draft.amount_cents - (root.draft.tax_mode === "added" ? root.draft.tax_cents : 0)) / 100).toFixed(2) : ""
                 maximumLength: 14
                 isError: text !== "" && Ai.cents(text) < 0
                 enabled: !root.busy
@@ -181,6 +230,34 @@ DCard {
                 onAccepted: root.submit()
             }
         }
+        DToggle {
+            objectName: "aiBillVat"
+            visible: root.kind === "bill"
+            width: parent.width
+            text: (root.vatMode || (presetChoice.currentValue !== "" ? "added" : "included")) === "added"
+                ? root.tr("Add") + " " + root.vatLabel + " " + root.tr("VAT") : root.tr("Amount includes") + " " + root.vatLabel + " " + root.tr("VAT")
+            checked: root.vatMode !== ""
+            enabled: !root.busy
+            onToggled: value => root.vatMode = value ? (presetChoice.currentValue !== "" ? "added" : "included") : ""
+        }
+        StyledText {
+            objectName: "aiBillVatBreakdown"
+            width: parent.width
+            visible: root.kind === "bill" && root.vatMode !== "" && root.entered >= 0
+            text: root.tr("Before VAT") + " " + Ai.money(root.breakdown.base, root.currencyCode) + " · " + root.tr("VAT") + " " + root.vatLabel + " "
+                + Ai.money(root.breakdown.tax, root.currencyCode) + " · " + root.tr("Total") + " " + Ai.money(root.breakdown.total, root.currencyCode)
+            color: Theme.surfaceVariantText
+            font.pixelSize: Theme.fontSizeSmall
+            wrapMode: Text.Wrap
+        }
+        StyledText {
+            width: parent.width
+            visible: root.kind === "bill" && root.preset !== null
+            text: root.tr("USD web list price checked") + " " + (root.preset?.verified ?? "") + "; " + root.tr("edit it to match your receipt.")
+            color: Theme.surfaceVariantText
+            font.pixelSize: Theme.fontSizeSmall
+            wrapMode: Text.Wrap
+        }
         DTextField {
             id: payer
             objectName: "aiBillPayer"
@@ -191,6 +268,25 @@ DCard {
             maximumLength: 80
             enabled: !root.busy
             onAccepted: root.submit()
+        }
+        Flow {
+            objectName: "aiPayerSuggestions"
+            visible: root.kind === "bill" && root.payerSuggestions.some(value => value !== payer.text.trim())
+            width: parent.width
+            spacing: Theme.spacingXS
+            Repeater {
+                model: root.payerSuggestions
+                DButton {
+                    required property string modelData
+                    visible: modelData !== payer.text.trim()
+                    buttonHeight: Theme.buttonHeightXS
+                    variant: "tonal"
+                    iconName: "person"
+                    text: modelData
+                    enabled: !root.busy
+                    onClicked: payer.text = modelData
+                }
+            }
         }
         StyledText {
             width: parent.width
@@ -208,9 +304,10 @@ DCard {
             color: Theme.error
             wrapMode: Text.Wrap
         }
-        Flow {
+        RowLayout {
             width: parent.width
             spacing: Theme.spacingS
+            Item { Layout.fillWidth: true }
             DButton {
                 objectName: "aiFormCancel"
                 variant: "text"

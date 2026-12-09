@@ -1,4 +1,4 @@
-"""AI Activity Phase 4: manual accounts, activity periods, bills, backup v12, restore and deletion.
+"""AI Activity Phase 4: manual accounts, activity periods, bills, backups v12/v13, restore and deletion.
 
 Why: one active account per agent per day, unknown attribution stays
 Unassigned, deleting an account never deletes usage, and AI history survives
@@ -110,7 +110,7 @@ class AiBackups(AccountFixture):
         backup(self.db, {"path": self.path("backup.json")})
         text = Path(self.path("backup.json")).read_text()
         self.assertNotIn(fx.CANARY, text)
-        self.assertEqual(json.loads(text)["version"], 12)
+        self.assertEqual(json.loads(text)["version"], 13)
         clear_archive(self.db, "2026-12-05")
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM ai_records").fetchone()[0], 0)
         for path in (self.home / ".claude").rglob("*.jsonl"):
