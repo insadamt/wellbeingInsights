@@ -51,7 +51,7 @@ def main():
         # Keep deterministic seeded link data and use the actual QML companion lifecycle.
         (root / "Plugin/helper/network_client.py").write_text("import time\nprint('sample', flush=True)\ntime.sleep(30)\n")
         env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QSG_RHI_BACKEND": "software",
-               "PYTHONPATH": str(plugin / "helper")}
+               "PYTHONPATH": str(plugin / "helper"), "DIGITAL_ACTIVITY_NOW_HOUR": "23"}
         for name in ("runtime", "state", "config", "cache"):
             (root / name).mkdir(mode=0o700)
             env["XDG_" + name.upper() + ("_DIR" if name == "runtime" else "_HOME")] = str(root / name)

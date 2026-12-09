@@ -1,9 +1,10 @@
-"""Period reports and paged canonical-app statistics; depends on indexed aggregates, snapshots, and the permanent catalog."""
+"""Period reports and paged canonical-app statistics, paced against the same elapsed days of the previous period; depends on indexed aggregates, snapshots, pacing and the permanent catalog."""
 import datetime as dt
 
 from activity import SCREEN_TIME, metric_for
 from catalog import app_info, resolve_id, selected_identities, membership_signature
-from periods import DAY, month_start, periods
+from pacing import bucket_sql, comparison_basis, current_hour, grouped, range_sql, trend_entries, trend_windows
+from periods import DAY, periods
 from snapshots import aggregate, totals_sql
 from store import day_counters, metadata, parse_date
 from app_search import search_filter, source_search_fields
@@ -24,17 +25,35 @@ def context(db, payload):
     metric = metric_for(payload)
     coverage = "days WHERE observed=1" if metric == SCREEN_TIME else "activity_days"
     earliest = db.execute(f"SELECT MIN(date) FROM {coverage}").fetchone()[0]
-    if earliest:
-        earliest = min(earliest, str(today))
-    return today, first_day, periods(payload, today, earliest)
+    period = periods(payload, today, min(earliest, str(today)) if earliest else earliest)
+    # Wellbeing keeps daily totals only, so pacing can cut whole days but never the current hour.
+    basis = comparison_basis(*period, today, current_hour(payload, today), hourly=False)
+    return today, first_day, period, basis, earliest
+
+
+def prior_kind(kind, basis):
+    """A cut window is no calendar period, so it must not read or create a completed-period snapshot."""
+    return "custom" if basis.mode == "elapsed" else kind
+
+
+def trend(db, kind, start, today, metric, earliest):
+    """Full totals of the selected metric for the seven periods ending with the selected one, in one grouped query."""
+    windows = trend_windows(kind, start)
+    if not windows:
+        return []
+    case, dates = bucket_sql("date", windows), range_sql("date", windows, today)
+    column, table = ("active", "days") if metric == SCREEN_TIME else (metric, "activity_days")
+    # App usage is left out: summing daily_apps over seven years would bypass the snapshot cache.
+    rows = grouped(db, f"SELECT {case},SUM({column}) FROM {table} WHERE {dates} GROUP BY 1", (), ("total",))
+    return trend_entries(windows, rows, {"total": 0}, earliest)
 
 
 def app_page(db, payload, available=None, total=None, observed=None):
-    today, first_day, (kind, start, end, prior_start, prior_end) = context(db, payload)
+    today, first_day, (kind, start, end, _, _), basis, _ = context(db, payload)
     direct = payload.get("_direct", False)
     metric = metric_for(payload)
     current, args = totals_sql(db, kind, start, end, today, first_day, direct, metric)
-    previous, prior_args = totals_sql(db, kind, prior_start, prior_end, today, first_day, direct, metric)
+    previous, prior_args = totals_sql(db, prior_kind(kind, basis), basis.start, basis.end, today, first_day, direct, metric)
     prefix = f"WITH current AS ({current}),previous AS ({previous}),ids AS (SELECT app_id FROM current UNION SELECT app_id FROM previous) "
     selection = "FROM ids JOIN identities i ON i.id=ids.app_id LEFT JOIN current c ON c.app_id=ids.app_id LEFT JOIN previous p ON p.app_id=ids.app_id WHERE 1"
     selection += search_filter(db, payload.get("search", ""))
@@ -59,11 +78,13 @@ def app_page(db, payload, available=None, total=None, observed=None):
         apps.append({**app_info(db, row["app_id"]), "seconds": row["seconds"], "observed": observed or metric == SCREEN_TIME,
                      "share": row["seconds"] / total * 100 if total else 0,
                      "delta": delta(row["seconds"], row["prior"], available)})
-    return {"apps": apps, "total": count, "offset": offset, "request_token": payload.get("request_token")}
+    return {"apps": apps, "total": count, "offset": offset, "comparison_basis": basis.payload(),
+            "request_token": payload.get("request_token")}
 
 
 def query(db, payload, app_id=None):
-    today, first_day, (kind, start, end, prior_start, prior_end) = context(db, payload)
+    today, first_day, (kind, start, end, _, _), basis, earliest = context(db, payload)
+    prior_start, prior_end, before = basis.start, basis.end, prior_kind(kind, basis)
     identity = resolve_id(db, app_id) if app_id is not None else None
     direct = payload.get("_direct", False)
     metric = metric_for(payload)
@@ -74,11 +95,11 @@ def query(db, payload, app_id=None):
         monthly = kind == "year" or kind in ("all", "custom") and (end - start).days + 1 > 92
         from aggregates import direct as source_aggregate
         current = source_aggregate(db, start, end, today, identity, monthly, source_id, metric)
-        previous_monthly = kind == "year" or kind in ("all", "custom") and prior_start is not None and (prior_end - prior_start).days + 1 > 92
+        previous_monthly = before == "year" or before in ("all", "custom") and prior_start is not None and (prior_end - prior_start).days + 1 > 92
         previous = source_aggregate(db, prior_start, prior_end, today, identity, previous_monthly, source_id, metric) if prior_start else None
     else:
         current = aggregate(db, start, end, today, identity, kind, first_day, direct, metric)
-        previous = aggregate(db, prior_start, prior_end, today, identity, kind, first_day, direct, metric)
+        previous = aggregate(db, prior_start, prior_end, today, identity, before, first_day, direct, metric)
     available = bool(current["observed_days"] and previous and previous["observed_days"])
     reason = ("all_time" if previous is None else "no_current_records" if not current["observed_days"]
               else "no_previous_records" if not previous["observed_days"]
@@ -88,14 +109,15 @@ def query(db, payload, app_id=None):
                   "previous_observed_days": previous["observed_days"] if previous else 0,
                   "previous_calendar_days": previous["calendar_days"] if previous else 0}
     if app_id is None and metric == SCREEN_TIME:
-        for value, period_start, period_end in ((current, start, end), (previous, prior_start, prior_end)):
+        for value, period_kind, period_start, period_end in ((current, kind, start, end), (previous, before, prior_start, prior_end)):
             if value is not None:
-                sql, args = totals_sql(db, kind, period_start, period_end, today, first_day, direct, metric)
+                sql, args = totals_sql(db, period_kind, period_start, period_end, today, first_day, direct, metric)
                 value["app_usage"] = db.execute("SELECT COALESCE(SUM(seconds),0) FROM (" + sql + ")", args).fetchone()[0]
     chart = current.pop("chart")
     if previous:
         previous.pop("chart")
     result = {"period": kind, "metric": metric, "current": current, "previous": previous, "comparison": comparison,
+              "comparison_basis": basis.payload(),
               "total_delta": delta(current["total"], previous["total"] if previous else 0, available),
               "average_delta": delta(current["average"], previous["average"] if previous else 0, available),
               "apps": [], "apps_total": 0, "chart": chart,
@@ -105,7 +127,7 @@ def query(db, payload, app_id=None):
         result["app_usage_delta"] = delta(current["app_usage"], previous["app_usage"] if previous else 0, available)
     if app_id is None and not payload.get("_omit_apps"):
         page = app_page(db, payload, available, current["total"], current["observed_days"] > 0)
-        result.update(apps=page["apps"], apps_total=page["total"])
+        result.update(apps=page["apps"], apps_total=page["total"], trend=trend(db, kind, start, today, metric, earliest))
     if metric == SCREEN_TIME and payload.get("live_basis") and app_id is None and start == end == today:
         result["live_basis"] = today_basis(db, str(today))
     return result

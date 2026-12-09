@@ -1,10 +1,11 @@
-"""Report screen durations, cursor metrics, usage distribution, and per-panel heatmaps."""
+"""Report screen durations, cursor metrics, usage distribution, and per-panel heatmaps, paced to the same hour of the previous period."""
 
 import json
 
 from device_presence import status_for
 from device_store import opaque
-from peripheral_reports import bounds, bucket, comparison, series, window
+from pacing import grouped, hour_cut
+from peripheral_reports import bounds, bucket, comparison, series, trend, trend_scope, window
 from screen_geometry import COLUMNS, ROWS
 
 DURATION_METRICS = {"connected": "connected_ms", "on": "on_ms", "focused": "focused_ms",
@@ -37,6 +38,17 @@ def summarize(db, predicate, args, start, end):
                            (*args, str(start), str(end))).fetchone())
 
 
+def period_trend(db, predicate, args, kind, start, request, earliest):
+    """Full totals of every reported metric for the seven periods ending with the selected one."""
+    scope = trend_scope(kind, start, request)
+    if scope is None:
+        return []
+    windows, case, dates = scope
+    rows = grouped(db, f"SELECT {case}," + ",".join(METRICS.values()) + f" FROM {SOURCE} WHERE {predicate} AND {dates} GROUP BY 1",
+                   args, tuple(METRICS))
+    return trend(windows, rows, METRICS, earliest)
+
+
 def heatmap(db, identifier, start, end):
     values = db.execute("""SELECT cell,SUM(click),SUM(movement),SUM(presence) FROM screen_grid
                            WHERE source=? AND date BETWEEN ? AND ? GROUP BY cell""", (identifier, str(start), str(end)))
@@ -57,9 +69,10 @@ def query(db, request):
     distribution = request.get("distribution", "active")
     if metric not in METRICS or distribution not in METRICS:
         raise ValueError("Unknown screen metric")
-    kind, start, end, before, before_end = bounds(db, request, SOURCE, predicate, args)
+    kind, start, end, basis, earliest = bounds(db, request, SOURCE, predicate, args)
     current = summarize(db, predicate, args, start, end)
-    previous = summarize(db, predicate, args, before, before_end) if before else None
+    prior_predicate = predicate + hour_cut(basis, "p.date", "p.hour")
+    previous = summarize(db, prior_predicate, args, basis.start, basis.end) if basis.start else None
     dates = (str(start), str(end))
     available = screens(db, request)
     visible = [item for item in available if not device or device in (item["id"], item["device"])]
@@ -81,8 +94,9 @@ def query(db, request):
         if item_status == "connected" or (item_status == "unavailable" and saved["status"] == "disconnected"):
             saved["status"] = item_status
     return {"current": window(start, end), "metrics": current, "previous": previous,
-            "delta": comparison(current, previous), "timeline": series(values, start, end, kind),
-            "devices": list(devices.values()), "screens": visible, "heatmap_screen": heatmap_screen, "grid": grid,
+            "delta": comparison(current, previous), "comparison_basis": basis.payload(),
+            "trend": period_trend(db, predicate, args, kind, start, request, earliest),
+            "timeline": series(values, start, end, kind), "devices": list(devices.values()), "screens": visible, "heatmap_screen": heatmap_screen, "grid": grid,
             "distribution": [{"id": item["id"], "name": item["name"], "connector": item["connector"],
                               "value": display_totals.get(item["id"])} for item in available],
             "request_token": request.get("request_token")}

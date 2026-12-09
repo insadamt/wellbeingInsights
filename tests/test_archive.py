@@ -124,22 +124,27 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(result["total_delta"], {"seconds": -2700, "percent": -75.0})
         self.assertEqual(result["apps"][0]["delta"], result["total_delta"])
 
-    def test_month_uses_full_previous_month_and_elapsed_average(self):
+    def test_month_in_progress_uses_same_elapsed_days_and_elapsed_average(self):
         for day in range(1, 31):
             self.import_day(date=f"2026-10-{day:02d}", active=0)
         for day in range(1, 15):
             self.import_day(date=f"2026-11-{day:02d}", active=0)
+        self.import_day(date="2026-10-15", active=1200)
         self.import_day(date="2026-10-31", active=3100)
         self.import_day(active=1500)
         result = self.report(kind="month")
-        self.assertEqual(result["previous"]["end"], "2026-10-31")
+        self.assertEqual(result["previous"]["end"], "2026-10-15")
         self.assertEqual(result["current"]["calendar_days"], 15)
         self.assertEqual(result["current"]["average"], 100)
-        self.assertEqual(result["previous"]["average"], 100)
-        self.assertEqual(result["total_delta"]["seconds"], -1600)
+        self.assertEqual(result["previous"]["average"], 80)
+        self.assertEqual(result["total_delta"]["seconds"], 300)
+        completed = self.report(kind="month", anchor="2026-11-01", today="2026-12-02")
+        self.assertEqual(completed["previous"]["end"], "2026-10-31")
+        self.assertEqual(completed["total_delta"]["seconds"], 1500 - 4300)
+        self.assertEqual(completed["comparison_basis"]["mode"], "full")
 
     def test_gaps_compare_recorded_totals(self):
-        self.import_day(date="2026-10-31", active=3100)
+        self.import_day(date="2026-10-10", active=3100)
         self.import_day(active=1500)
         result = self.report(kind="month")
         self.assertEqual(result["current"]["total"], 1500)

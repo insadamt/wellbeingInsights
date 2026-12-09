@@ -1,9 +1,10 @@
-"""Report keyboard activity by period and physical/group identity using indexed hourly aggregates."""
+"""Report keyboard activity by period and physical/group identity using indexed hourly aggregates, paced to the same hour of the previous period; depends on pacing.py."""
 
 import datetime as dt
 
 from device_presence import observations_available, status_for
 from device_store import opaque
+from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, range_sql, trend_entries, trend_windows
 from periods import periods
 from store import parse_date
 
@@ -92,6 +93,24 @@ def timeline(current, start, end, kind):
             for key in [str(start + dt.timedelta(days=offset))]]
 
 
+TREND_TABLES = {"presses": ("keyboard_counts", "presses"), "repeats": ("keyboard_repeats", "repeats"),
+                "holds": ("keyboard_holds", "holds")}
+
+
+def period_trend(db, kind, start, today, selected, earliest):
+    """Full key, repeat and hold totals of the seven periods ending with the selected one, for the same devices."""
+    windows = trend_windows(kind, start)
+    if not windows:
+        return []
+    case, dates = bucket_sql("date", windows), range_sql("date", windows, today)
+    rows = {}
+    for key, (table, column) in TREND_TABLES.items():
+        for index, values in grouped(db, f"SELECT {case},SUM({column}) FROM {table} WHERE {dates}" + selected[0]
+                                     + " GROUP BY 1", selected[1], (key,)).items():
+            rows.setdefault(index, {}).update(values)
+    return trend_entries(windows, rows, dict.fromkeys(TREND_TABLES, 0), earliest)
+
+
 def query(db, request):
     device = request.get("device", "")
     excluded = {opaque(source) for source in request.get("excluded_devices", [])}
@@ -119,16 +138,21 @@ def query(db, request):
     earliest = db.execute(f"SELECT MIN(date) FROM {tables[0]} WHERE 1" + selected[0], selected[1]).fetchone()[0]
     today = parse_date(request["today"])
     kind, start, end, before, before_end = periods(request, today, earliest)
+    basis = comparison_basis(kind, start, end, before, before_end, today, current_hour(request, today), hourly=True)
     trend = "hour" if kind == "day" else "date"
     if (end - start).days > 366:
         trend = "substr(date,1,4)" if (end.year - start.year) > 30 else "substr(date,1,7)"
     current = summarize(db, start, end, selected, tables, trend)
-    previous = summarize(db, before, before_end, selected, tables) if before else None
+    prior_selection = (selected[0] + hour_cut(basis), selected[1])
+    previous = summarize(db, basis.start, basis.end, prior_selection, tables) if basis.start else None
     delta = None
     if current["observed_days"] and previous and previous["observed_days"]:
         difference = current["total"] - previous["total"]
         delta = {"value": difference,
                  "percent": difference / previous["total"] * 100 if previous["total"] else None}
-    return {"current": current, "previous": previous, "delta": delta, "device": device, "keyboard_metric": metric,
+    first_recorded = db.execute("SELECT MIN(date) FROM keyboard_hours WHERE 1" + selected[0], selected[1]).fetchone()[0]
+    return {"current": current, "previous": previous, "delta": delta, "comparison_basis": basis.payload(),
+            "trend": period_trend(db, kind, start, today, selected, first_recorded),
+            "device": device, "keyboard_metric": metric,
             "timeline": timeline(current, start, end, kind), "devices": saved_keyboards(db, request.get("session")) if registered_only else device_catalog(db, excluded),
             "request_token": request.get("request_token")}

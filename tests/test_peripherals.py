@@ -103,6 +103,26 @@ class PeripheralArchiveTests(unittest.TestCase):
         self.assertEqual(stats["right"], 0.5)
         self.assertEqual(self.request("pointing_query", device=pad)["settings"], [])
 
+    def test_pointing_paces_today_and_trends_follow_the_device(self):
+        mouse, pad = self.save_devices()
+        self.request("keyboard_record", sequence=1, devices=[], pointing=self.pointer_data())
+        early = self.request("pointing_query", device=mouse, now_hour=9)
+        self.assertEqual(early["comparison_basis"], {"mode": "elapsed", "prior_start": self.PREVIOUS,
+                                                     "prior_end": self.PREVIOUS, "until_hour": 9})
+        self.assertIsNone(early["previous"]["clicks"])
+        self.assertNotIn("clicks", early["delta"])
+        paced = self.request("pointing_query", device=mouse, now_hour=10)
+        self.assertEqual((paced["previous"]["clicks"], paced["delta"]["clicks"]["value"]), (1, 2))
+        self.assertEqual(paced["button_delta"][272]["value"], 1)
+        trend = paced["trend"]
+        self.assertEqual([entry["end"] for entry in trend][-2:], [self.PREVIOUS, self.DATE])
+        self.assertEqual([entry["values"]["clicks"] for entry in trend], [0] * 5 + [1, 3])
+        self.assertEqual(trend[-1]["values"]["sessions"], paced["metrics"]["sessions"])
+        self.assertEqual(set(trend[-1]["values"]), set(paced["metrics"]))
+        pad_trend = self.request("pointing_query", device=pad)["trend"]
+        self.assertEqual([entry["values"]["clicks"] for entry in pad_trend][-2:], [0, 0])
+        self.assertEqual([entry["observed"] for entry in pad_trend][-2:], [False, True])
+
     def make_display_report(self):
         # The rotated panel has a 200 mm physical span for its 100 logical horizontal pixels.
         a = Output("41", "Panel A", "serial:A", 0, 0, 100, 100, 100, 100, 100, 100, 60, 1, 0, True, False)
@@ -145,6 +165,8 @@ class PeripheralArchiveTests(unittest.TestCase):
         self.assertAlmostEqual(sum(screen["grid"]["movement"]), screen["metrics"]["pixels"])
         self.assertEqual(sum(screen["grid"]["presence"]), 2)
         self.assertEqual(screen["distribution"][0]["value"], 10)
+        self.assertEqual(screen["trend"][-1]["values"], screen["metrics"])
+        self.assertEqual(screen["comparison_basis"]["mode"], "elapsed")
         self.assertEqual(self.request("pointing_query", device=mouse)["metrics"]["clicks"], 3)
         detected = self.request("device_catalog")["detections"]
         self.assertIn("A", [item.get("connector") for item in detected])

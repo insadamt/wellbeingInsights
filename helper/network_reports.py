@@ -1,4 +1,9 @@
-"""Period reports and reversible Wi-Fi groups for the Digital Activity archive."""
+"""Period reports and reversible Wi-Fi groups for the Digital Activity archive.
+
+Why: hourly traffic (overview, interfaces) is compared with the previous period
+up to the same hour, while per-connection traffic is kept per day and so is
+compared up to the same day. Depends on pacing.py, periods.py and the store.
+"""
 
 import datetime as dt
 import json
@@ -7,6 +12,7 @@ import uuid
 
 from network_record import STALE_MS
 from network_schema import GROUP_ICONS, safe_label, valid_id
+from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, range_sql, trend_entries, trend_windows
 from periods import DAY, month_start, periods
 from store import parse_date
 
@@ -19,10 +25,10 @@ PAGE_SIZE = 30
 VIEWS = ("overview", "interfaces", "connections", "history")
 
 
-def totals(db, start, end):
-    return dict(db.execute("""SELECT SUM(rx) AS rx,SUM(tx) AS tx,SUM(observed_ms) AS observed_ms,
+def totals(db, start, end, cut=""):
+    return dict(db.execute(f"""SELECT SUM(rx) AS rx,SUM(tx) AS tx,SUM(observed_ms) AS observed_ms,
                               MAX(peak_rx) AS peak_rx,MAX(peak_tx) AS peak_tx
-                              FROM network_hours WHERE day BETWEEN ? AND ?""", (str(start), str(end))).fetchone())
+                              FROM network_hours WHERE day BETWEEN ? AND ?{cut}""", (str(start), str(end))).fetchone())
 
 
 def delta(current, previous):
@@ -83,12 +89,12 @@ def traffic_sums(entries):
     return result
 
 
-def interface_baselines(db, prior_start, prior_end):
-    if prior_start is None:
+def interface_baselines(db, basis):
+    if basis is None or basis.start is None:
         return {}
-    return {row["interface_id"]: dict(row) for row in db.execute("""
+    return {row["interface_id"]: dict(row) for row in db.execute(f"""
         SELECT interface_id,SUM(rx) AS rx,SUM(tx) AS tx FROM network_interface_hours
-        WHERE day BETWEEN ? AND ? GROUP BY interface_id""", (str(prior_start), str(prior_end)))}
+        WHERE day BETWEEN ? AND ?{hour_cut(basis, "day")} GROUP BY interface_id""", (str(basis.start), str(basis.end)))}
 
 
 def network_baselines(db, prior_start, prior_end):
@@ -100,8 +106,8 @@ def network_baselines(db, prior_start, prior_end):
         WHERE d.day BETWEEN ? AND ? GROUP BY s.network_id""", (str(prior_start), str(prior_end)))}
 
 
-def interfaces(db, start, end, live, prior_start=None, prior_end=None):
-    previous = interface_baselines(db, prior_start, prior_end)
+def interfaces(db, start, end, live, basis=None):
+    previous = interface_baselines(db, basis)
     result = []
     for row in db.execute("""SELECT i.*,t.rx,t.tx FROM network_interfaces i LEFT JOIN
                              (SELECT interface_id,SUM(rx) AS rx,SUM(tx) AS tx FROM network_interface_hours
@@ -164,7 +170,7 @@ def history_scope(request):
     raise ValueError("Unknown Network history scope")
 
 
-def history(db, request, start, end, live, today, prior_start, prior_end):
+def history(db, request, start, end, live, today, basis):
     scope, args = history_scope(request)
     selected = f"""WITH sessions AS (
         SELECT s.*,i.name AS interface,n.name AS name,SUM(d.duration_ms) AS duration_ms,SUM(d.rx) AS rx,SUM(d.tx) AS tx
@@ -183,7 +189,7 @@ def history(db, request, start, end, live, today, prior_start, prior_end):
             FROM sessions""", (*params(first, last), str(first), str(last))).fetchone())
 
     summary = summarize(start, end)
-    previous = summarize(prior_start, prior_end) if prior_start else {}
+    previous = summarize(basis.start, basis.end) if basis.start else {}
     comparisons = {key: delta(value, previous.get(key)) if previous.get("sessions") else None
                    for key, value in summary.items()}
     page = request.get("page", 0)
@@ -208,6 +214,31 @@ def history(db, request, start, end, live, today, prior_start, prior_end):
     return {"summary": summary, "comparisons": comparisons, "current_sessions": current,
             "sessions": sessions, "timeline_count": timeline_count, "page": page, "page_size": PAGE_SIZE}
 
+def period_trend(db, kind, start, today, earliest, interface_id=""):
+    """Full rx and tx of the seven periods ending with the selected one, for the whole machine or one interface."""
+    windows = trend_windows(kind, start)
+    if not windows:
+        return []
+    source, constraint = ("network_interface_hours", " AND interface_id=?") if interface_id else ("network_hours", "")
+    rows = grouped(db, f"SELECT {bucket_sql('day', windows)},SUM(rx),SUM(tx) FROM {source} "
+                   f"WHERE {range_sql('day', windows, today)}{constraint} GROUP BY 1",
+                   (interface_id,) if interface_id else (), ("rx", "tx"))
+    return trend_entries(windows, rows, {"rx": 0, "tx": 0}, earliest)
+
+
+def scoped_trend(db, request, kind, start, today, earliest):
+    """Full rx and tx of the seven periods for the history scope (all physical, one network or one group)."""
+    windows = trend_windows(kind, start)
+    if not windows:
+        return []
+    scope, args = history_scope(request)
+    rows = grouped(db, f"""SELECT {bucket_sql('d.day', windows)},SUM(d.rx),SUM(d.tx)
+        FROM network_session_days d JOIN network_sessions s ON s.id=d.session_id
+        JOIN network_interfaces i ON i.id=s.interface_id
+        WHERE {range_sql('d.day', windows, today)} {scope} GROUP BY 1""", args, ("rx", "tx"))
+    return trend_entries(windows, rows, {"rx": 0, "tx": 0}, earliest)
+
+
 def query(db, request):
     # Charts, totals and rows must see the same committed sample.
     with db:
@@ -222,16 +253,22 @@ def build_report(db, request):
     today = parse_date(request.get("today", dt.date.today().isoformat()))
     earliest = db.execute("""SELECT MIN(day) FROM (SELECT MIN(day) AS day FROM network_interface_hours
                               UNION ALL SELECT MIN(start_day) FROM network_sessions)""").fetchone()[0]
-    kind, start, end, prior_start, prior_end = periods(request, today, earliest)
+    period = periods(request, today, earliest)
+    kind, start, end, _, _ = period
+    # Hourly traffic is cut at the current hour; per-connection traffic only per day.
+    hourly = comparison_basis(*period, today, current_hour(request, today), hourly=True)
+    daily = comparison_basis(*period, today, current_hour(request, today), hourly=False)
     finish = min(end, today)
     live = runtime(db, request.get("include_live", True) is not False)
     result = {"view": view, "request_token": request.get("request_token"), "state": live["state"],
               "current": {"start": str(start), "end": str(end)}}
     if view == "overview":
         current = totals(db, start, finish)
-        previous = totals(db, prior_start, prior_end) if prior_start else {}
+        previous = totals(db, hourly.start, hourly.end, hour_cut(hourly, "day")) if hourly.start else {}
         result["current"].update(current)
         result.update({
+            "previous": {key: previous[key] for key in ("rx", "tx")} if previous else None,
+            "comparison_basis": hourly.payload(), "trend": period_trend(db, kind, start, today, earliest),
             "live": live["speed"],
             "delta_rx": delta(current["rx"], previous.get("rx")),
             "delta_tx": delta(current["tx"], previous.get("tx")),
@@ -239,19 +276,23 @@ def build_report(db, request):
             "rankings": rankings(db, start, finish),
         })
     elif view == "interfaces":
-        result["interfaces"] = interfaces(db, start, finish, live, prior_start, prior_end)
+        result["interfaces"] = interfaces(db, start, finish, live, hourly)
+        result["comparison_basis"] = hourly.payload()
         interface_id = request.get("interface_id", "")
         if interface_id:
             if not valid_id(interface_id, 64):
                 raise ValueError("Invalid Network interface")
-            result.update(interface_id=interface_id, chart=chart(db, start, end, kind, interface_id))
+            result.update(interface_id=interface_id, chart=chart(db, start, end, kind, interface_id),
+                          trend=period_trend(db, kind, start, today, earliest, interface_id))
     else:
+        result["comparison_basis"] = daily.payload()
         if view == "connections":
-            result.update(connection_catalog(db, start, finish, live, prior_start, prior_end))
+            result.update(connection_catalog(db, start, finish, live, daily.start, daily.end))
         else:
             result.update(connection_catalog(db, start, finish, live))
         if view == "history":
-            result.update(history(db, request, start, finish, live, today, prior_start, prior_end))
+            result.update(history(db, request, start, finish, live, today, daily),
+                          trend=scoped_trend(db, request, kind, start, today, earliest))
     return result
 
 

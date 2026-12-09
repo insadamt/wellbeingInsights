@@ -6,8 +6,9 @@ model or account, and are never summed from smaller periods. Calculated
 (derived) values are always returned separately from recorded ones, and token
 categories an agent does not report are null, never zero. The estimated API
 cost is priced from the same filtered records, per period, per chart bucket and
-against the previous period (its lower estimate). Depends on periods.py,
-ai_accounts.py, ai_pricing.py and the archive store.
+against the previous period (its lower estimate). A period still in progress is
+compared with the previous one only up to the same day and hour. Depends on
+periods.py, pacing.py, ai_accounts.py, ai_pricing.py and the archive store.
 """
 
 import datetime as dt
@@ -16,6 +17,7 @@ import json
 from ai_accounts import ALL, UNASSIGNED, account_clause
 import ai_pricing
 from ai_schema import PROVIDERS
+from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, range_sql, trend_entries, trend_windows
 from periods import DAY, month_start, periods
 from store import metadata, parse_date
 
@@ -42,9 +44,10 @@ def scope(db, request):
     return clause, params
 
 
-def where(base, start, end):
+def where(base, start, end, cut=""):
+    """Date range plus filters; `cut` is the optional hour limit of a paced previous window."""
     clause, params = base
-    return f"day BETWEEN ? AND ? AND {clause}", [str(start), str(end), *params]
+    return f"day BETWEEN ? AND ?{cut} AND {clause}", [str(start), str(end), *params]
 
 
 # ============================================================
@@ -73,8 +76,8 @@ def _combined(direct, derived):
     return result
 
 
-def totals(db, base, start, end):
-    clause, params = where(base, start, end)
+def totals(db, base, start, end, cut=""):
+    clause, params = where(base, start, end, cut)
     row = db.execute(f"""SELECT COUNT(DISTINCT CASE WHEN session_kind='main' THEN session_key END) AS sessions,
                                 COALESCE(SUM(kind='prompt' AND derived=0),0) AS prompts,
                                 COALESCE(SUM(kind='prompt' AND derived=1),0) AS prompts_derived,
@@ -89,8 +92,8 @@ def totals(db, base, start, end):
             "tokens_derived": derived}
 
 
-def _cost_groups(db, base, start, end, bucket="''"):
-    clause, params = where(base, start, end)
+def _cost_groups(db, base, start, end, bucket="''", cut=""):
+    clause, params = where(base, start, end, cut)
     return db.execute(f"""SELECT {bucket} AS bucket,provider,model,derived,{ai_pricing.band_sql()} AS band,
                                    (input IS NULL OR cache_read IS NULL OR output IS NULL) AS missing_core,
                                    (cache_write IS NULL) AS missing_write, COUNT(*) AS responses,
@@ -100,9 +103,9 @@ def _cost_groups(db, base, start, end, bucket="''"):
                             GROUP BY bucket,provider,model,derived,band,missing_core,missing_write""", params)
 
 
-def cost(db, base, start, end):
+def cost(db, base, start, end, cut=""):
     """Estimated API cost of the filtered responses, priced per model, prompt size and reported buckets."""
-    return ai_pricing.estimate(dict(row) for row in _cost_groups(db, base, start, end))
+    return ai_pricing.estimate(dict(row) for row in _cost_groups(db, base, start, end, cut=cut))
 
 
 def bucket_costs(db, base, start, end, expression):
@@ -187,6 +190,27 @@ def chart(db, base, start, end, kind, today, earliest, now_hour, priced=False):
             point["cost"] = costs[key] if key in costs else (0 if known else None)
         points.append(point)
     return points
+
+
+def period_trend(db, base, kind, start, today, earliest):
+    """Full sessions, prompts, responses, tokens and lower cost (micro-dollars) of the seven periods ending with the selected one."""
+    windows = trend_windows(kind, start)
+    if not windows:
+        return []
+    case = bucket_sql("day", windows)
+    clause, params = base
+    rows = grouped(db, f"""SELECT {case},COUNT(DISTINCT CASE WHEN session_kind='main' THEN session_key END),
+                               SUM(kind='prompt'),SUM(kind='response'),
+                               SUM(CASE WHEN kind='response' THEN COALESCE(input,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)+COALESCE(output,0) END)
+                           FROM ai_records WHERE {range_sql('day', windows, today)} AND {clause} GROUP BY 1""",
+                   params, ("sessions", "prompts", "responses", "tokens"))
+    last = min(windows[-1][1], today)
+    # A period whose responses all lack a published rate has no estimate, not $0.
+    for index, micros in bucket_costs(db, base, windows[0][0], last, case).items():
+        rows.setdefault(index, {})["cost"] = micros
+    for values in rows.values():
+        values["tokens"] = values.get("tokens") or 0
+    return trend_entries(windows, rows, {"sessions": 0, "prompts": 0, "responses": 0, "tokens": 0, "cost": 0}, earliest)
 
 
 # ============================================================
@@ -274,25 +298,29 @@ def build(db, request):
         return result | status(db)
     today = parse_date(request.get("today", dt.date.today().isoformat()))
     earliest = db.execute("SELECT MIN(day) FROM ai_records").fetchone()[0]
-    kind, start, end, prior_start, prior_end = periods(request, today, earliest)
+    period = periods(request, today, earliest)
+    kind, start, end, _, _ = period
     finish = min(end, today)
-    # A previous period that ends before any imported history has no comparison.
-    prior = (prior_start, prior_end) if prior_start and earliest and str(prior_end) >= earliest else None
+    # The page sends the hour as `hour`; `now_hour` is the shared name.
+    now_hour = current_hour({"now_hour": request.get("now_hour", request.get("hour"))}, today)
+    basis = comparison_basis(*period, today, now_hour, hourly=True)
+    # A previous window that ends before any imported history has no comparison.
+    prior = ((basis.start, basis.end, hour_cut(basis, "day"))
+             if basis.start and earliest and str(basis.end) >= earliest else None)
     base = scope(db, request)
     current = totals(db, base, start, finish)
     previous = totals(db, base, *prior) if prior else None
     result.update(period={"kind": kind, "start": str(start), "end": str(end)}, current=current,
-                  deltas=comparisons(current, previous), has_history=earliest is not None,
+                  deltas=comparisons(current, previous), comparison_basis=basis.payload(), has_history=earliest is not None,
                   coverage=coverage(db), filters={key: request.get(key, "") for key in ("provider", "account", "model")})
     if view in ("overview", "model"):
         current["cost"] = cost(db, base, start, finish)
         result["deltas"]["cost"] = cost_delta(current["cost"], cost(db, base, *prior) if prior else None)
+    if view == "overview":
+        result["trend"] = period_trend(db, base, kind, start, today, earliest)
     if view == "model":
         result["rates"] = ai_pricing.rate_card(request.get("provider", ""), request.get("model", ""))
     if view in ("overview", "agents", "model"):
-        now_hour = request.get("hour", dt.datetime.now().hour)
-        if type(now_hour) is not int or not 0 <= now_hour <= 23:
-            raise ValueError("Invalid hour")
         result["chart"] = chart(db, base, start, end, kind, today, earliest, now_hour, priced=view in ("overview", "model"))
     if view in ("overview", "agents"):
         result["agents"] = agents(db, request, start, finish, prior)

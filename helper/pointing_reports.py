@@ -1,8 +1,9 @@
-"""Report pointing activity for saved hardware, with DPI applied at the physical-source level."""
+"""Report pointing activity for saved hardware, with DPI applied at the physical-source level, paced to the same hour of the previous period."""
 
 from device_presence import catalog
 from device_store import opaque
-from peripheral_reports import bounds, bucket, comparison, series, window
+from pacing import grouped, hour_cut
+from peripheral_reports import bounds, bucket, comparison, series, trend, trend_scope, window
 from pointing_metrics import MOUSE_HARDWARE
 
 DEFAULT_DPI = 800
@@ -48,28 +49,51 @@ def summarize(db, predicate, args, start, end):
     return measurements
 
 
+RATIOS = ("click_rate", "average_session", "longest_session")
+
+
+def period_trend(db, predicate, args, kind, start, request, earliest):
+    """Full totals of every reported metric for the seven periods ending with the selected one."""
+    scope = trend_scope(kind, start, request)
+    if scope is None:
+        return []
+    windows, case, dates = scope
+    rows = grouped(db, f"SELECT {case}," + ",".join(METRICS.values()) + f" FROM pointing_hours p {SOURCES} "
+                   f"WHERE {predicate} AND {dates} GROUP BY 1", args, tuple(METRICS))
+    sessions = grouped(db, f"""SELECT bucket,COUNT(*),AVG(duration)/1000.0,MAX(duration)/1000.0 FROM (
+        SELECT {case} bucket,SUM(duration_ms) duration FROM pointing_sessions p {SOURCES}
+        WHERE {predicate} AND {dates} GROUP BY bucket,p.source,lease,session) GROUP BY bucket""",
+        args, ("sessions", "average_session", "longest_session"))
+    for index, values in rows.items():
+        values["click_rate"] = values["clicks"] * 60 / values["active"] if values["active"] else None
+        values.update(sessions.get(index, {}))
+    return trend(windows, rows, (*METRICS, *RATIOS, "sessions"), earliest, RATIOS)
+
+
 def query(db, request):
     predicate, args = selection(request)
     metric = request.get("metric", "clicks")
     if metric not in METRICS:
         raise ValueError("Invalid pointing metric")
     source = f"pointing_hours p {SOURCES}"
-    kind, start, end, before, before_end = bounds(db, request, source, predicate, args)
+    kind, start, end, basis, earliest = bounds(db, request, source, predicate, args)
+    before, before_end = basis.start, basis.end
+    prior_predicate = predicate + hour_cut(basis, "p.date", "p.hour")
     current = summarize(db, predicate, args, start, end)
-    previous = summarize(db, predicate, args, before, before_end) if before else None
+    previous = summarize(db, prior_predicate, args, before, before_end) if before else None
     date_bucket = bucket(kind, start, end)
     dates = (*args, str(start), str(end))
     values = db.execute(f"""SELECT {date_bucket},{METRICS[metric]} FROM {source}
         WHERE {predicate} AND date BETWEEN ? AND ? GROUP BY 1""", dates)
-    def button_counts(first, last):
+    def button_counts(first, last, where=predicate):
         return dict(db.execute(f"""SELECT code,SUM(clicks) FROM pointing_buttons p {SOURCES}
-            WHERE {predicate} AND date BETWEEN ? AND ? GROUP BY code""",
+            WHERE {where} AND date BETWEEN ? AND ? GROUP BY code""",
             (*args, str(first), str(last))))
 
     buttons = button_counts(start, end)
     button_delta = {}
     if current["clicks"] is not None and previous is not None and previous["clicks"] is not None:
-        previous_buttons = button_counts(before, before_end)
+        previous_buttons = button_counts(before, before_end, prior_predicate)
         codes = buttons.keys() | previous_buttons.keys()
         button_delta = comparison({code: buttons.get(code, 0) for code in codes},
                                   {code: previous_buttons.get(code, 0) for code in codes})
@@ -85,5 +109,6 @@ def query(db, request):
         AND (?='' OR e.id=?) AND ?<>'touchpad' ORDER BY h.name,h.id""",
         (DEFAULT_DPI, request.get("device", ""), request.get("device", ""), request.get("device_kind") or ""))]
     return {"current": window(start, end), "metrics": current, "previous": previous,
-            "delta": comparison(current, previous), "timeline": series(values, start, end, kind),
-            "buttons": buttons, "button_delta": button_delta, "distance_partial": current["distance"] is not None and bool(incomplete_distance), "devices": devices, "settings": settings, "request_token": request.get("request_token")}
+            "delta": comparison(current, previous), "comparison_basis": basis.payload(),
+            "trend": period_trend(db, predicate, args, kind, start, request, earliest),
+            "timeline": series(values, start, end, kind), "buttons": buttons, "button_delta": button_delta, "distance_partial": current["distance"] is not None and bool(incomplete_distance), "devices": devices, "settings": settings, "request_token": request.get("request_token")}
