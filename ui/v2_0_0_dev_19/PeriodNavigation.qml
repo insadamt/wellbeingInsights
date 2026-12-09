@@ -33,6 +33,19 @@ Column {
     readonly property real dateButtonWidth: Math.ceil(dateTextMetrics.advanceWidth) + Theme.iconSizeMedium + Theme.spacingM * 3
     readonly property real dateControlsWidth: dateButtonWidth + previousButton.width + nextButton.width
         + todayButton.width + dateNav.spacing * 3
+    // Page filters live inside the toolbar so every page keeps them in the same place.
+    property alias filters: filterFlow.children
+    // Flow only measures visible children, so its height is the honest answer even when filters hide per section.
+    readonly property bool hasFilters: filterFlow.implicitHeight > 0
+    readonly property real filtersWidth: {
+        let total = 0, shown = 0;
+        for (const item of filterFlow.children) if (item.visible) { total += item.width; shown++; }
+        return total + Math.max(0, shown - 1) * filterFlow.spacing;
+    }
+    // Filters join the period row when everything fits, and drop to their own row otherwise.
+    readonly property bool inlineFilters: hasFilters && singleRow && !usePeriodDropdown
+        && width - 2 * Theme.spacingS >= chips.implicitWidth + filtersWidth + Theme.spacingM * 2
+            + (selection.kind !== "all" ? dateControlsWidth : 0)
     property int singleRowMinimum: 740
     property int periodControlsWidth: 420
     readonly property bool singleRow: !embedded && width - 2 * Theme.spacingS >= singleRowMinimum
@@ -97,6 +110,7 @@ Column {
         border.width: root.embedded ? 0 : Theme.outlineWidth
         border.color: Theme.withAlpha(Theme.outline, 0.22)
         height: controls.height + (root.embedded ? 0 : Theme.spacingS * 2)
+            + (root.hasFilters && !root.inlineFilters ? filterDivider.height + filterFlow.height + Theme.spacingS * 2 : 0)
 
         Item {
             id: controls
@@ -199,6 +213,25 @@ Column {
                     onClicked: root.selectionRequested(root.currentPeriod)
                 }
             }
+        }
+        Rectangle {
+            id: filterDivider
+            visible: root.hasFilters && !root.inlineFilters
+            anchors.top: controls.bottom
+            anchors.topMargin: Theme.spacingS
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: Theme.outlineWidth
+            color: Theme.withAlpha(Theme.outline, 0.18)
+        }
+        Flow {
+            id: filterFlow
+            objectName: "digitalActivityToolbarFilters"
+            readonly property real inset: root.embedded ? 0 : Theme.spacingS
+            x: root.inlineFilters ? inset + chips.width + Theme.spacingM : inset
+            y: root.inlineFilters ? controls.y + (controls.height - height) / 2 : filterDivider.y + filterDivider.height + Theme.spacingS
+            width: root.inlineFilters ? root.filtersWidth + 1 : parent.width - inset * 2
+            spacing: Theme.spacingS
         }
     }
 

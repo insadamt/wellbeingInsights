@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import "Presentation.js" as Dates
+import "Comparison.js" as Comparison
 
 DListView {
     id: root
@@ -65,7 +66,7 @@ DListView {
             DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && root.searching }
             StyledText { text: root.filtering ? I18n.trFor("wellbeingInsights", "Searching…") : I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.surfaceVariantText }
         }
-        StatisticsCards { width: parent.width; report: root.shown; period: root.selectionKind; selectedMetric: root.metric }
+        InsightsSummary { width: parent.width; report: root.shown; period: root.selectionKind; selectedMetric: root.metric; loading: root.loading }
         Loader {
             readonly property bool hasChart: root.selectionKind !== "day" && !!root.shown && root.shown.period !== "day"
             width: parent.width
@@ -183,7 +184,8 @@ DListView {
         metric: root.shown?.metric ?? "screen_time"
         comparison: root.shown?.comparison
         period: root.shown?.period ?? root.selectionKind
-        omitComparison: root.shown?.period === "all"
+        // Per-app changes follow the totals: no percentage until the comparison is fair.
+        omitComparison: !Comparison.hasPercent(root.shown?.comparison_basis, root.shown?.period ?? root.selectionKind)
         Component.onCompleted: cache.requestRow(index)
         onIndexChanged: if (!pooled && index >= 0) cache.requestRow(index)
         ListView.onPooled: pooled = true

@@ -280,8 +280,8 @@ DCard {
                 StyledText {
                     width: parent.width
                     text: I18n.trFor("wellbeingInsights", "Apps")
-                    font.pixelSize: Math.min(32, Theme.fontSizeMedium * 2.15)
-                    font.weight: Font.DemiBold
+                    font.pixelSize: Theme.fontSizeXLarge
+                    font.weight: Theme.fontWeightMedium
                     elide: Text.ElideRight
                     Accessible.role: Accessible.Heading
                 }

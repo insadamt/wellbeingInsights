@@ -18,3 +18,7 @@ __pycache__/
 .pytest_cache/
 
 /collector/target/
+# Impeccable design context stays local with the other AI tooling files.
+PRODUCT.md
+DESIGN.md
+.impeccable/

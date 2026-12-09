@@ -13,6 +13,8 @@ Rectangle {
     property string changeText: ""
     property string missingComparisonText: I18n.trFor("wellbeingInsights", "No comparison")
     property string metric: "screen_time"
+    // Plain badges sit inside summary rows, where a filled pill on every number would compete with the lead.
+    property bool plain: false
     readonly property bool available: delta?.seconds !== null && delta?.seconds !== undefined
     readonly property bool hasBaseline: available && delta.percent != null
     readonly property bool changed: available && delta.seconds !== 0
@@ -21,8 +23,8 @@ Rectangle {
     property color decreaseColor: darkSurface ? "#66BB6A" : "#1B7A37"
     property color increaseColor: Theme.error
     readonly property color ink: !showTrend ? Theme.surfaceVariantText : delta.seconds < 0 ? decreaseColor : increaseColor
-    readonly property real horizontalPadding: Theme.spacingS
-    readonly property real verticalPadding: Theme.spacingXS
+    readonly property real horizontalPadding: plain ? 0 : Theme.spacingS
+    readonly property real verticalPadding: plain ? 0 : Theme.spacingXS
     objectName: "digitalActivityDeltaBadge"
     readonly property string labelText: {
         if (!available) return missingComparisonText;
@@ -35,8 +37,8 @@ Rectangle {
     implicitWidth: singleLineWidth
     implicitHeight: Math.max(label.implicitHeight, Theme.iconSizeSmall) + verticalPadding * 2
     radius: Math.min(height / 2, Theme.cornerRadius)
-    color: Theme.withAlpha(ink, hover.hovered || activeFocus ? 0.22 : root.showTrend ? 0.13 : 0.08)
-    border.width: activeFocus ? Theme.outlineWidth * 2 : Theme.outlineWidth
+    color: plain ? "transparent" : Theme.withAlpha(ink, hover.hovered || activeFocus ? 0.22 : root.showTrend ? 0.13 : 0.08)
+    border.width: activeFocus ? Theme.outlineWidth * 2 : plain ? 0 : Theme.outlineWidth
     border.color: Theme.withAlpha(ink, activeFocus ? 0.75 : hover.hovered ? 0.45 : root.showTrend ? 0.28 : 0.18)
     activeFocusOnTab: visible
     Accessible.role: Accessible.StaticText

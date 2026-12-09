@@ -313,53 +313,11 @@ DashTabComponent {
                     destinationLabel: I18n.trFor(root.pluginId, "Back to Insights")
                     onClicked: root.closeApp()
                 }
-                Item {
+                PageTitle {
                     visible: !root.detailsOpen
                     width: parent.width
-                    height: Math.max(insightsTitle.implicitHeight, metricHost.visible ? metricHost.height : 0)
-                    StyledText {
-                        id: insightsTitle
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(0, parent.width - metricHost.width - Theme.spacingS)
-                        text: I18n.trFor(root.pluginId, "Insights")
-                        font.pixelSize: Theme.fontSizeLarge
-                        font.weight: Theme.fontWeightMedium
-                        elide: Text.ElideRight
-                    }
-                    Item {
-                        id: metricHost
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: root.currentSection === "insights" && !root.detailsOpen
-                        width: visible ? metricTrigger.width : 0
-                        height: metricTrigger.implicitHeight
-                        DButton {
-                            id: metricTrigger
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, metricHost.parent.width * 0.58)
-                            text: I18n.trFor(root.pluginId, Dates.metricLabel(root.metric))
-                            iconName: "expand_more"
-                            variant: "tonal"
-                            buttonHeight: Theme.buttonHeightXS
-                            Accessible.name: I18n.trFor(root.pluginId, "Activity metric") + ": " + text
-                            onClicked: metricPicker.openDropdownMenu()
-                        }
-                        DDropdown {
-                            id: metricPicker
-                            objectName: "digitalActivityMetric"
-                            showTrigger: false
-                            popupAnchorItem: metricTrigger
-                            focusReturnTarget: metricTrigger
-                            alignPopupRight: true
-                            dropdownWidth: Math.max(176, metricTrigger.width)
-                            optionValues: ["screen_time", "openings", "switches"]
-                            options: optionValues.map(value => I18n.trFor(root.pluginId, Dates.metricLabel(value)))
-                            currentValue: root.metric
-                            onValueChanged: value => root.controller?.selectMetric(value)
-                        }
-                    }
+                    pluginId: root.pluginId
+                    title: I18n.trFor(root.pluginId, "Insights")
                 }
                 PeriodNavigation {
                     id: navigation
@@ -373,6 +331,36 @@ DashTabComponent {
                     maximumCalendarHeight: Math.max(240, Math.min(480, root.height - 150))
                     live: root.live && root.currentSection === "insights"
                     onSelectionRequested: next => root.select(next)
+                    filters: [
+                        Item {
+                            id: metricHost
+                            visible: root.currentSection === "insights" && !root.detailsOpen
+                            width: metricTrigger.width
+                            height: metricTrigger.implicitHeight
+                            DButton {
+                                id: metricTrigger
+                                width: Math.min(implicitWidth, navigation.width * 0.6)
+                                text: I18n.trFor(root.pluginId, Dates.metricLabel(root.metric))
+                                iconName: "expand_more"
+                                variant: "tonal"
+                                buttonHeight: Theme.buttonHeightXS
+                                Accessible.name: I18n.trFor(root.pluginId, "Activity metric") + ": " + text
+                                onClicked: metricPicker.openDropdownMenu()
+                            }
+                            DDropdown {
+                                id: metricPicker
+                                objectName: "digitalActivityMetric"
+                                showTrigger: false
+                                popupAnchorItem: metricTrigger
+                                focusReturnTarget: metricTrigger
+                                dropdownWidth: Math.max(176, metricTrigger.width)
+                                optionValues: ["screen_time", "openings", "switches"]
+                                options: optionValues.map(value => I18n.trFor(root.pluginId, Dates.metricLabel(value)))
+                                currentValue: root.metric
+                                onValueChanged: value => root.controller?.selectMetric(value)
+                            }
+                        }
+                    ]
                 }
                 StyledText { width: parent.width; visible: root.archiveError !== ""; text: root.archiveError; color: Theme.error; wrapMode: Text.WordWrap }
             }
