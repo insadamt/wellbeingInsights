@@ -54,8 +54,8 @@ ShellRoot {
         return item.visible && item.width > 0 && position.x >= -1 && position.x + item.width <= root.page.width + 1;
     }
     function current() { return root.page.report?.request_token === root.page.reportToken && !root.page.loading; }
-    function costText() { return root.named(root.page, "aiApiCost")?.display ?? null; }
-    function costNote() { return (root.named(root.page, "aiApiCost")?.notes ?? []).join(" · "); }
+    function costText() { return root.named(root.page, "aiTokenBreakdown")?.costText ?? null; }
+    function costNote() { return (root.named(root.page, "aiTokenBreakdown")?.notes ?? []).join(" · "); }
 
     Timer {
         running: true
@@ -110,8 +110,8 @@ ShellRoot {
                                 && cost.unpriced === root.expected.cost.unpriced, "Estimated cost differs from the helper");
                     root.expect(!cost.complete && cost.unpriced > 0 && root.costText() === Ai.apiCost(cost) && root.costText().startsWith("≥"),
                                 "Partly priced cost is not a lower bound: " + root.costText());
-                    const basis = root.named(root.page, "aiApiCostBasis")?.text ?? "";
-                    root.expect(basis.includes("not a bill") && basis.includes(Ai.dateLabel(cost.snapshot)) && root.named(root.page, "aiApiCostKind")
+                    const basis = root.named(root.page, "aiTokenBreakdown")?.basis ?? "";
+                    root.expect(basis.includes("not a bill") && basis.includes(Ai.dateLabel(cost.snapshot)) && root.named(root.page, "aiTokenTotal")?.cells.includes(Ai.apiCost(cost))
                                 && root.costNote().includes("Not priced") && root.costNote().includes("gpt-test"), "Cost basis or coverage missing: " + root.costNote());
                     root.named(root.page, "aiChartMetric").valueChanged("responses");
                     const chart = root.named(root.page, "wellbeingUsageChart");
@@ -124,7 +124,7 @@ ShellRoot {
                     root.page.filter("codex", "");
                     root.stage++;
                 } else if (root.stage === 4 && root.current() && root.page.report.filters.provider === "codex") {
-                    root.expect(root.named(root.page, "aiTokenValue_cache_write")?.text === "Not reported", "Codex cache writes are not shown as unreported");
+                    root.expect(root.named(root.page, "aiTokenRow_cache_write")?.cells[1] === "Not reported", "Codex cache writes are not shown as unreported");
                     root.expect(root.page.report.current.cost.low_micros === null && root.costText() === "Not available"
                                 && root.costNote().includes("no published rate"), "Unpriced models shown as a cost: " + root.costText());
                     root.expect(!root.named(root.page, "aiAgentSplit"), "Agent split shown for one agent");
@@ -153,7 +153,7 @@ ShellRoot {
                     root.expect(status && root.all(status, "aiImportSource").length === 2 && root.page.report.status.last_import, "Import status incomplete");
                     const codex = root.page.report.status.providers.find(item => item.id === "codex");
                     const excluded = Object.keys(codex.diagnostics).filter(key => key.startsWith("excluded:")).reduce((sum, key) => sum + codex.diagnostics[key], 0);
-                    root.expect(excluded > 0 && root.matching(status, item => item.visible && String(item.text ?? "").includes("Excluded logs (not local) " + excluded)).length === 1,
+                    root.expect(excluded > 0 && root.matching(status, item => item.visible && String(item.tip ?? "").includes("Excluded logs (not local) " + excluded)).length === 1,
                                 "Excluded remote logs not reported");
                     root.named(root.page, "aiChartAgent").valueChanged("claude");
                     root.stage++;
@@ -177,9 +177,9 @@ ShellRoot {
                     root.expect(modelCost.complete && modelCost.low_micros > 0 && modelCost.low_micros < modelCost.high_micros
                                 && root.costText() === Ai.apiCost(modelCost) && root.costNote().includes("cache-write duration"),
                                 "Model cost range missing: " + root.costText());
-                    const rates = root.named(root.page, "aiApiRates");
-                    root.expect(rates && rates.summary.includes("input $3") && rates.summary.includes("cache writes $3.75–$6") && rates.summary.includes("output $15"),
-                                "Published rates missing: " + rates?.summary);
+                    const rates = root.named(root.page, "aiTokenBreakdown");
+                    root.expect(rates && rates.rateSummary.includes("input $3") && rates.rateSummary.includes("cache writes $3.75–$6") && rates.rateSummary.includes("output $15"),
+                                "Published rates missing: " + rates?.rateSummary);
                     root.expect(root.view.handleKeyEvent({key: Qt.Key_Escape}) && !root.page.detailOpen, "Escape did not return to Models");
                     root.view.navigate("aiAccounts");
                     root.stage++;
@@ -270,8 +270,7 @@ ShellRoot {
                     root.stage++;
                 } else if (root.stage === 18 && root.current() && root.page.report.view === "overview" && root.page.report.period.kind === "all") {
                     root.expect(root.page.report.current.responses === root.expected.responses, "Usage changed after account deletion");
-                    root.expect(root.fits(root.named(root.page, "aiMetric_tokens")) && root.fits(root.named(root.page, "aiMetric_cost")) && root.fits(root.named(root.page, "aiTokenBreakdown"))
-                                && root.fits(root.named(root.page, "aiApiCost")), "Narrow layout overflows");
+                    root.expect(root.fits(root.named(root.page, "aiMetric_tokens")) && root.fits(root.named(root.page, "aiMetric_cost")) && root.fits(root.named(root.page, "aiTokenBreakdown")), "Narrow layout overflows");
                     root.view.switchArea("wellbeing");
                     root.expect(root.view.currentSection === "insights", "Existing Wellbeing route was lost");
                     root.view.switchArea("ai");

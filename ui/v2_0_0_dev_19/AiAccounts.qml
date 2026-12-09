@@ -1,7 +1,6 @@
 // Manual AI accounts: activity periods that attribute usage by day, unassigned activity, and dated bills.
 // Usage is never assigned from bills; deleting an account removes its periods and bills, not usage.
-// A bill shows the amount charged as saved, with its VAT only when VAT was recorded. A summary
-// strip totals accounts, bills and unassigned days; each account is an AiAccountCard.
+// Unassigned days are a table with an Assign action; each account is an AiAccountCard.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
@@ -21,13 +20,6 @@ Column {
     signal actionRequested(string operation, var draft)
     readonly property var accounts: listing?.accounts ?? []
     readonly property var unassigned: listing?.unassigned ?? []
-    readonly property var billedTotals: {
-        const totals = {};
-        for (const account of accounts)
-            for (const item of account.spent) totals[item.currency] = (totals[item.currency] ?? 0) + item.amount_cents;
-        return Object.keys(totals).sort().map(code => Ai.money(totals[code], code));
-    }
-    readonly property int unassignedDays: unassigned.reduce((sum, gap) => sum + Ai.dayCount(gap.start, gap.end, today), 0)
     spacing: Theme.spacingM
 
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
@@ -91,108 +83,30 @@ Column {
         }
     }
 
-    // ===== Summary =====
-    Grid {
-        id: summary
-        objectName: "aiAccountsSummary"
-        width: parent.width
-        visible: root.form === "" && root.accounts.length > 0
-        columns: width >= 520 ? 3 : 1
-        spacing: Theme.spacingS
-        Repeater {
-            model: [
-                {icon: "group", label: "Accounts", value: Ai.count(root.accounts.length)},
-                {icon: "receipt_long", label: "Billed", value: root.billedTotals.length ? root.billedTotals.join(" · ") : "—"},
-                {icon: "help_outline", label: "Unassigned", value: root.unassignedDays > 0
-                    ? Ai.count(root.unassignedDays) + " " + root.tr(root.unassignedDays === 1 ? "day" : "days") : root.tr("None")}
-            ]
-            DCard {
-                id: stat
-                required property var modelData
-                width: (summary.width - (summary.columns - 1) * summary.spacing) / summary.columns
-                pad: Theme.spacingM
-                color: Theme.surfaceContainerHigh
-                border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
-                implicitHeight: statRow.implicitHeight + pad * 2
-                RowLayout {
-                    id: statRow
-                    width: parent.width
-                    spacing: Theme.spacingS
-                    DIcon { name: stat.modelData.icon; size: Theme.iconSizeMedium; color: Theme.surfaceVariantText }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        spacing: 0
-                        StyledText { text: root.tr(stat.modelData.label); color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall }
-                        StyledText { Layout.fillWidth: true; text: stat.modelData.value; font.pixelSize: Theme.fontSizeLarge; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
-                    }
-                }
-            }
-        }
-    }
-
     // ===== Unassigned activity =====
-    Column {
+    DCard {
         objectName: "aiUnassigned"
         width: parent.width
-        spacing: Theme.spacingS
         visible: root.form === "" && root.unassigned.length > 0
-        StyledText { text: root.tr("Unassigned activity"); font.weight: Theme.fontWeightMedium }
-        StyledText {
+        color: Theme.surfaceContainerHigh
+        border.width: Theme.outlineWidth
+        border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
+        implicitHeight: gapTable.implicitHeight + pad * 2
+        DataTable {
+            id: gapTable
             width: parent.width
-            visible: root.accounts.length > 0
-            text: root.tr("Days with usage that no account covers. Assign them to count them for an account.")
-            color: Theme.surfaceVariantText
-            font.pixelSize: Theme.fontSizeSmall
-            wrapMode: Text.Wrap
-        }
-        StyledText {
-            width: parent.width
-            visible: root.accounts.length === 0
-            text: root.tr("Add an account to assign this activity.")
-            color: Theme.surfaceVariantText
-            font.pixelSize: Theme.fontSizeSmall
-            wrapMode: Text.Wrap
-        }
-        Repeater {
-            model: root.unassigned
-            DCard {
-                id: gap
-                required property var modelData
-                objectName: "aiUnassignedRow"
-                width: root.width
-                pad: Theme.spacingM
-                implicitHeight: gapRow.implicitHeight + pad * 2
-                RowLayout {
-                    id: gapRow
-                    width: parent.width
-                    spacing: Theme.spacingS
-                    DIcon { name: Ai.agentIcon(gap.modelData.provider); size: Theme.iconSizeSmall; color: Theme.surfaceText }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        spacing: 0
-                        StyledText { Layout.fillWidth: true; text: Ai.agentName(gap.modelData.provider) + " · " + Ai.rangeLabel(gap.modelData.start, gap.modelData.end, root.tr("ongoing")); elide: Text.ElideRight }
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: Ai.count(gap.modelData.responses) + " " + root.tr("responses") + " · "
-                                + Ai.count(Ai.dayCount(gap.modelData.start, gap.modelData.end, root.today)) + " " + root.tr("days")
-                            color: Theme.surfaceVariantText
-                            font.pixelSize: Theme.fontSizeSmall
-                            elide: Text.ElideRight
-                        }
-                    }
-                    DButton {
-                        objectName: "aiAssign"
-                        text: root.tr("Assign")
-                        iconName: "assignment_ind"
-                        variant: "tonal"
-                        buttonHeight: Theme.buttonHeightXS
-                        enabled: root.accounts.length > 0 && !root.busy
-                        onClicked: root.begin("period", {provider: gap.modelData.provider, start: gap.modelData.start, end: gap.modelData.end})
-                    }
-                }
-            }
+            title: root.tr("Unassigned activity")
+            notes: [root.tr(root.accounts.length > 0 ? "Days with usage that no account covers" : "Add an account to assign this activity")]
+            trailingWidth: Theme.fontSizeMedium * 7
+            columns: [{label: ""}, {label: root.tr("From"), width: 7.5, priority: 2}, {label: root.tr("To"), width: 7.5, priority: 3},
+                      {label: root.tr("Days"), width: 4, priority: 1}, {label: root.tr("Responses"), width: 6.5}]
+            rows: root.unassigned.map(gap => Object.assign({}, gap, {
+                objectName: "aiUnassignedRow", icon: Ai.agentIcon(gap.provider),
+                cells: [Ai.agentName(gap.provider), Ai.dateLabel(gap.start), gap.end ? Ai.dateLabel(gap.end) : root.tr("Ongoing"),
+                        Ai.count(Ai.dayCount(gap.start, gap.end, root.today)), Ai.count(gap.responses)],
+                action: {objectName: "aiAssign", icon: "assignment_ind", text: root.tr("Assign"), enabled: root.accounts.length > 0 && !root.busy}
+            }))
+            onActionClicked: row => root.begin("period", {provider: row.provider, start: row.start, end: row.end})
         }
     }
 
@@ -210,7 +124,7 @@ Column {
             StyledText {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: root.tr("No accounts yet. Accounts are added by hand, and activity counts for an account only on the days you assign.")
+                text: root.tr("No accounts yet")
                 color: Theme.surfaceVariantText
                 wrapMode: Text.Wrap
             }

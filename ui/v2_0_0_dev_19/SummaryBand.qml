@@ -28,7 +28,9 @@ DCard {
     // Shown in the lead badge when the number was measured but nothing earlier exists to compare with.
     property string missingComparisonText: ""
     readonly property bool showPercent: Comparison.hasPercent(basis, period)
-    readonly property bool showLeadBadge: showPercent && (leadDelta !== null && leadDelta !== undefined || missingComparisonText !== "")
+    // A badge without a percentage only repeats the comparison line, so it shows only when that line is absent.
+    readonly property bool showLeadBadge: showPercent && (leadDelta?.percent != null
+        || comparisonText === "" && (leadDelta !== null && leadDelta !== undefined || missingComparisonText !== ""))
     readonly property bool inProgress: ["elapsed", "full_partial"].includes(Comparison.mode(basis, period))
     readonly property bool stacked: width < Theme.fontSizeMedium * 36
     readonly property int columns: Math.max(1, Math.min(metrics.length, Math.floor((width - pad * 2 + Theme.spacingL) / (Theme.fontSizeMedium * 10))))
@@ -190,7 +192,7 @@ DCard {
                     }
                     DeltaBadge {
                         plain: true
-                        visible: root.showPercent && cell.modelData.delta !== undefined && cell.modelData.delta !== null && !cell.modelData.detail
+                        visible: root.showPercent && cell.modelData.delta?.percent != null && !cell.modelData.detail
                         width: Math.min(singleLineWidth, parent.width)
                         delta: cell.modelData.delta ?? null
                         changeText: cell.modelData.changeText ?? ""

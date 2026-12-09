@@ -1,4 +1,4 @@
-// AI Activity overview: summary band (tokens lead; sessions, prompts, responses and API cost), history by metric, agent split, cost and tokens.
+// AI Activity overview: summary band (tokens lead; sessions, prompts, responses and API cost), history by metric, then agent and token tables.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
@@ -90,7 +90,6 @@ Column {
         width: parent.width
         title: ""
         inlineTitle: root.tr("Activity over time")
-        footerLabel: root.tr(Ai.aggregation(root.report?.chart, root.period))
         footerValue: root.chartCalculated > 0 ? root.tr("Includes calculated") + " · "
             + (root.chartMetric === "tokens" ? Ai.tokens(root.chartCalculated) : Ai.count(root.chartCalculated)) : ""
         minimumPlotHeight: width >= 430 ? 150 : 104
@@ -121,84 +120,31 @@ Column {
         width: parent.width
         visible: root.provider === ""
         color: Theme.surfaceContainerHigh
+        border.width: Theme.outlineWidth
         border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
-        implicitHeight: split.implicitHeight + pad * 2
-        Column {
-            id: split
+        implicitHeight: agentTable.implicitHeight + pad * 2
+        DataTable {
+            id: agentTable
             width: parent.width
-            spacing: Theme.spacingM
-            StyledText { text: root.tr("By agent"); color: Theme.surfaceText; font.weight: Theme.fontWeightMedium }
-            Repeater {
-                model: root.agents
-                MouseArea {
-                    id: agentRow
-                    required property var modelData
-                    readonly property real share: root.agentTotal > 0 ? modelData.tokens.total / root.agentTotal : 0
-                    objectName: "aiAgentRow"
-                    width: split.width
-                    height: agentContent.implicitHeight
-                    cursorShape: Qt.PointingHandCursor
-                    Accessible.role: Accessible.Button
-                    Accessible.name: Ai.agentName(modelData.id) + ", " + Ai.tokens(modelData.tokens.total)
-                    onClicked: root.agentRequested(modelData.id)
-                    RowLayout {
-                        id: agentContent
-                        width: parent.width
-                        spacing: Theme.spacingS
-                        Rectangle {
-                            Layout.preferredWidth: 30; Layout.preferredHeight: 30
-                            radius: Math.min(Theme.cornerRadius, 8)
-                            color: Theme.withAlpha(Theme.surfaceText, 0.10)
-                            DIcon { anchors.centerIn: parent; name: Ai.agentIcon(agentRow.modelData.id); size: Theme.iconSizeSmall; color: Theme.surfaceText }
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            spacing: Theme.spacingXS
-                            RowLayout {
-                                Layout.fillWidth: true
-                                StyledText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: Ai.agentName(agentRow.modelData.id); elide: Text.ElideRight }
-                                StyledText { text: Ai.tokens(agentRow.modelData.tokens.total); color: Theme.surfaceText }
-                            }
-                            Rectangle {
-                                Layout.fillWidth: true; Layout.preferredHeight: 4
-                                radius: 2; color: Theme.withAlpha(Theme.outline, 0.32)
-                                Rectangle { width: parent.width * agentRow.share; height: parent.height; radius: 2; color: Theme.surfaceText }
-                            }
-                            StyledText {
-                                Layout.fillWidth: true
-                                text: Ai.count(agentRow.modelData.responses) + " " + root.tr("responses") + " · "
-                                    + Ai.count(agentRow.modelData.sessions) + " " + root.tr("sessions")
-                                    + (root.agentTotal > 0 ? " · " + Ai.percent(agentRow.share) : "")
-                                color: Theme.surfaceVariantText
-                                font.pixelSize: Theme.fontSizeSmall
-                                elide: Text.ElideRight
-                            }
-                        }
-                        DIcon { name: "chevron_right"; size: Theme.iconSizeSmall; color: Theme.surfaceVariantText }
-                    }
-                }
-            }
+            title: root.tr("By agent")
+            rowsClickable: true
+            columns: [{label: ""}, {label: root.tr("Tokens"), width: 5.5}, {label: root.tr("Share"), width: 4.5, priority: 1},
+                      {label: root.tr("Responses"), width: 6.5, priority: 2}, {label: root.tr("Sessions"), width: 6, priority: 3}]
+            rows: root.agents.map(agent => ({
+                objectName: "aiAgentRow", provider: agent.id, icon: Ai.agentIcon(agent.id), muted: agent.tokens.total === 0,
+                cells: [Ai.agentName(agent.id), Ai.tokens(agent.tokens.total),
+                        root.agentTotal > 0 ? Ai.percent(agent.tokens.total / root.agentTotal) : "—",
+                        Ai.count(agent.responses), Ai.count(agent.sessions)]
+            }))
+            onRowClicked: row => root.agentRequested(row.provider)
         }
     }
 
-    // Cost beside tokens when there is room: both use the same shades per token type.
-    Grid {
-        id: usage
-        readonly property real cellWidth: (width - (columns - 1) * spacing) / columns
+    AiUsageTable {
         width: parent.width
-        columns: width >= 760 && (root.current.cost ?? null) !== null ? 2 : 1
-        spacing: Theme.spacingM
-        AiApiCost {
-            width: usage.cellWidth
-            visible: cost !== null
-            cost: root.current.cost ?? null
-        }
-        AiTokenBreakdown {
-            width: usage.cellWidth
-            tokens: root.current.tokens ?? null
-            derived: root.current.tokens_derived ?? null
-            codexIncluded: root.provider !== "claude" && (root.codex?.responses ?? 0) > 0
-        }
+        tokens: root.current.tokens ?? null
+        derived: root.current.tokens_derived ?? null
+        cost: root.current.cost ?? null
+        codexIncluded: root.provider !== "claude" && (root.codex?.responses ?? 0) > 0
     }
 }

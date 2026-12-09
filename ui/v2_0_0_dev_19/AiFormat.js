@@ -35,6 +35,13 @@ function change(delta, compact) {
     return sign + (compact ? tokens(amount) : count(amount));
 }
 
+// Table cell for a comparison: signed whole percent, newText when there was nothing before, or a dash.
+function percentChange(delta, newText) {
+    if (!delta || delta.seconds === null || delta.seconds === undefined) return "—";
+    if (delta.percent === null || delta.percent === undefined) return delta.seconds > 0 ? newText : "—";
+    return (delta.percent > 0 ? "+" : delta.percent < 0 ? "−" : "") + Math.abs(delta.percent).toLocaleString(Qt.locale(), "f", 0) + "%";
+}
+
 // Hover text of a cost comparison: the signed change of the lower estimate in USD.
 function costChange(delta) {
     if (!delta || delta.seconds === null || delta.seconds === undefined) return "";

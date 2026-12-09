@@ -1,11 +1,10 @@
-// AI Activity by agent: per-agent totals and comparisons, history for one or all agents, and import status.
+// AI Activity by agent: a table of per-agent totals and token change (a row filters the chart), history, and an import status table.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import qs.Common
 import qs.DCommon.Widgets
 import "AiFormat.js" as Ai
-import "Comparison.js" as Comparison
 import "Presentation.js" as Dates
 
 Column {
@@ -20,76 +19,45 @@ Column {
     property string chartMetric: "responses"
     signal providerRequested(string provider)
     signal scanRequested()
-    readonly property var metrics: [
-        {id: "sessions", label: "Sessions"},
-        {id: "prompts", label: "Prompts"},
-        {id: "responses", label: "Responses"},
-        {id: "tokens", label: "Tokens"}
-    ]
     readonly property var status: report?.status ?? null
     spacing: Theme.spacingM
 
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
-    function value(entry, id) { return id === "tokens" ? Ai.tokens(entry?.tokens?.total) : Ai.count(entry?.[id]); }
 
-    Repeater {
-        model: root.report?.agents ?? []
-        SummaryBand {
-            id: card
-            required property var modelData
-            readonly property var coverage: root.report?.coverage?.[modelData.id] ?? {}
-            readonly property var tokenDelta: modelData.deltas?.tokens ?? null
-            readonly property string previousTokens: {
-                const before = Comparison.previousValue(modelData.tokens?.total, tokenDelta);
-                return before === null ? "" : Ai.tokens(before);
-            }
-            objectName: "aiAgentCard"
-            width: root.width
-            metric: "ai"
-            period: root.period
-            basis: root.report?.comparison_basis ?? null
-            leadLabel: Ai.agentName(modelData.id) + " · " + root.tr("Tokens")
-            leadIcon: Ai.agentIcon(modelData.id)
-            leadValue: root.value(modelData, "tokens")
-            leadDelta: tokenDelta
-            leadChangeText: Ai.change(tokenDelta, true)
-            comparisonText: Comparison.phrase(text => root.tr(text), basis, root.period, previousTokens)
-            accessory: Component {
-                StyledText {
-                    text: card.coverage.first_day ? root.tr("Since") + " " + card.coverage.first_day : root.tr("No history")
-                    color: Theme.surfaceVariantText
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-            }
-            metrics: root.metrics.filter(item => item.id !== "tokens").map(item => ({
-                label: root.tr(item.label), value: root.value(card.modelData, item.id),
-                delta: card.modelData.deltas?.[item.id] ?? null, changeText: Ai.change(card.modelData.deltas?.[item.id] ?? null, false)}))
-            footer: Component {
-                Column {
-                    spacing: Theme.spacingXS
-                    StyledText {
-                        width: parent.width
-                        visible: (card.modelData.responses_derived ?? 0) > 0 || (card.modelData.prompts_derived ?? 0) > 0
-                        text: root.tr("Calculated from older logs") + ": " + [
-                            card.modelData.prompts_derived ? Ai.count(card.modelData.prompts_derived) + " " + root.tr("prompts") : "",
-                            card.modelData.responses_derived ? Ai.count(card.modelData.responses_derived) + " " + root.tr("responses") : "",
-                            card.modelData.tokens_derived?.total ? Ai.tokens(card.modelData.tokens_derived.total) + " " + root.tr("tokens") : ""
-                        ].filter(part => part).join(" · ")
-                        color: Theme.surfaceVariantText
-                        font.pixelSize: Theme.fontSizeSmall
-                        wrapMode: Text.Wrap
-                    }
-                    StyledText {
-                        objectName: "aiClaudeLimits"
-                        width: parent.width
-                        visible: card.modelData.id === "claude"
-                        text: root.tr("Claude Code logs omit background requests, and interrupted replies keep only their partial output.")
-                        color: Theme.surfaceVariantText
-                        font.pixelSize: Theme.fontSizeSmall
-                        wrapMode: Text.Wrap
-                    }
-                }
-            }
+    DCard {
+        width: parent.width
+        visible: (root.report?.agents ?? []).length > 0
+        color: Theme.surfaceContainerHigh
+        border.width: Theme.outlineWidth
+        border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
+        implicitHeight: agentTable.implicitHeight + pad * 2
+        DataTable {
+            id: agentTable
+            width: parent.width
+            rowsClickable: true
+            columns: [{label: root.tr("Agent")}, {label: root.tr("Tokens"), width: 5.5}]
+                .concat(root.period === "all" ? [] : [{label: root.tr("Change"), width: 5.5, priority: 1}])
+                .concat([{label: root.tr("Sessions"), width: 6, priority: 3}, {label: root.tr("Prompts"), width: 6, priority: 4},
+                         {label: root.tr("Responses"), width: 6.5, priority: 2}, {label: root.tr("Since"), width: 7.5, priority: 5}])
+            rows: (root.report?.agents ?? []).map(agent => {
+                const delta = agent.deltas?.tokens ?? null;
+                const calculated = [agent.prompts_derived ? Ai.count(agent.prompts_derived) + " " + root.tr("prompts") : "",
+                    agent.responses_derived ? Ai.count(agent.responses_derived) + " " + root.tr("responses") : "",
+                    agent.tokens_derived?.total ? Ai.tokens(agent.tokens_derived.total) + " " + root.tr("tokens") : ""].filter(part => part);
+                const first = root.report?.coverage?.[agent.id]?.first_day ?? "";
+                return {
+                    objectName: "aiAgentCard", provider: agent.id, icon: Ai.agentIcon(agent.id), muted: agent.tokens.total === 0,
+                    flag: agent.id === "claude" ? {icon: "info", objectName: "aiClaudeLimits",
+                              tip: root.tr("Claude Code logs omit background requests, and interrupted replies keep only their partial output.")
+                                   + (calculated.length ? "\n" + root.tr("Calculated from older logs") + ": " + calculated.join(" · ") : "")}
+                        : calculated.length ? {icon: "calculate", tip: root.tr("Calculated from older logs") + ": " + calculated.join(" · ")} : undefined,
+                    tones: delta?.percent != null && delta.seconds ? {2: delta.seconds < 0 ? "decrease" : "increase"} : {},
+                    cells: [Ai.agentName(agent.id), Ai.tokens(agent.tokens?.total)]
+                        .concat(root.period === "all" ? [] : [Ai.percentChange(delta, root.tr("New"))])
+                        .concat([Ai.count(agent.sessions), Ai.count(agent.prompts), Ai.count(agent.responses), first ? Ai.dateLabel(first) : "—"])
+                };
+            })
+            onRowClicked: row => root.providerRequested(row.provider === root.provider ? "" : row.provider)
         }
     }
 
@@ -98,7 +66,6 @@ Column {
         width: parent.width
         title: ""
         inlineTitle: root.tr("Activity over time")
-        footerLabel: root.tr(Ai.aggregation(root.report?.chart, root.period))
         minimumPlotHeight: width >= 430 ? 150 : 104
         strokeColor: Theme.surfaceText
         metric: "ai"
@@ -144,27 +111,24 @@ Column {
         objectName: "aiImportStatus"
         width: parent.width
         color: Theme.surfaceContainerHigh
+        border.width: Theme.outlineWidth
         border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
         implicitHeight: statusBody.implicitHeight + pad * 2
         Column {
             id: statusBody
             width: parent.width
-            spacing: Theme.spacingM
+            spacing: Theme.spacingS
             RowLayout {
                 width: parent.width
                 spacing: Theme.spacingS
-                ColumnLayout {
+                StyledText { text: root.tr("Import status"); font.weight: Theme.fontWeightMedium }
+                StyledText {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    spacing: Theme.spacingXS
-                    StyledText { text: root.tr("Import status"); font.weight: Theme.fontWeightMedium }
-                    StyledText {
-                        Layout.fillWidth: true
-                        text: root.status?.last_import ? root.tr("Last read") + " " + Dates.syncLabel(root.status.last_import, Qt.locale()) : root.tr("Not read yet")
-                        color: Theme.surfaceVariantText
-                        font.pixelSize: Theme.fontSizeSmall
-                        elide: Text.ElideRight
-                    }
+                    text: root.status?.last_import ? root.tr("Last read") + " " + Dates.syncLabel(root.status.last_import, Qt.locale()) : root.tr("Not read yet")
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: Theme.fontSizeSmall
+                    elide: Text.ElideRight
                 }
                 DButton {
                     objectName: "aiScanNow"
@@ -176,46 +140,29 @@ Column {
                     onClicked: root.scanRequested()
                 }
             }
-            Repeater {
-                model: root.status?.providers ?? []
-                Column {
-                    id: source
-                    required property var modelData
-                    readonly property var files: modelData.files ?? {}
-                    readonly property var notes: {
-                        const diagnostics = modelData.diagnostics ?? {};
-                        const excluded = Object.keys(diagnostics).filter(key => key.startsWith("excluded:")).reduce((sum, key) => sum + diagnostics[key], 0);
-                        return [
-                            excluded ? root.tr("Excluded logs (not local)") + " " + Ai.count(excluded) : "",
-                            diagnostics.excluded_rows ? root.tr("Excluded rows (not local)") + " " + Ai.count(diagnostics.excluded_rows) : "",
-                            files.skipped ? root.tr("Skipped") + " " + Ai.count(files.skipped) : "",
-                            files.unsupported ? root.tr("Unreadable compression") + " " + Ai.count(files.unsupported) : "",
-                            diagnostics.malformed_lines ? root.tr("Damaged lines") + " " + Ai.count(diagnostics.malformed_lines) : ""
-                        ].filter(part => part);
-                    }
-                    objectName: "aiImportSource"
-                    width: statusBody.width
-                    spacing: Theme.spacingXS
-                    StyledText { width: parent.width; text: Ai.agentName(source.modelData.id); elide: Text.ElideRight }
-                    StyledText {
-                        width: parent.width
-                        text: Ai.count(source.files.imported ?? 0) + " " + root.tr("logs") + " · "
-                            + Ai.count(source.modelData.records) + " " + root.tr("records")
-                            + (source.modelData.derived ? " (" + Ai.count(source.modelData.derived) + " " + root.tr("calculated") + ")" : "")
-                            + (source.modelData.first_day ? " · " + Ai.dateRange(source.modelData.first_day, source.modelData.last_day) : "")
-                        color: Theme.surfaceVariantText
-                        font.pixelSize: Theme.fontSizeSmall
-                        wrapMode: Text.Wrap
-                    }
-                    StyledText {
-                        width: parent.width
-                        visible: source.notes.length > 0
-                        text: source.notes.join(" · ")
-                        color: Theme.surfaceVariantText
-                        font.pixelSize: Theme.fontSizeSmall
-                        wrapMode: Text.Wrap
-                    }
-                }
+            DataTable {
+                width: parent.width
+                columns: [{label: root.tr("Source")}, {label: root.tr("Logs"), width: 5}, {label: root.tr("Records"), width: 6, priority: 1},
+                          {label: root.tr("Calculated"), width: 7, priority: 3}, {label: root.tr("Covers"), width: 12.5, priority: 2}]
+                rows: (root.status?.providers ?? []).map(source => {
+                    const files = source.files ?? {};
+                    const diagnostics = source.diagnostics ?? {};
+                    const excluded = Object.keys(diagnostics).filter(key => key.startsWith("excluded:")).reduce((sum, key) => sum + diagnostics[key], 0);
+                    const notes = [
+                        excluded ? root.tr("Excluded logs (not local)") + " " + Ai.count(excluded) : "",
+                        diagnostics.excluded_rows ? root.tr("Excluded rows (not local)") + " " + Ai.count(diagnostics.excluded_rows) : "",
+                        files.skipped ? root.tr("Skipped") + " " + Ai.count(files.skipped) : "",
+                        files.unsupported ? root.tr("Unreadable compression") + " " + Ai.count(files.unsupported) : "",
+                        diagnostics.malformed_lines ? root.tr("Damaged lines") + " " + Ai.count(diagnostics.malformed_lines) : ""
+                    ].filter(part => part);
+                    return {
+                        objectName: "aiImportSource", icon: Ai.agentIcon(source.id),
+                        flag: notes.length ? {icon: "warning", tip: notes.join("\n")} : undefined,
+                        cells: [Ai.agentName(source.id), Ai.count(files.imported ?? 0), Ai.count(source.records),
+                                source.derived ? Ai.count(source.derived) : "—",
+                                source.first_day ? Ai.rangeLabel(source.first_day, source.last_day, "") : "—"]
+                    };
+                })
             }
         }
     }
