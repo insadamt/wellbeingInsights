@@ -1,11 +1,11 @@
-// AI Activity overview: period totals and the estimated API cost as KPI tiles with neutral comparisons,
-// history by metric (cost included), agent split, cost and tokens.
+// AI Activity overview: summary band (tokens lead; sessions, prompts, responses and API cost), history by metric, agent split, cost and tokens.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import qs.Common
 import qs.DCommon.Widgets
 import "AiFormat.js" as Ai
+import "Comparison.js" as Comparison
 
 Column {
     id: root
@@ -14,8 +14,6 @@ Column {
     property string period: "day"
     property bool live: false
     property var scrollHost: null
-    property color increaseColor: Theme.primary
-    property color decreaseColor: Theme.primary
     property string chartMetric: "tokens"
     signal agentRequested(string provider)
     readonly property var current: report?.current ?? {}
@@ -41,30 +39,36 @@ Column {
 
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
 
-    Grid {
-        id: tiles
+    function display(id) {
+        return id === "cost" ? (Ai.apiCost(current.cost) || "—") : id === "tokens" ? Ai.tokens(current.tokens?.total) : Ai.count(current[id]);
+    }
+    function changeFor(id, delta) { return id === "cost" ? Ai.costChange(delta) : Ai.change(delta, id === "tokens"); }
+    function previousText(id) {
+        const delta = report?.deltas?.[id];
+        const now = id === "tokens" ? current.tokens?.total : id === "cost" ? current.cost?.low_micros : current[id];
+        const before = Comparison.previousValue(now, delta);
+        if (before === null) return "";
+        return id === "tokens" ? Ai.tokens(before) : id === "cost" ? Ai.usd(before) : Ai.count(before);
+    }
+
+    SummaryBand {
         width: parent.width
-        columns: width >= 760 ? 5 : width >= 480 ? 3 : width >= 240 ? 2 : 1
-        spacing: Theme.spacingM
-        Repeater {
-            model: root.metrics
-            MetricTile {
-                required property var modelData
-                objectName: "aiMetric_" + modelData.id
-                width: Math.max(0, (tiles.width - (tiles.columns - 1) * tiles.spacing) / tiles.columns)
-                label: root.tr(modelData.label)
-                iconName: modelData.icon
-                value: modelData.id === "cost" ? (Ai.apiCost(root.current.cost) || "—")
-                    : modelData.id === "tokens" ? Ai.tokens(root.current.tokens?.total) : Ai.count(root.current[modelData.id])
-                metric: "ai"
-                period: root.period
-                delta: root.report?.deltas?.[modelData.id] ?? null
-                changeText: modelData.id === "cost" ? Ai.costChange(delta) : Ai.change(delta, modelData.id === "tokens")
-                omitComparison: root.period === "all"
-                increaseColor: root.increaseColor
-                decreaseColor: root.decreaseColor
-            }
-        }
+        leadObjectName: "aiMetric_tokens"
+        metric: "ai"
+        period: root.period
+        basis: root.report?.comparison_basis ?? null
+        leadLabel: root.tr("Tokens")
+        leadIcon: "token"
+        leadValue: root.display("tokens")
+        leadDelta: root.report?.deltas?.tokens ?? null
+        leadChangeText: root.changeFor("tokens", leadDelta)
+        comparisonText: Comparison.phrase(text => root.tr(text), basis, root.period, root.previousText("tokens"))
+        trend: (root.report?.trend ?? []).map(entry => ({start: entry.start, end: entry.end, observed: entry.observed,
+            value: typeof entry.values?.tokens === "object" ? entry.values.tokens?.total ?? 0 : entry.values?.tokens ?? 0}))
+        formatTrendValue: value => Ai.tokens(value)
+        metrics: root.metrics.filter(item => item.id !== "tokens").map(item => ({
+            objectName: "aiMetric_" + item.id, label: root.tr(item.label), value: root.display(item.id),
+            delta: root.report?.deltas?.[item.id] ?? null, changeText: root.changeFor(item.id, root.report?.deltas?.[item.id] ?? null)}))
     }
     RowLayout {
         objectName: "aiCalculatedNote"

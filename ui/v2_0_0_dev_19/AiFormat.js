@@ -182,8 +182,6 @@ function dateRange(start, end) {
 }
 
 // Neutral comparison colours: more use is amber, less use is blue, neither is good or bad.
-function increaseColor(dark) { return dark ? "#FFB74D" : "#9A5B00"; }
-function decreaseColor(dark) { return dark ? "#64B5F6" : "#1565C0"; }
 
 // Adds the fields the shared chart reads; a null value is a gap (no history yet), not zero.
 function chartBuckets(points, metric) {

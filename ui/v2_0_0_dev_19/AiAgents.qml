@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import qs.Common
 import qs.DCommon.Widgets
 import "AiFormat.js" as Ai
+import "Comparison.js" as Comparison
 import "Presentation.js" as Dates
 
 Column {
@@ -16,8 +17,6 @@ Column {
     property var scrollHost: null
     property string provider: ""
     property bool importing: false
-    property color increaseColor: Theme.primary
-    property color decreaseColor: Theme.primary
     property string chartMetric: "responses"
     signal providerRequested(string provider)
     signal scanRequested()
@@ -35,74 +34,60 @@ Column {
 
     Repeater {
         model: root.report?.agents ?? []
-        DCard {
+        SummaryBand {
             id: card
             required property var modelData
             readonly property var coverage: root.report?.coverage?.[modelData.id] ?? {}
+            readonly property var tokenDelta: modelData.deltas?.tokens ?? null
+            readonly property string previousTokens: {
+                const before = Comparison.previousValue(modelData.tokens?.total, tokenDelta);
+                return before === null ? "" : Ai.tokens(before);
+            }
             objectName: "aiAgentCard"
             width: root.width
-            color: Theme.surfaceContainerHigh
-            border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
-            implicitHeight: cardBody.implicitHeight + pad * 2
-            Column {
-                id: cardBody
-                width: parent.width
-                spacing: Theme.spacingM
-                RowLayout {
-                    width: parent.width
-                    spacing: Theme.spacingS
-                    DIcon { name: Ai.agentIcon(card.modelData.id); size: Theme.iconSizeMedium; color: Theme.surfaceText }
-                    StyledText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: Ai.agentName(card.modelData.id); font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
+            metric: "ai"
+            period: root.period
+            basis: root.report?.comparison_basis ?? null
+            leadLabel: Ai.agentName(modelData.id) + " · " + root.tr("Tokens")
+            leadIcon: Ai.agentIcon(modelData.id)
+            leadValue: root.value(modelData, "tokens")
+            leadDelta: tokenDelta
+            leadChangeText: Ai.change(tokenDelta, true)
+            comparisonText: Comparison.phrase(text => root.tr(text), basis, root.period, previousTokens)
+            accessory: Component {
+                StyledText {
+                    text: card.coverage.first_day ? root.tr("Since") + " " + card.coverage.first_day : root.tr("No history")
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+            }
+            metrics: root.metrics.filter(item => item.id !== "tokens").map(item => ({
+                label: root.tr(item.label), value: root.value(card.modelData, item.id),
+                delta: card.modelData.deltas?.[item.id] ?? null, changeText: Ai.change(card.modelData.deltas?.[item.id] ?? null, false)}))
+            footer: Component {
+                Column {
+                    spacing: Theme.spacingXS
                     StyledText {
-                        text: card.coverage.first_day ? root.tr("Since") + " " + card.coverage.first_day : root.tr("No history")
+                        width: parent.width
+                        visible: (card.modelData.responses_derived ?? 0) > 0 || (card.modelData.prompts_derived ?? 0) > 0
+                        text: root.tr("Calculated from older logs") + ": " + [
+                            card.modelData.prompts_derived ? Ai.count(card.modelData.prompts_derived) + " " + root.tr("prompts") : "",
+                            card.modelData.responses_derived ? Ai.count(card.modelData.responses_derived) + " " + root.tr("responses") : "",
+                            card.modelData.tokens_derived?.total ? Ai.tokens(card.modelData.tokens_derived.total) + " " + root.tr("tokens") : ""
+                        ].filter(part => part).join(" · ")
                         color: Theme.surfaceVariantText
                         font.pixelSize: Theme.fontSizeSmall
+                        wrapMode: Text.Wrap
                     }
-                }
-                Grid {
-                    id: stats
-                    width: parent.width
-                    columns: width >= 560 ? 4 : 2
-                    spacing: Theme.spacingM
-                    Repeater {
-                        model: root.metrics
-                        MetricTile {
-                            required property var modelData
-                            width: Math.max(0, (stats.width - (stats.columns - 1) * stats.spacing) / stats.columns)
-                            grouped: true
-                            label: root.tr(modelData.label)
-                            iconName: modelData.id === "tokens" ? "token" : modelData.id === "sessions" ? "forum" : modelData.id === "prompts" ? "chat" : "smart_toy"
-                            value: root.value(card.modelData, modelData.id)
-                            metric: "ai"
-                            period: root.period
-                            delta: card.modelData.deltas?.[modelData.id] ?? null
-                            changeText: Ai.change(delta, modelData.id === "tokens")
-                            omitComparison: root.period === "all"
-                            increaseColor: root.increaseColor
-                            decreaseColor: root.decreaseColor
-                        }
+                    StyledText {
+                        objectName: "aiClaudeLimits"
+                        width: parent.width
+                        visible: card.modelData.id === "claude"
+                        text: root.tr("Claude Code logs omit background requests, and interrupted replies keep only their partial output.")
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: Theme.fontSizeSmall
+                        wrapMode: Text.Wrap
                     }
-                }
-                StyledText {
-                    width: parent.width
-                    visible: (card.modelData.responses_derived ?? 0) > 0 || (card.modelData.prompts_derived ?? 0) > 0
-                    text: root.tr("Calculated from older logs") + ": " + [
-                        card.modelData.prompts_derived ? Ai.count(card.modelData.prompts_derived) + " " + root.tr("prompts") : "",
-                        card.modelData.responses_derived ? Ai.count(card.modelData.responses_derived) + " " + root.tr("responses") : "",
-                        card.modelData.tokens_derived?.total ? Ai.tokens(card.modelData.tokens_derived.total) + " " + root.tr("tokens") : ""
-                    ].filter(part => part).join(" · ")
-                    color: Theme.surfaceVariantText
-                    font.pixelSize: Theme.fontSizeSmall
-                    wrapMode: Text.Wrap
-                }
-                StyledText {
-                    objectName: "aiClaudeLimits"
-                    width: parent.width
-                    visible: card.modelData.id === "claude"
-                    text: root.tr("Claude Code logs omit background requests, and interrupted replies keep only their partial output.")
-                    color: Theme.surfaceVariantText
-                    font.pixelSize: Theme.fontSizeSmall
-                    wrapMode: Text.Wrap
                 }
             }
         }

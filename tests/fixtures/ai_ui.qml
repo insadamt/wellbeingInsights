@@ -134,8 +134,8 @@ ShellRoot {
                 } else if (root.stage === 5 && root.current() && root.page.report.period.kind === "week") {
                     const badge = root.named(root.named(root.page, "aiMetric_responses"), "digitalActivityDeltaBadge");
                     root.expect(badge && root.page.report.deltas.responses, "Weekly comparison missing");
-                    root.expect(Qt.colorEqual(badge.increaseColor, root.page.increaseColor) && Qt.colorEqual(badge.decreaseColor, root.page.decreaseColor)
-                                && !Qt.colorEqual(badge.increaseColor, Theme.error), "AI comparisons are not neutral amber and blue");
+                    root.expect(Qt.colorEqual(badge.increaseColor, Theme.error) && !Qt.colorEqual(badge.decreaseColor, Theme.error),
+                                "AI comparisons do not use the app-wide red increase and green decrease");
                     for (const id of ["responses", "tokens"]) {
                         const tileBadge = root.named(root.named(root.page, "aiMetric_" + id), "digitalActivityDeltaBadge");
                         const delta = root.page.report.deltas[id];

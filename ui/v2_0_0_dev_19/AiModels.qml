@@ -13,8 +13,6 @@ Column {
     property string period: "day"
     property bool live: false
     property var scrollHost: null
-    property color increaseColor: Theme.primary
-    property color decreaseColor: Theme.primary
     property string rankBy: "tokens"
     property string chartMetric: "tokens"
     signal modelRequested(var entry)
@@ -124,8 +122,6 @@ Column {
                             period: root.period
                             delta: row.modelData.delta_tokens
                             changeText: Ai.change(delta, true)
-                            increaseColor: root.increaseColor
-                            decreaseColor: root.decreaseColor
                         }
                     }
                     StyledText {
@@ -163,8 +159,6 @@ Column {
                 delta: root.report?.deltas?.[modelData.id] ?? null
                 changeText: modelData.id === "cost" ? Ai.costChange(delta) : Ai.change(delta, modelData.id === "tokens")
                 omitComparison: root.period === "all"
-                increaseColor: root.increaseColor
-                decreaseColor: root.decreaseColor
             }
         }
     }

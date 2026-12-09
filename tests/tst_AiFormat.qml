@@ -80,11 +80,6 @@ TestCase {
         compare(Ai.vat(9, "included", 2000), {base: 7, tax: 2, total: 9});
     }
 
-    function test_neutral_colours_differ_from_warning_colours() {
-        verify(Ai.increaseColor(true) !== Ai.decreaseColor(true));
-        verify(Ai.increaseColor(false) !== Ai.decreaseColor(false));
-    }
-
     function test_billing_cycles_end_the_day_before_the_next_one() {
         compare(Ai.cycleEnd("2026-12-01", 1), "2026-12-31");
         compare(Ai.cycleEnd("2026-01-31", 1), "2026-02-27");

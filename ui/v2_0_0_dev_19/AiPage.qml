@@ -32,9 +32,6 @@ Item {
     property string lastDate: ""
     readonly property string today: controller?.currentDate || Dates.dateKey(new Date())
     readonly property int firstDay: controller?.firstDayOfWeek ?? 1
-    readonly property bool dark: (Theme.surfaceContainerHigh.r * 0.299 + Theme.surfaceContainerHigh.g * 0.587 + Theme.surfaceContainerHigh.b * 0.114) < 0.5
-    readonly property color increaseColor: Ai.increaseColor(dark)
-    readonly property color decreaseColor: Ai.decreaseColor(dark)
     readonly property bool detailOpen: destination === "models" && modelDetail !== null
     readonly property string backDestination: detailOpen ? tr("Back to Models") : ""
     readonly property var accounts: listing?.accounts ?? []
@@ -177,7 +174,7 @@ Item {
                     Layout.minimumWidth: 0
                     text: root.detailOpen ? root.modelDetail.model : root.tr(root.titles[root.destination] ?? "AI")
                     textFormat: Text.PlainText
-                    font.pixelSize: Theme.fontSizeLarge
+                    font.pixelSize: Theme.fontSizeXLarge
                     font.weight: Theme.fontWeightMedium
                     elide: Text.ElideRight
                 }
@@ -210,40 +207,37 @@ Item {
                 live: root.live && visible
                 maximumCalendarHeight: Math.max(240, Math.min(460, root.height - 150))
                 onSelectionRequested: next => root.select(next)
-            }
-            Flow {
-                width: parent.width
-                spacing: Theme.spacingS
-                visible: root.destination !== "accounts" && (agentFilter.visible || accountFilter.visible)
-                DDropdown {
-                    id: agentFilter
-                    objectName: "aiAgentFilter"
-                    visible: root.destination === "overview" || root.destination === "models" && !root.detailOpen
-                    Accessible.name: root.tr("Agent")
-                    text: ""
-                    emptyText: root.tr("All agents")
-                    dropdownWidth: Math.min(170, root.width * 0.48)
-                    width: dropdownWidth
-                    optionValues: ["", "codex", "claude"]
-                    options: [root.tr("All agents"), Ai.agentName("codex"), Ai.agentName("claude")]
-                    optionIcons: ["smart_toy", Ai.agentIcon("codex"), Ai.agentIcon("claude")]
-                    currentValue: root.provider
-                    onValueChanged: value => root.filter(value, root.account)
-                }
-                DDropdown {
-                    id: accountFilter
-                    objectName: "aiAccountFilter"
-                    visible: root.accounts.length > 0
-                    Accessible.name: root.tr("Account")
-                    text: ""
-                    emptyText: root.tr("All accounts")
-                    dropdownWidth: Math.min(190, root.width * 0.48)
-                    width: dropdownWidth
-                    optionValues: root.accountChoices.map(item => item.id)
-                    options: root.accountChoices.map(item => item.name)
-                    currentValue: root.account
-                    onValueChanged: value => root.filter(root.provider, value)
-                }
+                filters: [
+                    DDropdown {
+                        id: agentFilter
+                        objectName: "aiAgentFilter"
+                        visible: root.destination === "overview" || root.destination === "models" && !root.detailOpen
+                        Accessible.name: root.tr("Agent")
+                        text: ""
+                        emptyText: root.tr("All agents")
+                        dropdownWidth: Math.min(170, root.width * 0.48)
+                        width: dropdownWidth
+                        optionValues: ["", "codex", "claude"]
+                        options: [root.tr("All agents"), Ai.agentName("codex"), Ai.agentName("claude")]
+                        optionIcons: ["smart_toy", Ai.agentIcon("codex"), Ai.agentIcon("claude")]
+                        currentValue: root.provider
+                        onValueChanged: value => root.filter(value, root.account)
+                    },
+                    DDropdown {
+                        id: accountFilter
+                        objectName: "aiAccountFilter"
+                        visible: root.accounts.length > 0
+                        Accessible.name: root.tr("Account")
+                        text: ""
+                        emptyText: root.tr("All accounts")
+                        dropdownWidth: Math.min(190, root.width * 0.48)
+                        width: dropdownWidth
+                        optionValues: root.accountChoices.map(item => item.id)
+                        options: root.accountChoices.map(item => item.name)
+                        currentValue: root.account
+                        onValueChanged: value => root.filter(root.provider, value)
+                    }
+                ]
             }
             StyledText {
                 objectName: "aiPageMessage"
@@ -287,8 +281,6 @@ Item {
                     period: root.selection.kind
                     live: root.live
                     scrollHost: scroll
-                    increaseColor: root.increaseColor
-                    decreaseColor: root.decreaseColor
                     onAgentRequested: root.destinationRequested("aiAgents")
                 }
             }
@@ -303,8 +295,6 @@ Item {
                     scrollHost: scroll
                     provider: root.provider
                     importing: root.controller?.aiImporting ?? false
-                    increaseColor: root.increaseColor
-                    decreaseColor: root.decreaseColor
                     onProviderRequested: value => root.filter(value, root.account)
                     onScanRequested: root.controller?.refreshAi()
                 }
@@ -318,8 +308,6 @@ Item {
                     period: root.selection.kind
                     live: root.live
                     scrollHost: scroll
-                    increaseColor: root.increaseColor
-                    decreaseColor: root.decreaseColor
                     onModelRequested: entry => root.openModel(entry)
                 }
             }

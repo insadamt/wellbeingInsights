@@ -69,6 +69,9 @@ def main():
                 env["XDG_" + name.upper() + ("_DIR" if name == "runtime" else "_HOME")] = str(root / name)
         env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
         env.pop("WAYLAND_DISPLAY", None)
+        # The weekly fixture's previous week ends on Sunday 29 November, so pin a Monday week start.
+        (root / "config/dms").mkdir(parents=True)
+        (root / "config/dms/settings.json").write_text('{"firstDayOfWeek": 1}')
         today = subprocess.run(["date", "+%F"], env=env, capture_output=True, text=True, check=True).stdout.strip()
         expected = subprocess.run(["python3", "-c", EXPECT, str(root / "fixture-home"), today], cwd=PLUGIN, capture_output=True, text=True,
                                   check=True, env={**env, "XDG_STATE_HOME": str(root / "expect")}).stdout
@@ -82,7 +85,7 @@ def main():
                                                     "Cannot assign", "Unable to assign", "Unexpected token", "Recursive rearrange"))]
         if result.returncode or "AI_UI_PASS" not in log or errors:
             raise RuntimeError(f"AI UI check exited {result.returncode}\n{log[-10000:]}")
-        print("PASS: AI tab, import on open, empty and loaded states, filters, neutral comparisons, calculated and unreported values,"
+        print("PASS: AI tab, import on open, empty and loaded states, filters, red/green comparisons, calculated and unreported values,"
               " estimated API cost (zero, lower bound, unpriced, range, rates), agents and import status, model detail, accounts,"
               " assignment, bill presets, VAT on/off and unchanged re-save, overlap error, deletion keeps usage, narrow layout")
         print("Expected:", json.dumps(json.loads(expected)))
