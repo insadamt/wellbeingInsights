@@ -581,7 +581,7 @@ ShellRoot {
                     const heatmap = root.locate(keyboard, item => item.objectName === "digitalActivityHeatmap");
                     const extras = root.locate(heatmap, item => item.objectName === "digitalActivityKeyboardExtras");
                     const ranking = root.locate(heatmap, item => item.objectName === "digitalActivityKeyboardRankings");
-                    if (average.visible || !trend.hourly || trend.points.length !== 24 || trend.points[0].value !== null
+                    if ((average?.visible ?? false) || !trend.hourly || trend.points.length !== 24 || trend.points[0].value !== null
                         || heatmap.topKeys.length !== 2 || heatmap.extrasExpanded)
                         throw new Error("Day keyboard dashboard is not showing the hourly, single-metric view");
                     extras.clicked();
@@ -600,7 +600,7 @@ ShellRoot {
                     const average = root.locate(keyboard, item => item.objectName === "digitalActivityKeyboardAverage");
                     const trend = root.locate(keyboard, item => item.objectName === "digitalActivityKeyboardTrend");
                     if (!keyboard.report?.timeline?.[0]?.label || keyboard.report.timeline[0].label.length !== 10) return;
-                    if (!average.visible || trend.hourly || keyboard.report.current.average !== 6)
+                    if (!(average?.visible ?? false) || trend.hourly || keyboard.report.current.average !== 6)
                         throw new Error("Month keyboard dashboard did not show the average and daily buckets");
                     keyboard.selection = {kind: "day", anchor: root.today};
                     root.locate(keyboard, item => item.objectName === "keyboardMetricSelector").valueChanged("repeats");

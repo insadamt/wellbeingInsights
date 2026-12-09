@@ -1,9 +1,10 @@
-// Shares period navigation, device selection, comparisons, and history across peripheral reports.
+// Shared Pointing/Screens report: page title, period toolbar with device filters, summary band, chart and details.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import "Presentation.js" as Dates
+import "Comparison.js" as Comparison
 
 ActivityFormScroll {
     id: root
@@ -103,23 +104,10 @@ ActivityFormScroll {
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: Theme.spacingM
 
-        Row {
+        PageTitle {
             width: parent.width
-            spacing: Theme.spacingS
-            DIcon {
-                id: pageIcon
-                visible: root.titleIcon !== ""
-                name: root.titleIcon
-                size: Theme.iconSizeMedium
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            StyledText {
-                width: parent.width - (pageIcon.visible ? pageIcon.width + parent.spacing : 0)
-                text: root.title
-                font.pixelSize: Theme.fontSizeLarge
-                font.weight: Theme.fontWeightMedium
-                elide: Text.ElideRight
-            }
+            title: root.title
+            iconName: root.titleIcon
         }
 
         PeriodNavigation {
@@ -132,27 +120,24 @@ ActivityFormScroll {
             live: root.live
             compactSelector: true
             onSelectionRequested: selected => { root.selection = selected; root.refresh(); }
-        }
-
-        Flow {
-            width: parent.width
-            spacing: Theme.spacingS
-            DDropdown {
-                objectName: root.operation + "Device"
-                width: Math.min(body.width, 230)
-                dropdownWidth: width
-                text: ""
-                emptyText: root.allDevices
-                enableFuzzySearch: root.deviceOptions.length > 6
-                focusPolicy: Qt.StrongFocus
-                optionValues: ["", ...root.deviceOptions.map(device => device.id)]
-                options: [root.allDevices, ...root.deviceOptions.map(device =>
-                    device.status === "disconnected" ? root.tr("%1 (disconnected)").arg(device.name)
-                    : device.status === "unavailable" ? root.tr("%1 (status unavailable)").arg(device.name) : device.name)]
-                currentValue: root.deviceId
-                onValueChanged: value => root.deviceId = value
-            }
-            Loader { sourceComponent: root.selector; active: root.selector !== null }
+            filters: [
+                DDropdown {
+                    objectName: root.operation + "Device"
+                    width: Math.min(body.width, 230)
+                    dropdownWidth: width
+                    text: ""
+                    emptyText: root.allDevices
+                    enableFuzzySearch: root.deviceOptions.length > 6
+                    focusPolicy: Qt.StrongFocus
+                    optionValues: ["", ...root.deviceOptions.map(device => device.id)]
+                    options: [root.allDevices, ...root.deviceOptions.map(device =>
+                        device.status === "disconnected" ? root.tr("%1 (disconnected)").arg(device.name)
+                        : device.status === "unavailable" ? root.tr("%1 (status unavailable)").arg(device.name) : device.name)]
+                    currentValue: root.deviceId
+                    onValueChanged: value => root.deviceId = value
+                },
+                Loader { sourceComponent: root.selector; active: root.selector !== null; visible: active }
+            ]
         }
 
         StyledText {
@@ -165,83 +150,49 @@ ActivityFormScroll {
 
         Loader { width: parent.width; active: root.setup !== null && root.live; sourceComponent: root.setup }
 
-        DCard {
+        SummaryBand {
+            id: summaryBand
             objectName: "digitalActivityPeripheralSummary"
+            readonly property var lead: root.summary[0] ?? null
+            readonly property var extra: root.summary.slice(1)
+            function deltaFor(key) {
+                const entry = root.report?.delta?.[key];
+                return entry && root.report?.metrics?.[key] != null ? {seconds: entry.value, percent: entry.percent} : null;
+            }
             visible: Object.values(root.report?.metrics ?? {}).some(value => value != null)
             width: parent.width
-            implicitHeight: summaryStack.implicitHeight + 2 * pad
-            pad: root.groupedSummary ? Theme.spacingM : 0
-            color: root.groupedSummary ? Theme.surfaceContainerHigh : "transparent"
-            border.width: root.groupedSummary ? Theme.outlineWidth : 0
-            border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
-
-            Column {
-                id: summaryStack
-                width: parent.width
-                spacing: Theme.spacingM
-
-                Row {
-                    visible: root.namedSummary
-                    width: parent.width
-                    spacing: Theme.spacingS
-                    DIcon { name: "bar_chart"; size: Theme.iconSizeSmall; color: Theme.surfaceVariantText }
-                    StyledText { text: root.summaryTitle; font.weight: Theme.fontWeightMedium }
-                }
-
-                component StatGrid: Grid {
-                    required property var entries
-                    width: parent.width
-                    spacing: Theme.spacingM
-                    columns: root.namedSummary ? (width >= 710 ? 4 : width >= 500 ? 3 : width >= 230 ? 2 : 1)
-                        : root.groupedSummary ? (width >= 605 ? 4 : width >= 240 ? 2 : 1)
-                        : (width >= 720 ? 4 : width >= 520 ? 3 : width >= 285 ? 2 : 1)
-                    Repeater {
-                        model: entries
-                        MetricTile {
-                            id: tile
-                            required property var modelData
-                            width: Math.max(0, (parent.width - (parent.columns - 1) * parent.spacing) / parent.columns)
-                            grouped: root.groupedSummary && !root.namedSummary
-                            valueFirst: root.namedSummary
-                            pad: root.namedSummary ? Theme.spacingS : grouped ? 0 : Theme.spacingM
-                            label: root.tr(modelData.label)
-                            iconName: modelData.icon
-                            value: root.format(root.report?.metrics?.[modelData.id], modelData.unit)
-                            neutralDelta: !root.groupedSummary
-                            changeText: root.changeText(modelData.id, modelData.unit)
-                            delta: {
-                                const entry = root.report?.delta?.[modelData.id];
-                                return entry ? {seconds: entry.value, percent: entry.percent} : null;
-                            }
-                            period: root.selection.kind
-                            missingComparisonText: root.tr(root.groupedSummary ? "No baseline" : "No comparison")
-                            omitComparison: period === "all" || (root.groupedSummary
-                                ? root.report?.metrics?.[modelData.id] == null : !delta)
-                        }
-                    }
-                }
-
-                StatGrid {
-                    entries: root.groupedSummary && !root.namedSummary ? root.summary.slice(0, 4) : root.summary
-                }
-                Rectangle {
-                    visible: root.groupedSummary && !root.namedSummary
-                    width: parent.width; height: Theme.outlineWidth
-                    color: Theme.withAlpha(Theme.outline, 0.24)
-                }
-                DButton {
-                    objectName: "digitalActivitySupportingPointingStats"
-                    visible: root.groupedSummary && !root.namedSummary
-                    variant: "text"
-                    buttonHeight: Theme.buttonHeightXS
-                    iconName: root.supportingStatsOpen ? "expand_less" : "expand_more"
-                    text: root.tr(root.supportingStatsOpen ? "Fewer stats" : "More stats")
-                    onClicked: root.supportingStatsOpen = !root.supportingStatsOpen
-                }
-                StatGrid {
-                    visible: root.groupedSummary && !root.namedSummary && root.supportingStatsOpen
-                    entries: root.groupedSummary ? root.summary.slice(4) : []
-                }
+            metric: "openings"
+            period: root.selection.kind
+            basis: root.report?.comparison_basis ?? null
+            leadLabel: lead ? root.tr(lead.label) : ""
+            leadIcon: lead?.icon ?? ""
+            leadValue: lead ? root.format(root.report?.metrics?.[lead.id], lead.unit) : "—"
+            leadDelta: lead ? deltaFor(lead.id) : null
+            leadChangeText: lead ? root.changeText(lead.id, lead.unit) : ""
+            missingComparisonText: lead && root.report?.metrics?.[lead.id] != null ? root.tr("No baseline") : ""
+            comparisonText: {
+                const previous = lead ? root.report?.previous?.[lead.id] : undefined;
+                if (!leadDelta || previous === undefined || previous === null) return "";
+                return Comparison.phrase(text => root.tr(text), summaryBand.basis, root.selection.kind, root.format(previous, lead.unit));
+            }
+            trend: lead ? (root.report?.trend ?? []).map(entry => ({start: entry.start, end: entry.end, observed: entry.observed,
+                value: entry.values?.[lead.id] ?? 0})) : []
+            formatTrendValue: value => root.format(value, lead?.unit ?? "")
+            metrics: (root.supportingStatsOpen ? extra : extra.slice(0, 3)).map(item => ({
+                label: root.tr(item.label), value: root.format(root.report?.metrics?.[item.id], item.unit),
+                delta: deltaFor(item.id), changeText: root.changeText(item.id, item.unit),
+                detail: root.report?.metrics?.[item.id] == null ? " " : ""}))
+            footer: extra.length > 3 ? moreStats : null
+        }
+        Component {
+            id: moreStats
+            DButton {
+                objectName: "digitalActivitySupportingPointingStats"
+                variant: "text"
+                buttonHeight: Theme.buttonHeightXS
+                iconName: root.supportingStatsOpen ? "expand_less" : "expand_more"
+                text: root.tr(root.supportingStatsOpen ? "Fewer stats" : "More stats")
+                onClicked: root.supportingStatsOpen = !root.supportingStatsOpen
             }
         }
 
@@ -255,15 +206,10 @@ ActivityFormScroll {
             onValueChanged: value => root.metric = value
         }
 
-        TrendMetric {
-            visible: !root.groupedSummary
-            width: parent.width
-        }
-
         KeyboardTrend {
             objectName: root.operation + "Trend"
             width: parent.width
-            headerAction: root.groupedSummary ? metricAction : null
+            headerAction: metricAction
             showMetricSubtitle: root.namedSummary
             metricLabel: root.tr(root.chartMetrics.find(item => item.id === root.metric)?.label ?? "")
             points: root.report?.timeline ?? []

@@ -200,7 +200,7 @@ ActivityFormScroll {
                         objectName: "digitalActivityDeviceLibraryTitle"
                         width: parent.width
                         text: root.tr("Manage devices")
-                        font.pixelSize: libraryHeader.stacked ? Theme.fontSizeXLarge : Math.max(28, Theme.fontSizeXXLarge)
+                        font.pixelSize: Theme.fontSizeXLarge
                         font.weight: Font.Bold
                         wrapMode: Text.Wrap
                     }

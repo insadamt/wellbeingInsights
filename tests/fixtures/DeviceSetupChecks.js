@@ -45,7 +45,7 @@ function step(root) {
         const toolbar = find(root, page, "digitalActivityDeviceToolbar");
         const title = find(root, page, "digitalActivityDeviceLibraryTitle");
         if (!search || !search.showClearButton || !search.outlined || search.width !== toolbar.width
-                || title.font.pixelSize < 25 || page.savedSections.length !== 3)
+                || title.font.pixelSize !== Theme.fontSizeXLarge || page.savedSections.length !== 3)
             throw new Error("Manage devices is missing grouped sections or compact search");
         search.forceActiveFocus();
         root.typeSearch(search, "U");
@@ -319,9 +319,9 @@ function step(root) {
             return;
         }
         if (root.view.width < 900) return;
-        const screenTile = root.locate(summary, item => item.valueFirst === true && item.visible);
+        const screenTile = root.locate(summary, item => item.objectName === "digitalActivitySummaryValue" && item.visible);
         if (!screenTile || monitor.width > 500 || heatmap.metric !== "movement")
-            throw new Error("Wide Screens layout did not preserve the selected metric and native statistic cards");
+            throw new Error("Wide Screens layout did not preserve the selected metric and the summary band");
         console.warn("STARTUP_UI_PASS", "wide and narrow device management and Screens redesign");
         Qt.quit();
     }
