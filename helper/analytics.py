@@ -1,9 +1,17 @@
-"""Period reports and paged canonical-app statistics, paced against the same elapsed days of the previous period; depends on indexed aggregates, snapshots, pacing and the permanent catalog."""
+"""Period reports and paged canonical-app statistics, paced against the same elapsed days of the previous period.
+
+Why: the wellbeing source keeps daily totals only, so the hourly view of a day and the weekday
+rhythm come from screen focus time, which follows the daily total closely but is measured
+separately; the UI says so. Depends on indexed aggregates, snapshots, pacing, patterns and the
+permanent catalog.
+"""
 import datetime as dt
 
 from activity import SCREEN_TIME, metric_for
+from aggregates import direct as daily_aggregate
 from catalog import app_info, resolve_id, selected_identities, membership_signature
 from pacing import bucket_sql, comparison_basis, current_hour, grouped, range_sql, trend_entries, trend_windows
+from patterns import HOURS, aligned, bucket_keys, calendar, recorded_days, resolution, rhythm
 from periods import DAY, periods
 from snapshots import aggregate, totals_sql
 from store import day_counters, metadata, parse_date
@@ -48,6 +56,62 @@ def trend(db, kind, start, today, metric, earliest):
     return trend_entries(windows, rows, {"total": 0}, earliest)
 
 
+# ============================================================
+# When: previous period, hours, rhythm and calendar
+# ============================================================
+
+FOCUS = "SUM(focused_ms)/1000.0"
+RECENT_DAYS = 30
+
+
+def focus_hours(db, day):
+    """Seconds of screen focus per hour of one day; null where the screens were not observed."""
+    values = dict(tuple(row) for row in db.execute(f"SELECT hour,{FOCUS} FROM screen_hours WHERE date=? GROUP BY hour", (str(day),)))
+    return [values.get(hour) for hour in range(HOURS)]
+
+
+def patterns(db, period, today, first_day, metric, identity, source_id, force_direct):
+    """Chart companions of a report. Hourly and calendar views describe the whole device, so apps get their recent days instead."""
+    kind, start, end, before, before_end = period
+    result = {"ghost": []}
+    if before:
+        monthly = resolution(kind, start, end) == "month"
+        # A completed period comes from its snapshot; only a single merged source has to be read directly.
+        ghost = (daily_aggregate(db, before, before_end, today, identity, monthly, source_id, metric) if source_id
+                 else aggregate(db, before, before_end, today, identity, kind, first_day, force_direct, metric))["chart"]
+        result["ghost"] = aligned([bucket["seconds"] if bucket["observed_days"] else None for bucket in ghost],
+                                  len(bucket_keys("month" if monthly else "date", start, end)))
+    if identity is not None:
+        if kind == "day":
+            first = end - DAY * (RECENT_DAYS - 1)
+            result["recent"] = daily_aggregate(db, first, end, today, identity, False, source_id, metric)["chart"]
+        return result
+    if metric == SCREEN_TIME:
+        if kind == "day":
+            result.update(hours=focus_hours(db, start), hours_ghost=focus_hours(db, before))
+        else:
+            first = db.execute("SELECT MIN(date) FROM screen_hours").fetchone()[0]
+            result["rhythm"] = rhythm(db, "screen_hours", FOCUS, "1", (), recorded_days(start, end, today, first))
+    if kind == "year":
+        column, table = ("active", "days WHERE observed=1 AND") if metric == SCREEN_TIME else (metric, "activity_days WHERE")
+        result["calendar"] = calendar(db.execute(f"SELECT date,{column} FROM {table} date BETWEEN ? AND ?", (str(start), str(end))), start, end)
+    return result
+
+
+def app_rank(db, period, today, first_day, metric, seconds, force_direct):
+    """(position, apps used) of an app by its total in the period, or None when it was not used."""
+    kind, start, end, _, _ = period
+    if not seconds:
+        return None
+    sql, args = totals_sql(db, kind, start, end, today, first_day, force_direct, metric)
+    ahead, used = db.execute(f"SELECT SUM(seconds>?),SUM(seconds>0) FROM ({sql})", (seconds, *args)).fetchone()
+    return {"position": (ahead or 0) + 1, "of": used or 0}
+
+
+# ============================================================
+# Reports
+# ============================================================
+
 def app_page(db, payload, available=None, total=None, observed=None):
     today, first_day, (kind, start, end, _, _), basis, _ = context(db, payload)
     direct = payload.get("_direct", False)
@@ -83,7 +147,8 @@ def app_page(db, payload, available=None, total=None, observed=None):
 
 
 def query(db, payload, app_id=None):
-    today, first_day, (kind, start, end, _, _), basis, earliest = context(db, payload)
+    today, first_day, period, basis, earliest = context(db, payload)
+    kind, start, end, _, _ = period
     prior_start, prior_end, before = basis.start, basis.end, prior_kind(kind, basis)
     identity = resolve_id(db, app_id) if app_id is not None else None
     direct = payload.get("_direct", False)
@@ -128,6 +193,10 @@ def query(db, payload, app_id=None):
     if app_id is None and not payload.get("_omit_apps"):
         page = app_page(db, payload, available, current["total"], current["observed_days"] > 0)
         result.update(apps=page["apps"], apps_total=page["total"], trend=trend(db, kind, start, today, metric, earliest))
+    if not payload.get("_omit_apps"):
+        result.update(patterns(db, period, today, first_day, metric, identity, source_id, direct))
+    if identity is not None and source_id is None:
+        result["rank"] = app_rank(db, period, today, first_day, metric, current["total"], direct)
     if metric == SCREEN_TIME and payload.get("live_basis") and app_id is None and start == end == today:
         result["live_basis"] = today_basis(db, str(today))
     return result

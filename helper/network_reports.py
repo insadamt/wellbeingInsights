@@ -2,7 +2,9 @@
 
 Why: hourly traffic (overview, interfaces) is compared with the previous period
 up to the same hour, while per-connection traffic is kept per day and so is
-compared up to the same day. Depends on pacing.py, periods.py and the store.
+compared up to the same day. Charts also carry the whole previous period, a
+weekday-by-hour rhythm and a year of days. Depends on pacing.py, patterns.py,
+periods.py and the store.
 """
 
 import datetime as dt
@@ -13,7 +15,8 @@ import uuid
 from network_record import STALE_MS
 from network_schema import GROUP_ICONS, safe_label, valid_id
 from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, range_sql, trend_entries, trend_windows
-from periods import DAY, month_start, periods
+from patterns import aligned, bucket_keys, bucket_sql as chart_bucket, calendar, recorded_days, resolution, rhythm
+from periods import periods
 from store import parse_date
 
 
@@ -38,34 +41,37 @@ def delta(current, previous):
     return {"seconds": change, "percent": change * 100 / previous if previous else (0 if not change else None)}
 
 
+def traffic_source(interface_id=""):
+    """(table, extra predicate, its arguments) for the whole machine or one interface."""
+    return ("network_interface_hours", " AND interface_id=?", (interface_id,)) if interface_id else ("network_hours", "", ())
+
+
 def chart(db, start, end, kind, interface_id=""):
-    span = (end - start).days
-    if kind == "day":
-        expression = "printf('%02d',hour)"
-        keys = [(f"{hour:02d}", f"{start}T{hour:02d}:00", f"{hour:02d}:00") for hour in range(24)]
-    elif span < 120 or kind == "year":
-        expression = "day"
-        keys = [(str(start + DAY * offset), str(start + DAY * offset), "") for offset in range(span + 1)]
-    else:
-        yearly = span >= 365 * 6
-        expression = "substr(day,1,4)" if yearly else "substr(day,1,7)"
-        date = start.replace(month=1 if yearly else start.month, day=1)
-        keys = []
-        while date <= end:
-            key = str(date.year).zfill(4) if yearly else date.isoformat()[:7]
-            keys.append((key, date.isoformat() if yearly else key, key if yearly else ""))
-            if date.year == 9999 and (yearly or date.month == 12):
-                break
-            date = month_start(date, 12 if yearly else 1)
-    source = "network_interface_hours" if interface_id else "network_hours"
-    constraint = " AND interface_id=?" if interface_id else ""
-    params = (str(start), str(end), interface_id) if interface_id else (str(start), str(end))
+    source, constraint, args = traffic_source(interface_id)
+    unit = resolution(kind, start, end)
     values = {row["bucket"]: (row["rx"], row["tx"]) for row in db.execute(
-        f"""SELECT {expression} AS bucket,SUM(rx) AS rx,SUM(tx) AS tx
-            FROM {source} WHERE day BETWEEN ? AND ?{constraint} GROUP BY bucket""", params)}
-    return [{"date": date, "day": str(start) if kind == "day" else date, "label": label,
-             "rx": values[key][0] if key in values else None,
-             "tx": values[key][1] if key in values else None} for key, date, label in keys]
+        f"""SELECT {chart_bucket(unit, "day")} AS bucket,SUM(rx) AS rx,SUM(tx) AS tx
+            FROM {source} WHERE day BETWEEN ? AND ?{constraint} GROUP BY bucket""", (str(start), str(end), *args))}
+    points = []
+    for key, first, _ in bucket_keys(unit, start, end):
+        rx, tx = values.get(key, (None, None))
+        # A yearly bucket is dated by its first day; the UI recognises hours and years by their label.
+        date = f"{start}T{key:02d}:00" if unit == "hour" else str(first) if unit == "year" else key
+        points.append({"date": date, "day": str(start) if unit == "hour" else date,
+                       "label": f"{key:02d}:00" if unit == "hour" else key if unit == "year" else "", "rx": rx, "tx": tx})
+    return points
+
+
+def traffic_patterns(db, period, today, earliest, points, interface_id=""):
+    """The previous period's traffic beside each chart point, the hourly rhythm and, for a year, one total per day."""
+    kind, start, end, before, before_end = period
+    source, constraint, args = traffic_source(interface_id)
+    ghost = [{"rx": point["rx"], "tx": point["tx"]} for point in chart(db, before, before_end, kind, interface_id)] if before else []
+    span = recorded_days(start, end, today, earliest)
+    return {"ghost": aligned(ghost, points) if before else [],
+            "rhythm": rhythm(db, source, "SUM(rx+tx)", "1" + constraint, args, span, "day") if kind != "day" else None,
+            "calendar": calendar(db.execute(f"SELECT day,SUM(rx+tx) FROM {source} WHERE day BETWEEN ? AND ?{constraint} GROUP BY day",
+                                            (str(start), str(end), *args)), start, end) if kind == "year" else None}
 
 
 def runtime(db, enabled):
@@ -275,6 +281,7 @@ def build_report(db, request):
             "chart": chart(db, start, end, kind),
             "rankings": rankings(db, start, finish),
         })
+        result.update(traffic_patterns(db, period, today, earliest, len(result["chart"])))
     elif view == "interfaces":
         result["interfaces"] = interfaces(db, start, finish, live, hourly)
         result["comparison_basis"] = hourly.payload()
@@ -284,6 +291,7 @@ def build_report(db, request):
                 raise ValueError("Invalid Network interface")
             result.update(interface_id=interface_id, chart=chart(db, start, end, kind, interface_id),
                           trend=period_trend(db, kind, start, today, earliest, interface_id))
+            result.update(traffic_patterns(db, period, today, earliest, len(result["chart"]), interface_id))
     else:
         result["comparison_basis"] = daily.payload()
         if view == "connections":

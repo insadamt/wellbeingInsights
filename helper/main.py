@@ -23,6 +23,7 @@ from device_registry import manage as device_manage
 from device_presence import observe as device_observe, catalog as device_catalog
 from network_reports import manage_group as network_manage, query as network_query
 from ai_reports import accounts as ai_manage, query as ai_query
+from overview_reports import query as overview_query
 from transfer import backup, export_csv, restore, clear_archive
 
 
@@ -47,7 +48,7 @@ def execute(db, request):
                   "keyboard_delete": keyboard_delete, "keyboard_rename": keyboard_manage, "keyboard_merge": keyboard_manage, "keyboard_unmerge": keyboard_manage,
                   "pointing_catalog": pointing_catalog, "pointing_record": pointing_record,
                   "pointing_query": pointing_query, "pointing_dpi": set_dpi,
-                  "screen_record": screen_record, "screen_query": screen_query,
+                  "screen_record": screen_record, "screen_query": screen_query, "overview_query": overview_query,
                   "network_query": network_query, "network_group_save": network_manage, "network_group_remove": network_manage,
                   "ai_query": ai_query, "ai_accounts": ai_manage, "ai_account_save": ai_manage, "ai_account_delete": ai_manage,
                   "ai_period_save": ai_manage, "ai_period_delete": ai_manage, "ai_bill_save": ai_manage, "ai_bill_delete": ai_manage,

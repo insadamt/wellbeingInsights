@@ -3,7 +3,7 @@
 from device_presence import catalog
 from device_store import opaque
 from pacing import grouped, hour_cut
-from peripheral_reports import bounds, bucket, comparison, series, trend, trend_scope, window
+from peripheral_reports import bounds, bucket, comparison, patterns, series, trend, trend_scope, window
 from pointing_metrics import MOUSE_HARDWARE
 
 DEFAULT_DPI = 800
@@ -76,7 +76,7 @@ def query(db, request):
     if metric not in METRICS:
         raise ValueError("Invalid pointing metric")
     source = f"pointing_hours p {SOURCES}"
-    kind, start, end, basis, earliest = bounds(db, request, source, predicate, args)
+    kind, start, end, basis, earliest, prior = bounds(db, request, source, predicate, args)
     before, before_end = basis.start, basis.end
     prior_predicate = predicate + hour_cut(basis, "p.date", "p.hour")
     current = summarize(db, predicate, args, start, end)
@@ -111,4 +111,5 @@ def query(db, request):
     return {"current": window(start, end), "metrics": current, "previous": previous,
             "delta": comparison(current, previous), "comparison_basis": basis.payload(),
             "trend": period_trend(db, predicate, args, kind, start, request, earliest),
-            "timeline": series(values, start, end, kind), "buttons": buttons, "button_delta": button_delta, "distance_partial": current["distance"] is not None and bool(incomplete_distance), "devices": devices, "settings": settings, "request_token": request.get("request_token")}
+            "timeline": series(values, start, end, kind),
+            **patterns(db, source, METRICS[metric], predicate, args, (kind, start, end), prior, request["today"], earliest), "buttons": buttons, "button_delta": button_delta, "distance_partial": current["distance"] is not None and bool(incomplete_distance), "devices": devices, "settings": settings, "request_token": request.get("request_token")}

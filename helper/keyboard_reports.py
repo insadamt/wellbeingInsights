@@ -1,10 +1,9 @@
-"""Report keyboard activity by period and physical/group identity using indexed hourly aggregates, paced to the same hour of the previous period; depends on pacing.py."""
-
-import datetime as dt
+"""Report keyboard activity by period and physical/group identity using indexed hourly aggregates, paced to the same hour of the previous period; depends on pacing.py and patterns.py."""
 
 from device_presence import observations_available, status_for
 from device_store import opaque
 from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, range_sql, trend_entries, trend_windows
+from patterns import aligned, bucket_keys, bucket_sql as chart_bucket, calendar, recorded_days, resolution, rhythm
 from periods import periods
 from store import parse_date
 
@@ -75,22 +74,15 @@ def summarize(db, start, end, selected, tables, trend=None):
 
 
 def timeline(current, start, end, kind):
+    """Chart points for the whole period; a bucket without coverage is null, a measured zero stays zero."""
     values = current.pop("trend")
-    if kind == "day":
-        return [{"label": f"{hour:02d}:00", "value": values.get(hour)} for hour in range(24)]
-    if (end - start).days > 366:
-        if (end.year - start.year) > 30:
-            return [{"label": str(year), "value": values.get(str(year))} for year in range(start.year, end.year + 1)]
-        year, month = start.year, start.month
-        result = []
-        while (year, month) <= (end.year, end.month):
-            key = f"{year:04d}-{month:02d}"
-            result.append({"label": key, "value": values.get(key)})
-            year, month = (year + 1, 1) if month == 12 else (year, month + 1)
-        return result
-    return [{"label": key, "value": values.get(key)}
-            for offset in range((end - start).days + 1)
-            for key in [str(start + dt.timedelta(days=offset))]]
+    unit = resolution(kind, start, end)
+    return [{"label": f"{key:02d}:00" if unit == "hour" else key, "value": values.get(key)}
+            for key, _, _ in bucket_keys(unit, start, end)]
+
+
+def bucket_values(points):
+    return [point["value"] for point in points]
 
 
 TREND_TABLES = {"presses": ("keyboard_counts", "presses"), "repeats": ("keyboard_repeats", "repeats"),
@@ -139,9 +131,7 @@ def query(db, request):
     today = parse_date(request["today"])
     kind, start, end, before, before_end = periods(request, today, earliest)
     basis = comparison_basis(kind, start, end, before, before_end, today, current_hour(request, today), hourly=True)
-    trend = "hour" if kind == "day" else "date"
-    if (end - start).days > 366:
-        trend = "substr(date,1,4)" if (end.year - start.year) > 30 else "substr(date,1,7)"
+    trend = chart_bucket(resolution(kind, start, end))
     current = summarize(db, start, end, selected, tables, trend)
     prior_selection = (selected[0] + hour_cut(basis), selected[1])
     previous = summarize(db, basis.start, basis.end, prior_selection, tables) if basis.start else None
@@ -151,8 +141,16 @@ def query(db, request):
         delta = {"value": difference,
                  "percent": difference / previous["total"] * 100 if previous["total"] else None}
     first_recorded = db.execute("SELECT MIN(date) FROM keyboard_hours WHERE 1" + selected[0], selected[1]).fetchone()[0]
+    points = timeline(current, start, end, kind)
+    span = recorded_days(start, end, today, earliest)
+    _, counters, column = tables
     return {"current": current, "previous": previous, "delta": delta, "comparison_basis": basis.payload(),
             "trend": period_trend(db, kind, start, today, selected, first_recorded),
-            "device": device, "keyboard_metric": metric,
-            "timeline": timeline(current, start, end, kind), "devices": saved_keyboards(db, request.get("session")) if registered_only else device_catalog(db, excluded),
+            "device": device, "keyboard_metric": metric, "timeline": points,
+            "ghost": aligned(bucket_values(timeline(summarize(db, before, before_end, selected, tables, trend),
+                                                    before, before_end, kind)), len(points)) if before else [],
+            "rhythm": rhythm(db, counters, f"SUM({column})", "1" + selected[0], selected[1], span) if kind != "day" else None,
+            "calendar": calendar(db.execute(f"SELECT date,SUM({column}) FROM {counters} WHERE date BETWEEN ? AND ?" + selected[0]
+                                            + " GROUP BY date", (str(start), str(end), *selected[1])), start, end) if kind == "year" else None,
+            "devices": saved_keyboards(db, request.get("session")) if registered_only else device_catalog(db, excluded),
             "request_token": request.get("request_token")}

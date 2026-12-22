@@ -7,8 +7,10 @@ model or account, and are never summed from smaller periods. Calculated
 categories an agent does not report are null, never zero. The estimated API
 cost is priced from the same filtered records, per period, per chart bucket and
 against the previous period (its lower estimate). A period still in progress is
-compared with the previous one only up to the same day and hour. Depends on
-periods.py, pacing.py, ai_accounts.py, ai_pricing.py and the archive store.
+compared with the previous one only up to the same day and hour; charts also
+carry the whole previous period, a weekday-by-hour rhythm and a year of days.
+Depends on periods.py, pacing.py, patterns.py, ai_accounts.py, ai_pricing.py and
+the archive store.
 """
 
 import datetime as dt
@@ -18,11 +20,13 @@ from ai_accounts import ALL, UNASSIGNED, account_clause, manage as manage_accoun
 import ai_pricing
 from ai_schema import PROVIDERS
 from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, range_sql, trend_entries, trend_windows
-from periods import DAY, month_start, periods
+from patterns import aligned, bucket_keys, bucket_sql as chart_bucket, calendar, recorded_days, resolution, rhythm
+from periods import periods
 from store import metadata, parse_date
 
 VIEWS = ("overview", "agents", "models", "model", "status")
 TOKENS = ("input", "cache_read", "cache_write", "output")
+TOKEN_SUM = "SUM(CASE WHEN kind='response' THEN COALESCE(input,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)+COALESCE(output,0) END)"
 
 
 # ============================================================
@@ -147,21 +151,15 @@ def comparisons(current, previous):
 
 def buckets(start, end, kind):
     """(SQL bucket expression, [(key, date, label, first day, last day)])."""
-    span = (end - start).days
-    if kind == "day":
-        return "printf('%02d',hour)", [(f"{hour:02d}", f"{start}T{hour:02d}:00", f"{hour:02d}:00", start, start)
-                                       for hour in range(24)]
-    if span < 120 or kind == "year":
-        days = [start + DAY * offset for offset in range(span + 1)]
-        return "day", [(str(day), str(day), "", day, day) for day in days]
-    yearly = span >= 365 * 6
-    date, keys = start.replace(month=1 if yearly else start.month, day=1), []
-    while date <= end:
-        following = month_start(date, 12 if yearly else 1)
-        key = str(date.year).zfill(4) if yearly else date.isoformat()[:7]
-        keys.append((key, date.isoformat() if yearly else key, key if yearly else "", date, following - DAY))
-        date = following
-    return ("substr(day,1,4)" if yearly else "substr(day,1,7)"), keys
+    unit = resolution(kind, start, end)
+    keys = []
+    for key, first, last in bucket_keys(unit, start, end):
+        if unit == "hour":
+            keys.append((key, f"{start}T{key:02d}:00", f"{key:02d}:00", first, last))
+        else:
+            # A yearly bucket is dated by its first day and named by its label.
+            keys.append((key, str(first) if unit == "year" else key, key if unit == "year" else "", first, last))
+    return chart_bucket(unit, "day"), keys
 
 
 def chart(db, base, start, end, kind, today, earliest, now_hour, priced=False):
@@ -191,6 +189,51 @@ def chart(db, base, start, end, kind, today, earliest, now_hour, priced=False):
             point["cost"] = costs[key] if key in costs else (0 if known else None)
         points.append(point)
     return points
+
+
+CHART_VALUES = ("sessions", "prompts", "responses", "tokens", "cost")
+
+
+def chart_patterns(db, base, period, today, earliest, now_hour, points, priced):
+    """The previous period's values beside each chart point, the hourly token rhythm and, for a year, tokens per day."""
+    kind, start, end, before, before_end = period
+    clause, params = base
+    ghost = chart(db, base, before, before_end, kind, today, earliest, now_hour, priced) if before else []
+    span = recorded_days(start, end, today, earliest)
+    return {"ghost": aligned([{name: point.get(name) for name in CHART_VALUES} for point in ghost], points) if before else [],
+            "rhythm": rhythm(db, "ai_records", TOKEN_SUM, clause, params, span, "day") if kind != "day" else None,
+            "calendar": calendar(db.execute(f"SELECT day,{TOKEN_SUM} FROM ai_records WHERE {clause} AND day BETWEEN ? AND ? GROUP BY day",
+                                            (*params, str(start), str(end))), start, end) if kind == "year" else None}
+
+
+def glance(db, request):
+    """Token totals, their chart and the busiest models of a period, without pricing or per-agent breakdowns."""
+    today = parse_date(request["today"])
+    earliest = db.execute("SELECT MIN(day) FROM ai_records").fetchone()[0]
+    period = periods(request, today, earliest)
+    kind, start, end, before, before_end = period
+    now_hour = current_hour(request, today)
+    basis = comparison_basis(*period, today, now_hour, hourly=True)
+    base = scope(db, {})
+
+    def tokens(first, last, cut=""):
+        clause, params = where(base, first, last, cut)
+        return db.execute(f"SELECT {TOKEN_SUM} FROM ai_records WHERE {clause}", params).fetchone()[0]
+
+    def points(first, last):
+        expression, keys = buckets(first, last, kind)
+        clause, params = where(base, first, last)
+        values = dict(tuple(row) for row in db.execute(f"SELECT {expression},{TOKEN_SUM} FROM ai_records WHERE {clause} GROUP BY 1", params))
+        return [values.get(key) for key, *_ in keys]
+
+    compared = basis.start is not None and earliest is not None and str(basis.end) >= earliest
+    current = points(start, end)
+    clause, params = where(base, start, end)
+    busiest = [dict(row) for row in db.execute(f"""SELECT provider,model,{TOKEN_SUM} AS tokens FROM ai_records
+        WHERE kind='response' AND {clause} GROUP BY provider,model ORDER BY tokens DESC,model LIMIT 3""", params)]
+    return {"total": tokens(start, end), "previous": tokens(basis.start, basis.end, hour_cut(basis, "day")) if compared else None,
+            "values": current, "ghost": aligned(points(before, before_end), len(current)) if before else [],
+            "models": busiest, "recorded": earliest is not None}
 
 
 def period_trend(db, base, kind, start, today, earliest):
@@ -322,7 +365,9 @@ def build(db, request):
     if view == "model":
         result["rates"] = ai_pricing.rate_card(request.get("provider", ""), request.get("model", ""))
     if view in ("overview", "agents", "model"):
-        result["chart"] = chart(db, base, start, end, kind, today, earliest, now_hour, priced=view in ("overview", "model"))
+        priced = view in ("overview", "model")
+        result["chart"] = chart(db, base, start, end, kind, today, earliest, now_hour, priced=priced)
+        result.update(chart_patterns(db, base, period, today, earliest, now_hour, len(result["chart"]), priced))
     if view in ("overview", "agents"):
         result["agents"] = agents(db, request, start, finish, prior)
     if view in ("overview", "models"):
