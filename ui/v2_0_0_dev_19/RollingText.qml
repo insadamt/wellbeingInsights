@@ -83,11 +83,12 @@ Item {
                     text: cell.shown
                     y: (root.falling ? -1 : 1) * cell.height * (1 - cell.progress)
                 }
-                Glyph {
-                    visible: cell.progress < 1
-                    text: cell.leaving
+                // Only a rolling cell shows two characters, so the second one exists for just that long.
+                Loader {
+                    active: cell.progress < 1 && cell.leaving !== ""
                     y: (root.falling ? 1 : -1) * cell.height * cell.progress
-                    color: Theme.withAlpha(root.color, 1 - cell.progress)
+                    opacity: 1 - cell.progress
+                    sourceComponent: Glyph { text: cell.leaving }
                 }
                 SequentialAnimation {
                     id: roll

@@ -122,7 +122,7 @@ Item {
             }
         }
     }
-    Bars { id: ruler; visible: false; animated: false; width: board.width - board.barsX; values: board.report?.labels ?? [] }
+    Bars { id: ruler; visible: false; drawn: false; width: board.width - board.barsX; values: board.report?.labels ?? [] }
     Rectangle { x: board.plotX; y: board.head + board.rowHeight * board.sources.length; width: ruler.width; height: Theme.outlineWidth; color: Theme.withAlpha(Theme.surfaceText, Ink.strongLine) }
     Repeater {
         model: Buckets.ticks(board.report?.labels ?? [], Math.floor(ruler.width / (Theme.fontSizeSmall * (ruler.count <= 7 ? 3.6 : 2.8))))

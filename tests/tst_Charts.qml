@@ -1,6 +1,7 @@
 // Chart logic: axis steps, bucket names, labels and drill-down, and mirrored coordinates. Depends on QtTest only.
 import QtQuick
 import QtTest
+import "../ui/v2_0_0_dev_19/BarMotion.js" as BarMotion
 import "../ui/v2_0_0_dev_19/Buckets.js" as Buckets
 import "../ui/v2_0_0_dev_19/Mirror.js" as Mirror
 import "../ui/v2_0_0_dev_19/Scale.js" as Scale
@@ -65,5 +66,21 @@ TestCase {
         const more = Tone.increase(theme), less = Tone.decrease(theme);
         verify(more.r > more.g && more.r > more.b, "more stays red");
         verify(less.g > less.r && less.g > less.b, "less stays green");
+    }
+
+    function test_barsMoveFromWhereTheyStand() {
+        const from = BarMotion.shares([0, 10, null], 3, 20), to = BarMotion.shares([20, 5, 40], 3, 20);
+        compare(from, [0, 0.5, 0]);
+        compare(to, [1, 0.25, 1]);
+        for (let index = 0; index < 3; index++) {
+            compare(BarMotion.at(from, to, index, 0, true), from[index]);
+            compare(BarMotion.at(from, to, index, 1, true), to[index]);
+        }
+        // Rising one after another: the first bar has left before the last one starts.
+        verify(BarMotion.at(from, to, 0, 0.2, true) > 0.5);
+        compare(BarMotion.at(from, to, 2, 0.2, true), 0);
+        // A bar the chart did not have before rises from the baseline.
+        compare(BarMotion.at([], to, 2, 0, false), 0);
+        verify(BarMotion.same(to, [1, 0.25, 1]) && !BarMotion.same(to, [1, 0.25]));
     }
 }
