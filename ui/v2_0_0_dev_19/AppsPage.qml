@@ -30,10 +30,10 @@ Page {
     function select(on) { selecting = on; if (!on) chosen = []; }
     function selectForMerge(id) { view = "all"; selecting = true; chosen = [id]; Qt.callLater(() => root.searchField?.focusSearch()); }
     function focusSearch() { view = "all"; Qt.callLater(() => root.searchField?.focusSearch()); return true; }
-    function resetForOpening() { view = "all"; searchField?.clear(); search = ""; sort = "time"; select(false); combineSheet.close(); groupSheet.close(); list.resetScroll(); }
+    function resetForOpening() { view = "all"; search = ""; sort = "time"; select(false); combineSheet.close(); groupSheet.close(); list.resetScroll(); }
     function handleEscape() {
         if (selecting) { select(false); return true; }
-        if (search !== "") { searchField?.clear(); return true; }
+        if (search !== "") { search = ""; return true; }
         return false;
     }
 
@@ -128,7 +128,7 @@ Page {
             iconName: root.search ? "search_off" : "apps"
             text: root.search ? root.tr("No app matches “%1”").arg(root.search) : root.tr("Apps appear here once they have been used")
             actionText: root.search ? root.tr("Clear search") : ""
-            onActivated: root.searchField.clear()
+            onActivated: root.search = ""
         }
     }
     // Choosing keeps its count and actions in reach wherever the list is scrolled to.

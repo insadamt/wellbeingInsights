@@ -23,7 +23,6 @@ FocusScope {
 
     function getActiveFocus() { return editor.activeFocus; }
     function focusSearch() { editor.forceActiveFocus(); editor.selectAll(); }
-    function clear() { editor.clear(); }
 
     Rectangle {
         anchors.fill: parent

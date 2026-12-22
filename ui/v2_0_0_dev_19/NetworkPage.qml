@@ -129,7 +129,7 @@ Page {
                     report: root.report; selection: root.shownPeriod; search: root.search
                     onHistoryRequested: (type, identifier) => root.follow(type, identifier)
                     onEditRequested: group => sheet.edit(group)
-                    onSearchCleared: root.searchField?.clear()
+                    onSearchCleared: root.search = ""
                 }
             }
             Loader {

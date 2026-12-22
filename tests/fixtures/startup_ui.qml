@@ -18,6 +18,7 @@ ShellRoot {
     property bool reopened: false
     // Pages already looked at in the narrow window.
     property var walk: []
+    property int routes: 0
     function lines() { return ui.named("wellbeingOverview"); }
     // Whether the report shown was already there at the last tick.
     property bool rested: false
@@ -191,7 +192,31 @@ ShellRoot {
                 root.view.navigate(pages[root.walk.length]);
                 ui.equal(root.view.currentSection, pages[root.walk.length], "Page");
                 root.walk = root.walk.concat(root.view.currentSection);
+                // Sixteen pages on a busy machine outlast one step's patience, so each page gets its own.
+                ui.since = Date.now();
                 return false;
+            }],
+            // ===== Asked for again =====
+            ["an open window goes to the page it is asked for, out of a search too", () => {
+                const [from, to] = [["insights", "apps"], ["apps", "networkConnections"], ["networkConnections", "manageDevices"], ["manageDevices", "insights"]][root.routes] ?? [];
+                if (!from) return true;
+                if (!root.settled()) return false;
+                root.view.navigate(from);
+                const left = root.page;
+                // Few devices need no search box, but the page still has to forget what was searched.
+                if (left.searchField) ui.type(left.searchField, "zz"); else left.search = "zz";
+                ui.equal(left.search, "zz", "Search on " + from);
+                daemon.openWindow("", to);
+                ui.equal(root.view.currentSection, to, "Page asked for from " + from);
+                ui.equal(left.search, "", "Search left behind on " + from);
+                root.routes++;
+                return false;
+            }],
+            ["a minimised window comes back on the page it is asked for", () => {
+                root.view.navigate("insights");
+                root.window.minimized = true;
+                daemon.openWindow("", "apps");
+                ui.equal([root.window.minimized, root.view.live, root.view.currentSection], [false, true, "apps"], "Window");
             }],
             // ===== Leaving =====
             ["a minimised window stops asking, and closing releases it", () => {
@@ -203,7 +228,8 @@ ShellRoot {
             }],
             ["reopening starts on today's overview again", () => {
                 if (!root.reopened) { if (root.window || daemon.windowCreated) return false; root.reopened = true; daemon.openWindow(); return false; }
-                if (!root.view?.live || !root.page) return false;
+                // Keys reach a window only once the system has made it the active one, as for a person.
+                if (!root.view?.live || !root.page || !root.view.Window.active) return false;
                 ui.equal([root.view.currentSection, root.view.selection.kind], ["overview", "day"], "Start");
                 // The first page must take keys at once, not only after another page was visited.
                 ui.press(Qt.Key_M);

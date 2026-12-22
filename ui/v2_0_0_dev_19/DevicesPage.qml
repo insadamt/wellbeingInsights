@@ -21,7 +21,7 @@ Page {
     readonly property string status: controller?.keyboardState ?? "unavailable"
     function tr(text) { return I18n.trFor(pluginId, text); }
     function focusSearch() { searchField?.focusSearch(); return true; }
-    function resetForOpening() { searchField?.clear(); sheet.close(); scroll.contentY = 0; }
+    function resetForOpening() { search = ""; sheet.close(); scroll.contentY = 0; }
 
     actions: Component {
         HeaderButton {
@@ -35,7 +35,7 @@ Page {
         }
     }
     filters: catalog.devices.length > 6 ? searchFilter : null
-    Component { id: searchFilter; SearchBox { id: field; objectName: "digitalActivityDeviceSearch"; placeholder: root.tr("Search devices"); Component.onCompleted: root.searchField = field; onTextChanged: root.search = text } }
+    Component { id: searchFilter; SearchBox { id: field; objectName: "digitalActivityDeviceSearch"; placeholder: root.tr("Search devices"); text: root.search; Component.onCompleted: root.searchField = field; onTextChanged: root.search = text } }
     ReportQuery { id: query; controller: root.controller; live: root.live; key: "allDevices"; pace: 2000; request: ({operation: "device_catalog"}) }
     Connections {
         target: root.controller
@@ -71,7 +71,7 @@ Page {
                 iconName: root.search ? "search_off" : "devices_other"
                 text: root.search ? root.tr("No device matches “%1”").arg(root.search) : root.tr("No saved devices. Add one to start recording it.")
                 actionText: root.search ? root.tr("Clear search") : root.tr("Add device")
-                onActivated: root.search ? root.searchField.clear() : sheet.openAdd()
+                onActivated: { if (root.search) root.search = ""; else sheet.openAdd(); }
             }
             Repeater {
                 model: root.groups

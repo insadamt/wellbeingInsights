@@ -73,7 +73,7 @@ ShellRoot {
                 ui.named("networkConnectionSearch").text = "شبكة";
                 ui.equal(table.ordered.map(row => row.cells[0]), [root.arabic], "Search result");
                 ui.press(Qt.Key_Escape);
-                ui.named("networkConnectionSearch").clear();
+                ui.press(Qt.Key_Escape);
             }],
             ["a group needs a name and two networks, then adds their history up", () => {
                 const form = root.open("digitalActivityNetworkGroupSheet");

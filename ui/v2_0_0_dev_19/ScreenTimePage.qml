@@ -41,7 +41,8 @@ Page {
         return false;
     }
     property var searchField: null
-    function clearSearch() { if (searchField) searchField.clear(); search = ""; }
+    // The box follows this text; it belongs to the toolbar, which may already be taking it down.
+    function clearSearch() { search = ""; }
     function focusSearch() { if (detailsOpen) return false; searchField?.focusSearch(); return true; }
     function resetForOpening() { appId = ""; sourceId = ""; clearSearch(); list.currentIndex = -1; list.resetScroll(); }
 
