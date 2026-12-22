@@ -195,15 +195,15 @@ The available actions are:
 - **Safety copies:** every upgrade and restore leaves a whole copy of the archive in its folder. The row shows how many there are and what they take, and deletes all but the newest.
 - **Delete everything:** after a confirmation that offers a backup first, deletes usage, catalog, combinations, Network records, AI Activity with its accounts and bills, snapshots, and managed icons. DMS history, agent logs and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync. AI activity from before the clear is not read again.
 
+The first helper operation upgrades schemas 1–13 to schema 14 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
+
 ### Moving to another computer
 
-1. Install the same version of the plugin there. A file from a newer version is refused.
+1. Install the same or a newer version of the plugin there; an older one refuses the file.
 2. **Settings → Back up** on the old computer, copy the file, then **Restore a backup** on the new one. It is offered on the first day; do it before the computer is used, because a restore replaces what is recorded.
 3. **Settings → Device collector → Install**, then **Manage devices → Add device**. Keyboards and mice get a new identity on every computer; under **Same device as** the saved one is already chosen when its name fits, and goes on with its history and DPI.
 
 Screen time of both computers is added up, day by day, also when you move back: each computer's own total counts once. Other records are replaced by those of the backup, so two computers cannot be merged this way.
-
-The first helper operation upgrades schemas 1–13 to schema 14 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
 
 ## Limits
 
@@ -264,6 +264,7 @@ Offscreen, over 100 openings and ten imports, the window shows complete data 64 
 - [ ] Check combined daily peaks, active days, shares, and whole-previous-period deltas.
 - [ ] Verify snapshots update after late imports, resets, first-weekday changes, merge/undo, and restoration.
 - [ ] Back up/restore version-2 metadata/icons, restore a legacy backup, export CSV, and clear only an isolated archive.
+- [ ] Restore a backup in an isolated profile: the sheet shows the figures of both sides, settings and tiles follow, **Undo** brings the old archive back, and a file that is no backup is refused. Use both profiles on one day and move back: that day is the sum of both, and no other day grows.
 - [ ] Check idle CPU and memory across repeated dashboard/window use with the process monitor closed.
 - [ ] Confirm launcher behavior, background archiving, DMS limit settings/notifications, and offline saved history.
 
