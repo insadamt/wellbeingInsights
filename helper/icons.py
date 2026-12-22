@@ -62,6 +62,9 @@ def copy_icon(db, value):
         return ""
     from urllib.parse import unquote, urlparse
     from xml.etree.ElementTree import ParseError
+    # DMS names a web app's plain picture this way; a themed icon has no file behind the prefix and stays unsaved.
+    if value.startswith("image://icon//"):
+        value = value.removeprefix("image://icon/")
     parsed = urlparse(value)
     if parsed.scheme not in ("", "file") or parsed.netloc:
         return ""

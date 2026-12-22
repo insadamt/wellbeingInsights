@@ -31,6 +31,7 @@
 - Restoring a large archive is about a third faster, and no longer stops after thirty seconds on a slow computer.
 - “Recorded since” in Settings is the first day anything was recorded, not the first empty day DMS lists.
 - Tables show their header while they load, so rows no longer jump down.
+- Icons of web apps are saved like all others, so they stay after the app is removed and travel with a backup.
 - In a medium-wide window the filters no longer run out of the right edge; they take a second row. Model, agent and page names keep their full length and the least important column leaves first. Keys too small for their name are drawn without it.
 - App icons that would vanish into the theme get a contrasting plate. Dates under the small trend chart no longer run into each other.
 - Right-to-left languages mirror the whole interface; light themes, reduced motion and windows down to 420 pixels are covered.

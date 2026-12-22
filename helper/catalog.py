@@ -90,6 +90,9 @@ def update_metadata(db, payload):
             icon = copy_icon(db, record.get("icon_path", ""))
             values = {key: str(record.get(key, ""))[:512] or source[key] for key in ("desktop_id", "component_id", "source", "edition")}
             name, icon = name or source["name"], icon or source["icon"]
+            if icon:
+                # A combined app keeps the icon chosen for it, but an empty place takes the first one found.
+                changed += db.execute("UPDATE identities SET icon=? WHERE id=? AND icon=''", (icon, source["identity_id"])).rowcount
             if [name, icon, *values.values()] == [source["name"], source["icon"], *[source[key] for key in values]]:
                 continue
             db.execute("UPDATE sources SET name=?,icon=?,desktop_id=?,component_id=?,source=?,edition=? WHERE raw_id=?", (name, icon, *values.values(), raw))
