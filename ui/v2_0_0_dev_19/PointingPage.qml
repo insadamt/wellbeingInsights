@@ -3,7 +3,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import qs.DCommon.Widgets
 import "DeviceLabels.js" as Labels
 
 MeasuredPage {
@@ -53,14 +52,10 @@ MeasuredPage {
     actions: mice.length > 0 ? dpiAction : null
     Component {
         id: dpiAction
-        DButton {
+        HeaderButton {
             objectName: "digitalActivityDpiButton"
-            variant: "text"
-            textColor: Theme.surfaceText
-            buttonHeight: Theme.buttonHeightXS
             iconName: "tune"
-            iconSize: Theme.iconSizeSmall + 2
-            text: root.tr("Mouse DPI")
+            label: root.tr("Mouse DPI")
             onClicked: dpiSheet.open()
         }
     }

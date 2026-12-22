@@ -98,6 +98,11 @@ ShellRoot {
                 const board = ui.named("digitalActivityTracks"), pointer = ui.named("digitalActivityScrubber");
                 if (!board?.report || !root.page.live) return false;
                 ui.equal(root.view.selection, {kind: "day", anchor: root.today}, "Opening period");
+                const screen = ui.named("digitalActivityTrack_screen"), live = board.liveToday;
+                ui.expect(screen.fair && screen.shownPast === 60 && ui.shows("from 1m", screen), "Today does not meet yesterday at this time: " + ui.texts(screen));
+                board.liveToday = Object.assign({}, live, {comparison_basis: {mode: "full_partial"}, previous: Object.assign({}, live.previous, {total: 1600})});
+                ui.expect(!screen.fair && ui.shows("26m yesterday", screen), "A whole day passes for the same part of it: " + ui.texts(screen));
+                board.liveToday = Qt.binding(() => root.page?.liveToday ?? null);
                 ui.hover(pointer, pointer.width * 12.5 / 24, 20);
                 ui.equal(board.marked, 12, "Marked hour");
                 ui.expect(ui.shows("12:00 – 13:00", board), "The marked hour is not named: " + ui.texts(board));
@@ -120,6 +125,7 @@ ShellRoot {
                 if (root.lines()?.count !== 160 || !root.settled()) return false;
                 ui.expect(ui.named("digitalActivitySidebarMarker"), "The current page is not marked");
                 ui.equal(ui.named("wellbeingOverviewSummary").value, "26m", "Screen time");
+                ui.expect(ui.shows("vs 1m by this time yesterday"), "Screen time is not compared at this time of day");
             }],
             ["search narrows the list, Enter opens the match, Escape clears step by step", () => {
                 const field = ui.named("wellbeingUsageSearch");

@@ -8,12 +8,10 @@ Card {
     objectName: "wellbeingTracksWidget"
     property var controller: null
     property var report: null
-    clipContent: true
     Accessible.name: I18n.trFor("wellbeingInsights", "Today by the hour")
     TrackBoard {
-        // The row's hover area reaches past its text, so the board keeps that much room inside the card.
-        x: Theme.spacingM
-        width: parent.width - Theme.spacingM * 2
+        // Its text ends where the other cards' text ends; the hover shape of a row reaches into the card's own margin.
+        width: parent.width
         height: parent.height
         report: root.report
         liveToday: root.controller?.todaySnapshot ?? null

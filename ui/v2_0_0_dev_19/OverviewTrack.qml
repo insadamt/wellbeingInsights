@@ -27,7 +27,8 @@ T.AbstractButton {
     readonly property bool reading: marked >= 0
     readonly property var shownValue: reading ? track.values?.[marked] : track.total
     readonly property var shownPast: reading ? track.ghost?.[marked] : track.previous
-    readonly property bool fair: Comparison.hasPercent(track.basis, period)
+    // Nothing now and nothing before is a fact, not a comparison.
+    readonly property bool fair: Comparison.hasPercent(track.basis, period) && !(track.total === 0 && track.previous === 0)
     readonly property bool missing: shownValue === null || shownValue === undefined
     readonly property bool uneven: !reading && Comparison.mode(track.basis, period) === "uneven"
     readonly property bool compared: Comparison.mode(track.basis, period) !== "none"

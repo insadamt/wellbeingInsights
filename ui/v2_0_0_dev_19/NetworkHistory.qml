@@ -88,7 +88,7 @@ Column {
                 DataTable {
                     width: parent.width
                     headed: group.index === 0
-                    columns: [{label: root.tr("Network"), sortable: false}, {label: root.tr("From – to"), width: 10, priority: 1, sortable: false}, {label: root.tr("Duration"), width: 5.5, priority: 0, sortable: false}, {label: root.tr("Received"), width: 5.5, priority: 2, sortable: false}, {label: root.tr("Sent"), width: 5.5, priority: 3, sortable: false}].concat(root.severalInterfaces ? [{label: root.tr("Interface"), width: 6, priority: 4, sortable: false}] : [])
+                    columns: [{label: root.tr("Network"), sortable: false}, {label: root.tr("From – to"), width: 10, priority: 0, sortable: false}, {label: root.tr("Duration"), width: 5.5, priority: 1, sortable: false}, {label: root.tr("Received"), width: 5.5, priority: 2, sortable: false}, {label: root.tr("Sent"), width: 5.5, priority: 3, sortable: false}].concat(root.severalInterfaces ? [{label: root.tr("Interface"), width: 6, priority: 4, sortable: false}] : [])
                     rows: group.modelData.sessions.map(session => ({id: session.id, objectName: "networkHistorySession", icon: "wifi", live: !session.ended,
                         cells: [session.name, root.clock(session.start_ms, group.modelData.day) + " – " + (session.ended ? root.clock(session.last_ms, group.modelData.day) : root.tr("now")), Traffic.duration(session.duration_ms), Bytes.bytes(session.rx), Bytes.bytes(session.tx), session.interface]}))
                 }

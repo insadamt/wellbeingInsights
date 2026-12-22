@@ -40,7 +40,7 @@ Page {
     actions: view === "all" && !selecting && catalog.total > 1 ? combineAction : null
     Component {
         id: combineAction
-        DButton { objectName: "wellbeingStartSelection"; variant: "text"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; iconName: "merge"; iconSize: Theme.iconSizeSmall + 2; text: root.tr("Combine apps"); onClicked: root.select(true) }
+        HeaderButton { objectName: "wellbeingStartSelection"; iconName: "merge"; label: root.tr("Combine apps"); onClicked: root.select(true) }
     }
     views: Component {
         SegmentedControl {

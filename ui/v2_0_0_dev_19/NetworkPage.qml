@@ -35,7 +35,7 @@ Page {
 
     actions: view === "connections" && (report?.networks ?? []).filter(network => !network.group_id).length > 1 ? groupAction : null
     filters: view === "history" ? scopeFilter : view === "connections" ? searchFilter : null
-    Component { id: groupAction; DButton { objectName: "digitalActivityNetworkNewGroup"; variant: "text"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; iconName: "merge"; iconSize: Theme.iconSizeSmall + 2; text: root.tr("Group networks"); onClicked: sheet.edit(null) } }
+    Component { id: groupAction; HeaderButton { objectName: "digitalActivityNetworkNewGroup"; iconName: "merge"; label: root.tr("Group networks"); onClicked: sheet.edit(null) } }
     Component { id: searchFilter; SearchBox { id: field; objectName: "networkConnectionSearch"; placeholder: root.tr("Search networks"); restWidth: Theme.fontSizeMedium * 11; text: root.search; Component.onCompleted: root.searchField = field; onTextChanged: root.search = text } }
     Component {
         id: scopeFilter

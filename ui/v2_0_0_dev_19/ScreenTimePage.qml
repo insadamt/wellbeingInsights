@@ -3,7 +3,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import qs.DCommon.Widgets
 import "Presentation.js" as Dates
 import "Sources.js" as Sources
 
@@ -53,14 +52,11 @@ Page {
     Component { id: appMark; ArchivedAppIcon { app: root.detailReport?.app ?? ({id: root.appId}); iconSize: Theme.iconSizeLarge - 4 } }
     Component {
         id: appActions
-        DButton {
+        HeaderButton {
             objectName: "wellbeingCombineApp"
-            variant: "text"
-            buttonHeight: Theme.buttonHeightXS
             iconName: "merge"
-            iconSize: Theme.iconSizeSmall + 2
-            text: root.tr("Combine")
-            tooltipText: root.tr("Count another app together with this one")
+            label: root.tr("Combine")
+            explanation: root.tr("Count another app together with this one")
             enabled: root.detailReport !== null
             onClicked: root.combineRequested(root.detailReport.app.canonical_id)
         }

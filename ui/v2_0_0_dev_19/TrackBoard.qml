@@ -51,7 +51,8 @@ Item {
     function trackOf(id) {
         const track = report?.tracks.find(item => item.id === id) ?? ({id: id, total: null, previous: null, delta: null, values: [], ghost: []});
         if (id !== "screen" || !liveToday) return track;
-        return Object.assign({}, track, {total: liveToday.current.total, previous: liveToday.comparison.available ? liveToday.previous?.total ?? null : null, delta: liveToday.total_delta});
+        // The live total brings its own comparison; the report's may be with another stretch of yesterday.
+        return Object.assign({}, track, {basis: liveToday.comparison_basis ?? track.basis, total: liveToday.current.total, previous: liveToday.comparison.available ? liveToday.previous?.total ?? null : null, delta: liveToday.total_delta});
     }
 
     Row {

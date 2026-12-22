@@ -24,15 +24,13 @@ Page {
     function resetForOpening() { searchField?.clear(); sheet.close(); scroll.contentY = 0; }
 
     actions: Component {
-        DButton {
+        HeaderButton {
             objectName: "digitalActivityAddDevice"
             // Stands out only while new hardware waits.
             variant: root.catalog.detections.length > 0 ? "filled" : "text"
             textColor: root.catalog.detections.length > 0 ? Theme.onPrimary : Theme.surfaceText
-            buttonHeight: Theme.buttonHeightXS
             iconName: "add"
-            iconSize: Theme.iconSizeSmall + 2
-            text: root.catalog.detections.length > 0 ? root.tr("Add device (%1 new)").arg(root.catalog.detections.length) : root.tr("Add device")
+            label: root.catalog.detections.length > 0 ? root.tr("Add device (%1 new)").arg(root.catalog.detections.length) : root.tr("Add device")
             onClicked: sheet.openAdd()
         }
     }

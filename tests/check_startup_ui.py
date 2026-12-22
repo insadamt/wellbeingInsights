@@ -133,9 +133,12 @@ def walk(args, name):
         today = dt.date.today()
         days = [{"date": str(today - dt.timedelta(days=i)), "active": 1600,
                  "apps": {f"app{j}": 10 for j in range(160)}} for i in range(2)]
-        subprocess.run(["python3", str(plugin / "helper/main.py")], env=env,
-                       input=json.dumps({"operation": "ingest", "today": str(today), "days": days}),
-                       text=True, capture_output=True, check=True)
+        # Saved twice while it ran, yesterday had one minute of use at any time of the day this check may run.
+        yesterday = {"date": days[1]["date"], "active": 60, "apps": {}}
+        for request in ({"today": yesterday["date"], "now_minute": 1, "days": [yesterday]},
+                        {"today": yesterday["date"], "now_minute": 1439, "days": [yesterday]}, {"today": str(today), "days": days}):
+            subprocess.run(["python3", str(plugin / "helper/main.py")], env=env, input=json.dumps({"operation": "ingest", **request}),
+                           text=True, capture_output=True, check=True)
         subprocess.run(["python3", str(plugin / "helper/main.py")], env=env, text=True,
                        input=json.dumps({"operation": "record_activity", "session": "test", "sequence": 1,
                                          "activity": [{"date": str(today), "apps": {

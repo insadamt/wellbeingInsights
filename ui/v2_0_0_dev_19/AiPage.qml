@@ -49,8 +49,8 @@ Page {
     Component { id: accountMark; DIcon { name: root.openAccount?.owner === "company" ? "business" : root.openAccount?.owner === "personal" ? "person" : "category"; size: Theme.iconSize; color: Theme.surfaceText } }
     // Accounts add up everything recorded; saying so where other pages have their period avoids a wrong reading.
     Component { id: allTime; Caption { height: Theme.buttonHeightXS + 2; leftPadding: Theme.spacingM; verticalAlignment: Text.AlignVCenter; text: root.tr("All time") } }
-    Component { id: addAction; DButton { objectName: "aiNewAccount"; variant: "text"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; iconName: "add"; iconSize: Theme.iconSizeSmall + 2; text: root.tr("Add account"); onClicked: sheet.show("account", null) } }
-    Component { id: editAction; DButton { objectName: "aiAccountEdit"; variant: "text"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; iconName: "edit"; iconSize: Theme.iconSizeSmall + 2; text: root.tr("Edit"); onClicked: sheet.show("account", {id: root.openAccount.id, name: root.openAccount.name, owner: root.openAccount.owner}) } }
+    Component { id: addAction; HeaderButton { objectName: "aiNewAccount"; iconName: "add"; label: root.tr("Add account"); onClicked: sheet.show("account", null) } }
+    Component { id: editAction; HeaderButton { objectName: "aiAccountEdit"; iconName: "edit"; label: root.tr("Edit"); onClicked: sheet.show("account", {id: root.openAccount.id, name: root.openAccount.name, owner: root.openAccount.owner}) } }
     Component {
         id: narrowing
         Row {

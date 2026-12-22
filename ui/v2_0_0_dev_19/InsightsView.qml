@@ -210,6 +210,7 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 active: (root.page?.actions ?? null) !== null
                 sourceComponent: root.page?.actions ?? null
+                onLoaded: item.terse = Qt.binding(() => header.width < Theme.fontSizeMedium * 26)
             }
         }
         PeriodBar {
