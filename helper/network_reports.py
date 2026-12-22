@@ -25,6 +25,7 @@ from store import parse_date
 # ============================================================
 
 PAGE_SIZE = 30
+VIRTUAL_ROWS = 40
 VIEWS = ("overview", "interfaces", "connections", "history")
 
 
@@ -112,18 +113,23 @@ def network_baselines(db, prior_start, prior_end):
         WHERE d.day BETWEEN ? AND ? GROUP BY s.network_id""", (str(prior_start), str(prior_end)))}
 
 
-def interfaces(db, start, end, live, basis=None):
+def interfaces(db, start, end, live, basis=None, interface_id=""):
+    """(rows, number left out). Containers leave hundreds of dead virtual links behind, so only the busiest virtual
+    interfaces of the period are listed, beside every physical one and the one that was asked for."""
     previous = interface_baselines(db, basis)
-    result = []
+    result, virtual = [], []
     for row in db.execute("""SELECT i.*,t.rx,t.tx FROM network_interfaces i LEFT JOIN
                              (SELECT interface_id,SUM(rx) AS rx,SUM(tx) AS tx FROM network_interface_hours
                               WHERE day BETWEEN ? AND ? GROUP BY interface_id) t ON i.id=t.interface_id
                              ORDER BY i.physical DESC,i.name COLLATE NOCASE,i.id""", (str(start), str(end))):
         observation = live["interfaces"].get(row["id"])
-        result.append({**dict(row), **comparison(row, previous.get(row["id"])), "status": ("unknown" if not live["fresh"] else "absent" if observation is None
+        (result if row["physical"] or row["id"] == interface_id else virtual).append({**dict(row), **comparison(row, previous.get(row["id"])), "status": ("unknown" if not live["fresh"] else "absent" if observation is None
                                                else "up" if observation["carrier"] else "down"),
                        "rate": observation["rate"] if observation else None})
-    return result
+    # The sort is stable, so equally quiet interfaces stay in name order with the existing ones first.
+    virtual.sort(key=lambda item: (-((item["rx"] or 0) + (item["tx"] or 0)), item["id"] not in live["interfaces"]))
+    listed = [item for item in virtual if item["rx"] or item["tx"] or item["id"] in live["interfaces"]][:VIRTUAL_ROWS]
+    return result + listed, len(virtual) - len(listed)
 
 
 def connection_catalog(db, start, end, live, prior_start=None, prior_end=None):
@@ -283,12 +289,12 @@ def build_report(db, request):
         })
         result.update(traffic_patterns(db, period, today, earliest, len(result["chart"])))
     elif view == "interfaces":
-        result["interfaces"] = interfaces(db, start, finish, live, hourly)
-        result["comparison_basis"] = hourly.payload()
         interface_id = request.get("interface_id", "")
+        if interface_id and not valid_id(interface_id, 64):
+            raise ValueError("Invalid Network interface")
+        result["interfaces"], result["omitted"] = interfaces(db, start, finish, live, hourly, interface_id)
+        result["comparison_basis"] = hourly.payload()
         if interface_id:
-            if not valid_id(interface_id, 64):
-                raise ValueError("Invalid Network interface")
             result.update(interface_id=interface_id, chart=chart(db, start, end, kind, interface_id),
                           trend=period_trend(db, kind, start, today, earliest, interface_id))
             result.update(traffic_patterns(db, period, today, earliest, len(result["chart"]), interface_id))

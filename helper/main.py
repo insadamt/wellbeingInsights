@@ -11,7 +11,7 @@ from analytics import app_query, query, app_page, merge_preview
 from catalog import catalog_page, source_page, update_metadata, merge_apps, undo_merge, suggestions, dismiss_suggestion, merged_groups
 from group_management import update_group, remove_group_member
 from snapshots import background_work
-from store import archive_path, connect, ingest, metadata, parse_date, set_metadata
+from store import archive_path, connect, ingest, parse_date, set_metadata
 from keyboard_store import begin as keyboard_begin, delete_device as keyboard_delete, manage as keyboard_manage, record as keyboard_record
 from keyboard_reports import query as keyboard_query
 from pointing_store import catalog as pointing_catalog, manage as pointing_manage, record as pointing_record
@@ -24,7 +24,7 @@ from device_presence import observe as device_observe, catalog as device_catalog
 from network_reports import manage_group as network_manage, query as network_query
 from ai_reports import accounts as ai_manage, query as ai_query
 from overview_reports import query as overview_query
-from transfer import backup, export_csv, restore, clear_archive
+from transfer import archive_status, backup, export_csv, restore, clear_archive
 
 
 def execute(db, request):
@@ -68,7 +68,7 @@ def execute(db, request):
             raise ValueError("Deletion requires explicit confirmation")
         return clear_archive(db, request.get("today", dt.date.today().isoformat()))
     if operation == "status":
-        return {"path": str(archive_path()), **metadata(db)}
+        return {"request_token": request.get("request_token"), **archive_status(db)}
     raise ValueError("Unknown operation")
 
 

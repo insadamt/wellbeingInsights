@@ -53,6 +53,19 @@ class NetworkArchiveTests(unittest.TestCase):
     def sample(link, rx, tx, ssid=None, bssid=b"first", **flags):
         return InterfaceSample(replace(link, counters=(rx, tx)), Association(ssid, bssid) if ssid else None, **flags)
 
+    def test_only_the_busiest_virtual_interfaces_are_listed(self):
+        self.db.executemany("INSERT INTO network_interfaces(id,name,kind,physical) VALUES(?,?,?,?)",
+                            [(f"{index:064x}", f"veth{index:03d}", "veth", 0) for index in range(60)] + [("f" * 64, "eth0", "ethernet", 1)])
+        self.db.executemany("INSERT INTO network_interface_hours(interface_id,day,hour,rx,tx) VALUES(?,?,12,?,0)",
+                            [(f"{index:064x}", self.DAY, index) for index in range(50)])
+        self.db.commit()
+        report = self.request(view="interfaces")
+        names = [row["name"] for row in report["interfaces"]]
+        self.assertEqual((names[0], names[1], len(names)), ("eth0", "veth049", 41), "physical first, then by traffic")
+        self.assertEqual(report["omitted"], 20)
+        quiet = self.request(view="interfaces", interface_id=f"{55:064x}")
+        self.assertIn("veth055", [row["name"] for row in quiet["interfaces"]], "an opened interface is always listed")
+
     def test_global_uses_aligned_physical_counters_and_virtual_history_stays_separate(self):
         report = self.request()
         self.assertIsNone(report["current"]["rx"])

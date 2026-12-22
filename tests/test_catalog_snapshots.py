@@ -183,6 +183,19 @@ class CatalogSnapshotTests(unittest.TestCase):
         self.assertNotEqual(merged_groups(self.db, {"limit": 1})["groups"][0]["app"]["canonical_id"],
                             merged_groups(self.db, {"limit": 1, "offset": 1})["groups"][0]["app"]["canonical_id"])
 
+    def test_catalog_shows_all_time_use_and_orders_by_it(self):
+        self.seed("2024-02-03", {"third": 5})
+        apps = {app["name"]: app for app in catalog_page(self.db, {})["apps"]}
+        by_time = [app["seconds"] for app in catalog_page(self.db, {"sort": "time"})["apps"]]
+        self.assertEqual(by_time, sorted(by_time, reverse=True))
+        self.assertEqual(sum(by_time), self.db.execute("SELECT SUM(seconds) FROM daily_apps").fetchone()[0])
+        recent = [app["last_used"] or "" for app in catalog_page(self.db, {"sort": "recent"})["apps"]]
+        self.assertEqual(recent, sorted(recent, reverse=True))
+        self.assertEqual(recent[0], self.db.execute("SELECT MAX(date) FROM daily_apps WHERE seconds>0").fetchone()[0])
+        self.assertTrue(all(app["seconds"] == 0 or app["last_used"] for app in apps.values()))
+        with self.assertRaisesRegex(ValueError, "order"):
+            catalog_page(self.db, {"sort": "seconds; DROP TABLE sources"})
+
     def test_selected_review_rejects_later_combination(self):
         self.seed("2024-02-03", {"third": 70})
         merge_apps(self.db, {"app_ids": ["native", "flatpak"], "confirm": True})

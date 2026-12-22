@@ -56,6 +56,30 @@ def where(base, start, end, cut=""):
 
 
 # ============================================================
+# Working copy
+# ============================================================
+
+ROLLUP = "ai_rollup"
+_GROUPS = ("day", "hour", "provider", "kind", "derived", "session_kind", "session_key", "model")
+
+
+def roll_up(db, first, last):
+    """Compact temporary copy of the records of some days: one row per hour, session and model, `n` records each.
+
+    A report reads its records a dozen times (totals, costs, chart, comparison, trend, breakdowns), which on
+    the records themselves is a dozen long index scans. Splitting the rows by which counts are missing keeps
+    "not reported" apart from zero, and by prompt size keeps every record in its own price band, so every
+    figure stays exactly what the records give.
+    """
+    keys = ",".join(_GROUPS)
+    missing = ",".join(f"{name} IS NULL" for name in TOKENS)
+    db.execute(f"DROP TABLE IF EXISTS temp.{ROLLUP}")
+    db.execute(f"""CREATE TEMP TABLE {ROLLUP} AS SELECT {keys},{ai_pricing.band_sql()} AS band,COUNT(*) AS n,
+                       {",".join(f"SUM({name}) AS {name}" for name in TOKENS)}
+                   FROM ai_records WHERE day BETWEEN ? AND ? GROUP BY {keys},band,{missing}""", (str(first), str(last)))
+
+
+# ============================================================
 # Totals
 # ============================================================
 
@@ -84,12 +108,12 @@ def _combined(direct, derived):
 def totals(db, base, start, end, cut=""):
     clause, params = where(base, start, end, cut)
     row = db.execute(f"""SELECT COUNT(DISTINCT CASE WHEN session_kind='main' THEN session_key END) AS sessions,
-                                COALESCE(SUM(kind='prompt' AND derived=0),0) AS prompts,
-                                COALESCE(SUM(kind='prompt' AND derived=1),0) AS prompts_derived,
-                                COALESCE(SUM(kind='response' AND derived=0),0) AS responses,
-                                COALESCE(SUM(kind='response' AND derived=1),0) AS responses_derived,
+                                COALESCE(SUM(n*(kind='prompt' AND derived=0)),0) AS prompts,
+                                COALESCE(SUM(n*(kind='prompt' AND derived=1)),0) AS prompts_derived,
+                                COALESCE(SUM(n*(kind='response' AND derived=0)),0) AS responses,
+                                COALESCE(SUM(n*(kind='response' AND derived=1)),0) AS responses_derived,
                                 {_token_sums()}
-                         FROM ai_records WHERE {clause}""", params).fetchone()
+                         FROM {ROLLUP} WHERE {clause}""", params).fetchone()
     direct, derived = _tokens(row, "direct"), _tokens(row, "derived")
     return {"sessions": row["sessions"], "prompts": row["prompts"] + row["prompts_derived"],
             "prompts_derived": row["prompts_derived"], "responses": row["responses"] + row["responses_derived"],
@@ -99,12 +123,12 @@ def totals(db, base, start, end, cut=""):
 
 def _cost_groups(db, base, start, end, bucket="''", cut=""):
     clause, params = where(base, start, end, cut)
-    return db.execute(f"""SELECT {bucket} AS bucket,provider,model,derived,{ai_pricing.band_sql()} AS band,
+    return db.execute(f"""SELECT {bucket} AS bucket,provider,model,derived,band,
                                    (input IS NULL OR cache_read IS NULL OR output IS NULL) AS missing_core,
-                                   (cache_write IS NULL) AS missing_write, COUNT(*) AS responses,
+                                   (cache_write IS NULL) AS missing_write, SUM(n) AS responses,
                                    SUM(input) AS input, SUM(cache_read) AS cache_read,
                                    SUM(cache_write) AS cache_write, SUM(output) AS output
-                            FROM ai_records WHERE kind='response' AND {clause}
+                            FROM {ROLLUP} WHERE kind='response' AND {clause}
                             GROUP BY bucket,provider,model,derived,band,missing_core,missing_write""", params)
 
 
@@ -169,11 +193,11 @@ def chart(db, base, start, end, kind, today, earliest, now_hour, priced=False):
     values = {row["bucket"]: dict(row) for row in db.execute(
         f"""SELECT {expression} AS bucket,
                    COUNT(DISTINCT CASE WHEN session_kind='main' THEN session_key END) AS sessions,
-                   SUM(kind='prompt') AS prompts, SUM(kind='response') AS responses,
-                   SUM(kind='response' AND derived=1) AS responses_derived,
+                   SUM(n*(kind='prompt')) AS prompts, SUM(n*(kind='response')) AS responses,
+                   SUM(n*(kind='response' AND derived=1)) AS responses_derived,
                    SUM(CASE WHEN kind='response' THEN COALESCE(input,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)+COALESCE(output,0) END) AS tokens,
                    SUM(CASE WHEN kind='response' AND derived=1 THEN COALESCE(input,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)+COALESCE(output,0) END) AS tokens_derived
-            FROM ai_records WHERE {clause} GROUP BY bucket""", params)}
+            FROM {ROLLUP} WHERE {clause} GROUP BY bucket""", params)}
     first = parse_date(earliest) if earliest else None
     points = []
     for key, date, label, bucket_start, bucket_end in keys:
@@ -201,8 +225,8 @@ def chart_patterns(db, base, period, today, earliest, now_hour, points, priced):
     ghost = chart(db, base, before, before_end, kind, today, earliest, now_hour, priced) if before else []
     span = recorded_days(start, end, today, earliest)
     return {"ghost": aligned([{name: point.get(name) for name in CHART_VALUES} for point in ghost], points) if before else [],
-            "rhythm": rhythm(db, "ai_records", TOKEN_SUM, clause, params, span, "day") if kind != "day" else None,
-            "calendar": calendar(db.execute(f"SELECT day,{TOKEN_SUM} FROM ai_records WHERE {clause} AND day BETWEEN ? AND ? GROUP BY day",
+            "rhythm": rhythm(db, ROLLUP, TOKEN_SUM, clause, params, span, "day") if kind != "day" else None,
+            "calendar": calendar(db.execute(f"SELECT day,{TOKEN_SUM} FROM {ROLLUP} WHERE {clause} AND day BETWEEN ? AND ? GROUP BY day",
                                             (*params, str(start), str(end))), start, end) if kind == "year" else None}
 
 
@@ -244,9 +268,9 @@ def period_trend(db, base, kind, start, today, earliest):
     case = bucket_sql("day", windows)
     clause, params = base
     rows = grouped(db, f"""SELECT {case},COUNT(DISTINCT CASE WHEN session_kind='main' THEN session_key END),
-                               SUM(kind='prompt'),SUM(kind='response'),
+                               SUM(n*(kind='prompt')),SUM(n*(kind='response')),
                                SUM(CASE WHEN kind='response' THEN COALESCE(input,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)+COALESCE(output,0) END)
-                           FROM ai_records WHERE {range_sql('day', windows, today)} AND {clause} GROUP BY 1""",
+                           FROM {ROLLUP} WHERE {range_sql('day', windows, today)} AND {clause} GROUP BY 1""",
                    params, ("sessions", "prompts", "responses", "tokens"))
     last = min(windows[-1][1], today)
     # A period whose responses all lack a published rate has no estimate, not $0.
@@ -284,16 +308,21 @@ def models(db, base, start, end, prior):
         prior_clause, prior_params = where(base, *prior)
         previous = {(row["provider"], row["model"]): row["tokens"] for row in db.execute(
             f"""SELECT provider,model,SUM(COALESCE(input,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)+COALESCE(output,0)) AS tokens
-                FROM ai_records WHERE kind='response' AND {prior_clause} GROUP BY provider,model""", prior_params)}
+                FROM {ROLLUP} WHERE kind='response' AND {prior_clause} GROUP BY provider,model""", prior_params)}
+    priced = {}
+    for group in _cost_groups(db, base, start, end):
+        priced.setdefault((group["provider"], group["model"]), []).append(dict(group))
     result = []
-    for row in db.execute(f"""SELECT provider,model,COUNT(*) AS responses,SUM(derived) AS responses_derived,{_token_sums()}
-                              FROM ai_records WHERE kind='response' AND {clause}
+    for row in db.execute(f"""SELECT provider,model,SUM(n) AS responses,SUM(n*derived) AS responses_derived,{_token_sums()}
+                              FROM {ROLLUP} WHERE kind='response' AND {clause}
                               GROUP BY provider,model""", params):
         direct, derived = _tokens(row, "direct"), _tokens(row, "derived")
         tokens = _combined(direct, derived)
         before = previous.get((row["provider"], row["model"])) if prior else None
+        estimate = ai_pricing.estimate(priced.get((row["provider"], row["model"]), []))
         result.append({"provider": row["provider"], "model": row["model"], "responses": row["responses"],
                        "responses_derived": row["responses_derived"], "tokens": tokens, "tokens_derived": derived,
+                       "cost": {key: estimate[key] for key in ("low_micros", "high_micros", "complete")},
                        "delta_tokens": delta(tokens["total"], before or 0) if prior else None})
     result.sort(key=lambda item: (-item["tokens"]["total"], item["model"]))
     return result
@@ -351,6 +380,9 @@ def build(db, request):
     # A previous window that ends before any imported history has no comparison.
     prior = ((basis.start, basis.end, hour_cut(basis, "day"))
              if basis.start and earliest and str(basis.end) >= earliest else None)
+    # Everything the report may look back to: the period before, the fair comparison and the trend.
+    reach = [day for day in (start, period[3], basis.start, *(window[0] for window in trend_windows(kind, start))) if day]
+    roll_up(db, min(reach), finish)
     base = scope(db, request)
     current = totals(db, base, start, finish)
     previous = totals(db, base, *prior) if prior else None
@@ -360,7 +392,7 @@ def build(db, request):
     if view in ("overview", "model"):
         current["cost"] = cost(db, base, start, finish)
         result["deltas"]["cost"] = cost_delta(current["cost"], cost(db, base, *prior) if prior else None)
-    if view == "overview":
+    if view in ("overview", "agents", "model"):
         result["trend"] = period_trend(db, base, kind, start, today, earliest)
     if view == "model":
         result["rates"] = ai_pricing.rate_card(request.get("provider", ""), request.get("model", ""))
@@ -393,6 +425,7 @@ def _usage(db, base, start, end):
 def accounts(db, request):
     """The account listing plus what each account and each bill covered, so pages show value beside price."""
     result = manage_accounts(db, request)
+    roll_up(db, *EVER)
     for account in result["accounts"]:
         base = account_clause(db, account["id"])
         account["usage"] = _usage(db, base, *EVER)

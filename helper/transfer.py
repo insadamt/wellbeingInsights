@@ -9,7 +9,7 @@ import sqlite3
 import tempfile
 
 from activity import activity_rows, add_day
-from store import metadata, parse_date, set_metadata, validate_day, connect
+from store import archive_path, metadata, parse_date, set_metadata, validate_day, connect
 from schema import ensure_source
 from catalog import app_info
 from keyboard_store import TABLES as KEYBOARD_TABLES, restore_backup as restore_keyboard, write_backup as write_keyboard
@@ -251,6 +251,14 @@ def export_csv(db, payload):
                 writer.writerow([day["date"], "app", safe_app, value, day["observed"], info["canonical_id"], name])
     atomic_output(path, write)
     return {"path": str(path), "days": db.execute("SELECT COUNT(*) FROM days WHERE date BETWEEN ? AND ?", (str(start), str(end))).fetchone()[0]}
+
+
+def archive_status(db):
+    """Where the archive is, how much it takes, and since when it records; for the settings page."""
+    path = archive_path()
+    files = [path, path.with_name(path.name + "-wal")]
+    return {"path": str(path), "bytes": sum(file.stat().st_size for file in files if file.exists()),
+            "since": db.execute("SELECT MIN(date) FROM days").fetchone()[0], **metadata(db)}
 
 
 def clear_archive(db, today):

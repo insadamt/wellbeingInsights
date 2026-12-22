@@ -26,14 +26,26 @@ def app_info(db, identifier):
             "icon_hash": row["icon"] if row else "", "source_ids": raw_ids, "sources": sources}
 
 
+CATALOG_ORDERS = {"name": "lower(i.name),i.id", "time": "COALESCE(u.seconds,0) DESC,lower(i.name),i.id",
+                  "recent": "COALESCE(u.last_used,'') DESC,lower(i.name),i.id"}
+# All-time use tells apart two entries with the same name, and shows which ones are no longer used.
+USED = """WITH used AS (SELECT s.identity_id id,SUM(a.seconds) seconds,MAX(a.date) last_used
+    FROM sources s JOIN daily_apps a ON a.raw_id=s.raw_id WHERE a.seconds>0 GROUP BY s.identity_id) """
+
+
 def catalog_page(db, payload):
     limit = max(1, min(50, int(payload.get("limit", 50))))
     offset = max(0, int(payload.get("offset", 0)))
+    order = CATALOG_ORDERS.get(payload.get("sort", "name"))
+    if order is None:
+        raise ValueError("Unknown app order")
     clause = "EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id)" + search_filter(db, payload.get("search", ""))
     total = db.execute("SELECT COUNT(*) FROM identities i WHERE " + clause).fetchone()[0]
-    rows = db.execute("SELECT id FROM identities i WHERE " + clause + " ORDER BY lower(name),id LIMIT ? OFFSET ?", (limit, offset))
+    rows = db.execute(USED + "SELECT i.id,u.seconds,u.last_used FROM identities i LEFT JOIN used u ON u.id=i.id WHERE "
+                      + clause + f" ORDER BY {order} LIMIT ? OFFSET ?", (limit, offset)).fetchall()
     undo = undo_preview(db)
-    return {"apps": [app_info(db, row[0]) for row in rows], "total": total, "offset": offset,
+    return {"apps": [{**app_info(db, row["id"]), "seconds": row["seconds"] or 0, "last_used": row["last_used"]} for row in rows],
+            "total": total, "offset": offset,
             "request_token": payload.get("request_token"), "undo_available": undo is not None,
             "undo_preview": undo}
 
