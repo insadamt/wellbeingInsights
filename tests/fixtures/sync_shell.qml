@@ -43,8 +43,8 @@ ShellRoot {
         interval: 25; repeat: true; running: true
         onTriggered: {
             const total = daemon.todaySnapshot?.current.total;
-            const settled = !daemon.busy && !daemon.pending.length && !daemon.importing
-                && !daemon.historyDays && !daemon.bufferedToday;
+            const settled = !daemon.busy && !daemon.pending.length && !daemon.screenTimeSync.importing
+                && !daemon.screenTimeSync.historyDays && !daemon.screenTimeSync.bufferedToday;
             if (!root.check(!daemon.errorMessage, daemon.errorMessage)) return;
 
             if (root.phase === 0 && settled && total === 600 && Date.now() - root.createdAt > 450) {
@@ -61,7 +61,7 @@ ShellRoot {
                     "Live app list did not show unarchived usage")) return;
                 daemon.busy = true;
                 root.phase = 11;
-            } else if (root.phase === 11 && daemon.todayReady) {
+            } else if (root.phase === 11 && daemon.screenTimeSync.todayReady) {
                 if (!root.check(total === 690 && daemon.lastSync === root.lastSync, "Busy helper unexpectedly wrote usage")) return;
                 root.publish(720, {editor: 710, browser: 10});
                 daemon.busy = false;

@@ -18,7 +18,7 @@ def check(fixture, pass_marker, timeout):
         for name in ("InsightsDaemon.qml", "Format.js"):
             shutil.copy2(root / name, temp / "plugin" / name)
         (temp / "plugin/ui/v2_0_0_dev_19").mkdir(parents=True)
-        for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml", "KeyboardCollector.qml", "ScreenCollector.qml", "NetworkCollector.qml", "AiCollector.qml"):
+        for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml", "HelperQueue.qml", "ScreenTimeSync.qml", "WindowHost.qml", "Preferences.qml", "KeyboardCollector.qml", "ScreenCollector.qml", "NetworkCollector.qml", "AiCollector.qml"):
             shutil.copy2(root / "ui/v2_0_0_dev_19" / name, temp / "plugin/ui/v2_0_0_dev_19" / name)
         shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_19/InsightsWindow.qml")
         (temp / "plugin/ui/v2_0_0_dev_19/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
@@ -27,6 +27,8 @@ def check(fixture, pass_marker, timeout):
         (temp / "plugin/helper/ai_import.py").write_text("print('{\"changed_files\": 0}', flush=True)\n")
         if fixture == "keyboard_shell":
             shutil.copy2(root / "tests/fixtures/keyboard_client.py", temp / "plugin/helper/keyboard_client.py")
+        if fixture == "queue_shell":
+            shutil.copy2(root / "tests/fixtures/queue_helper.py", temp / "plugin/helper/queue_helper.py")
         template = (root / f"tests/fixtures/{fixture}.qml").read_text()
         (temp / "shell.qml").write_text(template.replace("PLUGIN_DIRECTORY", "./plugin"))
         for name in ("state", "cache", "config", "runtime"):
@@ -52,6 +54,9 @@ def check(fixture, pass_marker, timeout):
 
 
 def main():
+    check("queue_shell", "QUEUE_PASS", 20)
+    print("PASS: helper order, replaced and background tasks, work that goes first, a task that is dropped, and helpers that die, babble or hang")
+
     check("daemon_shell", "BRIDGE_PASS", 35)
     print("PASS: daemon/Python/SQLite imports, resets and app query; synchronous Today cache, token fan-out, query coalescing, refresh failure, midnight, offline archive, distinct action queue keys and scoped success/failure")
 

@@ -36,7 +36,7 @@ ShellRoot {
                 Qt.exit(1);
                 return;
             }
-            if (daemon.busy || daemon.pending.length || daemon.importing || daemon.bufferedToday || daemon.historyDays)
+            if (daemon.busy || daemon.pending.length || daemon.screenTimeSync.importing || daemon.screenTimeSync.bufferedToday || daemon.screenTimeSync.historyDays)
                 return;
             const total = daemon.results.today?.current.total;
             if (root.stage === 0 && total === 600) {
