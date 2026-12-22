@@ -1,7 +1,7 @@
 // When a page may reuse its last report and when it has to ask again. Runs ReportQuery on a stand-in controller.
 import QtQuick
 import QtTest
-import "../ui/v2_0_0_dev_36" as UI
+import "../ui/v2_0_0_dev_38" as UI
 
 TestCase {
     id: suite

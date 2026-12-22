@@ -1,8 +1,8 @@
 // Pure UI logic regression cases; depends on QtTest, no shell or compositor is started.
 import QtQuick
 import QtTest
-import "../ui/v2_0_0_dev_36/Presentation.js" as Format
-import "../ui/v2_0_0_dev_36/ScreenTime.js" as ScreenTime
+import "../ui/v2_0_0_dev_38/Presentation.js" as Format
+import "../ui/v2_0_0_dev_38/ScreenTime.js" as ScreenTime
 
 TestCase {
     name: "WellbeingFormat"

@@ -1,7 +1,7 @@
 // The helper queue on its own: order, replaced and background tasks, what goes first, and helpers that never answer.
 import QtQuick
 import Quickshell
-import "PLUGIN_DIRECTORY/ui/v2_0_0_dev_36" as UI
+import "PLUGIN_DIRECTORY/ui/v2_0_0_dev_38" as UI
 
 ShellRoot {
     id: root

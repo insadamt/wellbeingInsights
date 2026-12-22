@@ -25,7 +25,7 @@ Equivalent Today queries share one operation and fan out to subscribers using th
 
 `InsightsWindow` is created on demand and released on the event turn after it closes. An open during its asynchronous creation is fulfilled when it is ready; close and toggle can cancel it. A minimised window keeps its state and asks for nothing. Opening always starts on today's overview, or on the app or page passed to `openWindow(appId, page)`. The period is never saved.
 
-All presentation ships in one directory, `ui/v2_0_0_dev_36`. DMS reloads plugin entry points under a new URL, but Qt can keep QML and JavaScript cached under old paths, so an update that changes any of it must move the directory and change the entry points and the installer together. A release that leaves it alone, such as one with new API prices only, keeps the directory.
+All presentation ships in one directory, `ui/v2_0_0_dev_38`. DMS reloads plugin entry points under a new URL, but Qt can keep QML and JavaScript cached under old paths, so an update that changes any of it must move the directory and change the entry points and the installer together. A release that leaves it alone, such as one with new API prices only, keeps the directory.
 
 | Part | Files | Responsibility |
 |---|---|---|
