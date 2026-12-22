@@ -10,6 +10,7 @@
 - Wi-Fi sessions that a restart or a short loss of signal had cut into pieces are shown as one session when the break is two minutes or less.
 - Forms and confirmations are side sheets that say what is missing. Dates are chosen in one click. Adding a bill repeats the last one from the day after it ended.
 - Tables sort by any column, keep figures aligned, and drop columns by importance in a narrow window. Models list their API cost.
+- API prices for Claude Opus 5.6, Claude Sonnet 5.6 and GPT-6.3 Astra. Their past use is priced too.
 - Apps list total time and last use, and open on the Screen time page. Duplicates ask once per app, with how each entry was installed and how much it was used.
 - Tracking and archive settings are one page, also shown in DMS's settings, with what is recording and what is wrong.
 - Dashboard: new tiles for today by the hour, key presses, clicks, data and AI tokens; every tile opens its own page (`openPage` over IPC). Saved arrangements are kept.
@@ -34,7 +35,7 @@
 - Added AI Activity for Codex and Claude Code on this device: sessions, prompts, responses, tokens and models by period, agent and account, read from the agents' local logs without changing them. Reconstructed history and unreported values are marked; prompts and replies are never stored.
 - Added manual AI accounts with dated activity periods and bills. Unassigned activity stays unassigned, and deleting an account keeps its usage.
 - Archive schema 12 and version-12 backups add AI Activity; version-11 and older backups remain accepted and keep existing AI Activity on restore.
-- Added an estimated API cost in USD beside total tokens in AI Overview and model detail: what the counted tokens would cost at the standard pay-as-you-go API rates published on 2026-12-08, not a bill or subscription spend. Unknown models, unpriced prompt sizes and unreported token types are shown as not priced or as a lower bound, never as zero.
+- Added an estimated API cost in USD beside total tokens in AI Overview and model detail: what the counted tokens would cost at the standard pay-as-you-go API rates published on 2026-12-22, not a bill or subscription spend. Unknown models, unpriced prompt sizes and unreported token types are shown as not priced or as a lower bound, never as zero.
 - Bills can start from an editable USD list price for ChatGPT Plus/Pro and Claude Pro/Max/Ultra plans of the account's agents, and can record optional 20% VAT (added to a plan price, or included in a receipt amount). Saved bills keep their exact values.
 - Archive schema 13 and version-13 backups add the bill's plan preset and VAT to `ai_bills`; version-12 backups remain accepted and their bills restore with no VAT recorded.
 

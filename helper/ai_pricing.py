@@ -20,8 +20,8 @@ Depends only on the standard library.
 from decimal import Decimal
 from typing import NamedTuple
 
-SNAPSHOT = "2026-12-08"
-CATALOG_VERSION = 1
+SNAPSHOT = "2026-12-22"
+CATALOG_VERSION = 2
 SOURCES = {
     "codex": "https://developers.openai.com/api/docs/pricing",
     "claude": "https://platform.claude.com/docs/en/about-claude/pricing",
@@ -75,6 +75,7 @@ def _openai_models():
     page = SOURCES["codex"]
     tiered = {
         # Standard table: short context (≤272K input) then long context; cache writes 30-minute and 12-hour.
+        "gpt-6.3-astra": (openai("8.00", "0.40", "40.00", "10.00", "20.00"), openai("16.00", "0.80", "60.00", "20.00", "40.00")),
         "gpt-6.2-astra": (openai("8.00", "0.40", "40.00", "10.00", "20.00"), openai("16.00", "0.80", "60.00", "20.00", "40.00")),
         "gpt-6.2-sol": (openai("2.00", "0.10", "10.00", "2.50", "5.00"), openai("4.00", "0.20", "15.00", "5.00", "10.00")),
         "gpt-6-astra": (openai("10.00", "1.00", "50.00", "12.50", "25.00"), openai("20.00", "2.00", "75.00", "25.00", "50.00")),
@@ -94,11 +95,11 @@ def _openai_models():
         "gpt-5.3-codex": (openai("1.75", "0.175", "14.00"), page),
         "gpt-5.2": (openai("1.75", "0.175", "14.00"), page),
         "gpt-5.1": (openai("1.25", "0.125", "10.00"), page),
-        "gpt-5": (openai("1.25", "0.125", "10.00"), page),
-        "gpt-5-mini": (openai("0.25", "0.025", "2.00"), page),
-        "gpt-5-nano": (openai("0.05", "0.005", "0.40"), page),
-        "o3": (openai("2.00", "0.50", "8.00"), page),
-        # Codex models no longer on the pricing page; rates from their official model pages.
+        # Models no longer on the pricing page; rates from their official model pages.
+        "gpt-5": (openai("1.25", "0.125", "10.00"), MODEL_PAGE + "gpt-5"),
+        "gpt-5-mini": (openai("0.25", "0.025", "2.00"), MODEL_PAGE + "gpt-5-mini"),
+        "gpt-5-nano": (openai("0.05", "0.005", "0.40"), MODEL_PAGE + "gpt-5-nano"),
+        "o3": (openai("2.00", "0.50", "8.00"), MODEL_PAGE + "o3"),
         "gpt-5.2-codex": (openai("1.75", "0.175", "14.00"), MODEL_PAGE + "gpt-5.2-codex"),
         "gpt-5.1-codex-max": (openai("1.25", "0.125", "10.00"), MODEL_PAGE + "gpt-5.1-codex-max"),
         "gpt-5.1-codex": (openai("1.25", "0.125", "10.00"), MODEL_PAGE + "gpt-5.1-codex"),
@@ -117,16 +118,18 @@ def _anthropic_models():
     fable_52 = anthropic("8", "40", "10", "16", "0.20")
     fable_51 = anthropic("10", "50", "12.50", "20", "0.25")
     fable_5 = anthropic("10", "50", "12.50", "20", "1")
+    opus_55 = anthropic("4", "20", "5", "8", "0.20")
     opus_5 = anthropic("5", "25", "6.25", "10", "0.50")
     opus_41 = anthropic("15", "75", "18.75", "30", "1.50")
+    sonnet_55 = anthropic("2", "10", "2.50", "4", "0.10")
     sonnet_46 = anthropic("3", "15", "3.75", "6", "0.30")
     full_window = {
         "claude-fable-5-2": fable_52, "claude-mythos-5-2": fable_52,
         "claude-fable-5-1": fable_51, "claude-mythos-5-1": fable_51,
         "claude-fable-5": fable_5, "claude-mythos-5": fable_5,
-        "claude-opus-5-5": anthropic("4", "20", "5", "8", "0.20"),
+        "claude-opus-5-6": opus_55, "claude-opus-5-5": opus_55,
         "claude-opus-5": opus_5, "claude-opus-4-8": opus_5, "claude-opus-4-7": opus_5, "claude-opus-4-6": opus_5,
-        "claude-sonnet-5-5": anthropic("2", "10", "2.50", "4", "0.10"),
+        "claude-sonnet-5-6": sonnet_55, "claude-sonnet-5-5": sonnet_55,
         "claude-sonnet-5": anthropic("2", "10", "2.50", "4", "0.20"),
         "claude-sonnet-4-6": sonnet_46,
     }

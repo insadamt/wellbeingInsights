@@ -226,7 +226,7 @@ class Aggregation(PricingFixture):
 
 class Catalog(unittest.TestCase):
     def test_catalog_is_dated_complete_and_spot_checked_against_the_sources(self):
-        self.assertEqual(ai_pricing.SNAPSHOT, "2026-12-08")
+        self.assertEqual(ai_pricing.SNAPSHOT, "2026-12-22")
         self.assertEqual(ai_pricing.THRESHOLDS, (100_000, 200_000, 272_000))
         for provider, models in ai_pricing.CATALOG.items():
             for name, model in models.items():
@@ -237,10 +237,14 @@ class Catalog(unittest.TestCase):
             for target in aliases.values():
                 self.assertIn(target, ai_pricing.CATALOG[provider])
         spot = {("claude", "claude-opus-4-6"): (5, 0.5, 6.25, 10, 25), ("claude", "claude-fable-5-2"): (8, 0.2, 10, 16, 40),
+                ("claude", "claude-opus-5-6"): (4, 0.2, 5, 8, 20), ("claude", "claude-sonnet-5-6"): (2, 0.1, 2.5, 4, 10),
+                ("codex", "gpt-6.3-astra"): (8, 0.4, 10, 20, 40),
                 ("codex", "gpt-5.3-codex"): (1.75, 0.175, 1.75, 1.75, 14), ("codex", "gpt-6.2-sol"): (2, 0.1, 2.5, 5, 10)}
         for (provider, name), expected in spot.items():
             rates = ai_pricing.CATALOG[provider][name].tiers[0][1]
             self.assertEqual(tuple(rates), tuple(usd(value) for value in expected), name)
+        long = ai_pricing.CATALOG["codex"]["gpt-6.3-astra"].tiers[1][1]
+        self.assertEqual(tuple(long), tuple(usd(value) for value in (16, 0.8, 20, 40, 60)))
 
 
 if __name__ == "__main__":
