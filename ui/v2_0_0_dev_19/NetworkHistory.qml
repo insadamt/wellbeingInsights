@@ -16,7 +16,8 @@ Column {
     property int firstDay: 1
     readonly property var summary: report?.summary ?? ({})
     readonly property var changes: report?.comparisons ?? ({})
-    readonly property var current: report?.current_sessions ?? []
+    // Sessions still running lead the first page only.
+    readonly property var current: (report?.page ?? 0) === 0 ? report?.current_sessions ?? [] : []
     readonly property var sessions: report?.sessions ?? []
     readonly property bool severalInterfaces: new Set(current.concat(sessions).map(session => session.interface)).size > 1
     readonly property var days: {
@@ -51,7 +52,7 @@ Column {
         basis: root.report?.comparison_basis ?? null
         delta: root.changes.sessions ?? null
         exact: root.changes.sessions ? (root.changes.sessions.seconds > 0 ? "+" : "−") + Math.abs(root.changes.sessions.seconds) : ""
-        comparison: root.changes.sessions ? Comparison.phrase(text => root.tr(text), basis, root.selection.kind, String(root.summary.sessions - root.changes.sessions.seconds)) : ""
+        comparison: Comparison.phrase(text => root.tr(text), basis, root.selection.kind, root.changes.sessions ? String(root.summary.sessions - root.changes.sessions.seconds) : "")
         stats: [
             {label: root.tr("Average"), value: Traffic.duration(root.summary.average_ms), delta: root.changes.average_ms ?? null, exact: root.lasting(root.changes.average_ms)},
             {label: root.tr("Longest"), value: Traffic.duration(root.summary.longest_ms), delta: root.changes.longest_ms ?? null, exact: root.lasting(root.changes.longest_ms)},
@@ -62,7 +63,7 @@ Column {
         width: parent.width
         visible: root.selection.kind === "day" && root.current.length + root.sessions.length > 0
         spacing: Theme.spacingM
-        SectionTitle { width: parent.width; title: root.tr("On the clock") }
+        SectionTitle { width: parent.width; title: root.tr("When") }
         SessionTimeline { width: parent.width; day: root.report?.current?.start ?? ""; sessions: root.current.concat(root.sessions) }
     }
     Column {
@@ -72,7 +73,8 @@ Column {
         SectionTitle {
             width: parent.width
             title: root.tr("Sessions")
-            Pager { page: root.report?.page ?? 0; pageSize: root.report?.page_size ?? 30; total: root.report?.timeline_count ?? 0; onRequested: page => root.pageRequested(page) }
+            note: root.tr("A break of up to two minutes on the same network does not end a session.")
+            Pager { page: root.report?.page ?? 0; pageSize: root.report?.page_size ?? 30; total: root.report?.timeline_count ?? 0; ahead: root.report?.current_sessions?.length ?? 0; onRequested: page => root.pageRequested(page) }
         }
         Repeater {
             model: root.days

@@ -62,7 +62,7 @@ Page {
                     SectionTitle {
                         width: parent.width
                         title: root.tr("Top apps")
-                        LinkButton { text: root.tr("All apps"); onClicked: root.pageRequested("insights") }
+                        LinkButton { text: root.tr("Open Screen time"); onClicked: root.pageRequested("insights") }
                     }
                     RankList {
                         objectName: "digitalActivityTopApps"
@@ -79,7 +79,7 @@ Page {
                     SectionTitle {
                         width: parent.width
                         title: root.tr("Top models")
-                        LinkButton { text: root.tr("All models"); onClicked: root.pageRequested("aiModels") }
+                        LinkButton { text: root.tr("Open Models"); onClicked: root.pageRequested("aiModels") }
                     }
                     RankList {
                         objectName: "digitalActivityTopModels"

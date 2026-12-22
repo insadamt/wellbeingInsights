@@ -19,6 +19,8 @@ ShellRoot {
     // Pages already looked at in the narrow window.
     property var walk: []
     function lines() { return ui.named("wellbeingOverview"); }
+    // Whether the report shown was already there at the last tick.
+    property bool rested: false
     function settled() { return !daemon.busy && daemon.pending.length === 0; }
 
     QtObject {
@@ -166,8 +168,9 @@ ShellRoot {
                 if (frame.width !== 430) { frame.width = 430; root.walk = []; return false; }
                 if (root.view.width > 440) return false;
                 ui.expect(root.view.compact, "The sidebar kept its labels");
-                // One page a tick, looked at only after its report is there and its rows are laid out.
-                if (!root.settled()) return false;
+                // One page at a time, looked at a tick after its report is there: rows made for it are placed on the next frame.
+                if (!root.settled() || !root.rested) { root.rested = root.settled(); return false; }
+                root.rested = false;
                 const pages = ["overview", "insights", "apps", "keyboard", "pointing", "screens", "manageDevices", "networkOverview", "networkInterfaces", "networkConnections", "networkHistory", "aiOverview", "aiAgents", "aiModels", "aiAccounts", "settings"];
                 if (root.walk.length) ui.equal(ui.overflowing(root.view), [], "Text outside the window on " + root.view.currentSection);
                 if (root.walk.length === pages.length) { frame.width = 1090; return true; }

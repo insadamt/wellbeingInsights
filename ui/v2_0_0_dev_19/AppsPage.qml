@@ -14,7 +14,7 @@ Page {
     signal appRequested(string appId)
     property string view: "all"
     property string search: ""
-    property string sort: "name"
+    property string sort: "time"
     property bool selecting: false
     property var chosen: []
     property string dismissing: ""
@@ -30,7 +30,7 @@ Page {
     function select(on) { selecting = on; if (!on) chosen = []; }
     function selectForMerge(id) { view = "all"; selecting = true; chosen = [id]; Qt.callLater(() => root.searchField?.focusSearch()); }
     function focusSearch() { view = "all"; Qt.callLater(() => root.searchField?.focusSearch()); return true; }
-    function resetForOpening() { view = "all"; searchField?.clear(); search = ""; sort = "name"; select(false); combineSheet.close(); groupSheet.close(); list.resetScroll(); }
+    function resetForOpening() { view = "all"; searchField?.clear(); search = ""; sort = "time"; select(false); combineSheet.close(); groupSheet.close(); list.resetScroll(); }
     function handleEscape() {
         if (selecting) { select(false); return true; }
         if (search !== "") { searchField?.clear(); return true; }
@@ -40,7 +40,7 @@ Page {
     actions: view === "all" && !selecting && catalog.total > 1 ? combineAction : null
     Component {
         id: combineAction
-        DButton { objectName: "wellbeingStartSelection"; buttonHeight: Theme.buttonHeightXS; iconName: "merge"; iconSize: Theme.iconSizeSmall + 2; text: root.tr("Combine apps"); onClicked: root.select(true) }
+        DButton { objectName: "wellbeingStartSelection"; variant: "text"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; iconName: "merge"; iconSize: Theme.iconSizeSmall + 2; text: root.tr("Combine apps"); onClicked: root.select(true) }
     }
     views: Component {
         SegmentedControl {
@@ -59,7 +59,7 @@ Page {
                 visible: root.view === "all"
                 label: root.tr("Order")
                 filters: false
-                options: [{value: "name", label: root.tr("By name")}, {value: "time", label: root.tr("Most used")}, {value: "recent", label: root.tr("Last used")}]
+                options: [{value: "time", label: root.tr("Most used")}, {value: "recent", label: root.tr("Last used")}, {value: "name", label: root.tr("By name")}]
                 value: root.sort
                 onChosen: value => root.sort = value
             }
@@ -168,15 +168,16 @@ Page {
             id: rows
             x: Theme.spacingM
             width: parent.width - Theme.spacingM * 2
+            spacing: root.view === "duplicates" ? Theme.spacingL : 0
             Repeater {
                 model: root.view === "duplicates" ? root.pairs : []
                 DuplicateRow {
                     required property var modelData
                     required property int index
                     width: rows.width
-                    pair: modelData
+                    group: modelData
+                    headed: index === 0
                     busy: root.dismissing !== ""
-                    last: index === root.pairs.length - 1
                     onCombineRequested: combineSheet.review(modelData.apps.map(app => app.canonical_id))
                     onKeepRequested: root.dismissing = root.controller.runAction("dismiss_suggestion", "", false, {app_ids: modelData.apps.map(app => app.canonical_id)})
                 }

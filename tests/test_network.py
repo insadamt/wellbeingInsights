@@ -66,6 +66,11 @@ class NetworkArchiveTests(unittest.TestCase):
         quiet = self.request(view="interfaces", interface_id=f"{55:064x}")
         self.assertIn("veth055", [row["name"] for row in quiet["interfaces"]], "an opened interface is always listed")
 
+    def stored(self, network=None):
+        """Pieces of sessions as the recorder left them, and how many began with a connection it witnessed."""
+        return tuple(self.db.execute("""SELECT COUNT(*),COALESCE(SUM(connected_here),0) FROM network_sessions
+                                        WHERE ?1 IS NULL OR network_id=?1""", (network and network.hex(),)).fetchone())
+
     def test_global_uses_aligned_physical_counters_and_virtual_history_stays_separate(self):
         report = self.request()
         self.assertIsNone(report["current"]["rx"])
@@ -125,8 +130,9 @@ class NetworkArchiveTests(unittest.TestCase):
         self.frame(20, self.sample(self.WIFI, 80, 90, b"Cafe", connected=True))
         self.frame(25, self.sample(self.WIFI, 90, 100, b"Cafe"))
         result = self.request(view="history", scope="network", scope_id=b"Cafe".hex())
-        self.assertEqual(result["summary"], {"connections": 2, "sessions": 2, "average_ms": 5000,
-                                             "longest_ms": 5000, "rx": 20, "tx": 30})
+        self.assertEqual(result["summary"], {"sessions": 2, "average_ms": 5000, "longest_ms": 5000, "rx": 20, "tx": 30},
+                         "another network in between separates two sessions, however short it was")
+        self.assertEqual(self.stored(b"Cafe"), (2, 2))
         self.assertEqual(self.request()["current"]["rx"], 40)
         self.assertEqual(len(self.request(view="connections")["networks"]), 2)
 
@@ -161,8 +167,8 @@ class NetworkArchiveTests(unittest.TestCase):
         self.assertEqual(self.request()["current"]["rx"], 100)
         result = self.request(view="history")
         self.assertEqual(result["summary"]["rx"], 100)
-        self.assertEqual(result["summary"]["connections"], 0)
-        self.assertEqual(result["summary"]["sessions"], 3)
+        self.assertEqual(self.stored(), (3, 0))
+        self.assertEqual(result["summary"]["sessions"], 2, "a replaced adapter starts a session, a nap does not")
         self.assertEqual(result["summary"]["longest_ms"], 15000)
         self.assertEqual(len(self.request(view="interfaces")["interfaces"]), 2)
 
@@ -175,12 +181,12 @@ class NetworkArchiveTests(unittest.TestCase):
         self.frame(25, self.sample(self.WIFI, 50, 50), state="wifi_unavailable")
         self.frame(30, self.sample(self.WIFI, 60, 60, b"Found after gap"))
         self.frame(35, self.sample(self.WIFI, 70, 70, b"Found after gap"), gap=True)
-        summary = self.request(view="history")["summary"]
-        self.assertEqual(summary["sessions"], 5)
-        self.assertEqual(summary["connections"], 2)
-        for ssid, expected in [(b"Home", 1), (b"Work", 1), (b"Already connected", 0), (b"Found after gap", 0)]:
+        self.assertEqual(self.request(view="history")["summary"]["sessions"], 4)
+        self.assertEqual(self.stored(), (5, 2))
+        for ssid, expected in [(b"Home", (1, 1)), (b"Work", (1, 1)), (b"Already connected", (1, 0)), (b"Found after gap", (2, 0))]:
+            self.assertEqual(self.stored(ssid), expected)
             scope = self.request(view="history", scope="network", scope_id=ssid.hex())
-            self.assertEqual(scope["summary"]["connections"], expected)
+            self.assertEqual(scope["summary"]["sessions"], 1)
 
     def test_midnight_splits_observed_session_duration_but_not_unknown_bytes(self):
         previous = Stamp(self.base + 43_198_000, 0, 0, self.DAY, 23, 0)
@@ -190,7 +196,7 @@ class NetworkArchiveTests(unittest.TestCase):
         yesterday = self.request(view="history")["summary"]
         today = self.request(view="history", today="2026-12-04")["summary"]
         self.assertEqual((yesterday["longest_ms"], today["longest_ms"]), (2000, 3000))
-        self.assertEqual((yesterday["connections"], today["connections"]), (1, 0))
+        self.assertEqual(self.stored(), (1, 1))
         self.assertIsNone(today["rx"])
         self.assertIsNone(self.request(today="2026-12-04")["current"]["rx"])
 
@@ -227,9 +233,8 @@ class NetworkArchiveTests(unittest.TestCase):
         self.frame(10, self.sample(self.WIFI, 800, 800, b"Home"))
         self.frame(15, self.sample(self.WIFI, 810, 810, b"Home"))
         report = self.request(view="history")
-        self.assertEqual((report["summary"]["rx"], report["summary"]["connections"], report["summary"]["sessions"]),
-                         (30, 1, 2))
-        self.assertEqual(report["sessions"][1]["last_ms"], self.base + 5000)
+        self.assertEqual((report["summary"]["rx"], report["summary"]["sessions"]), (30, 1))
+        self.assertEqual(self.stored(), (2, 1))
         backup_path = Path(self.folder.name) / "backup.json"
         self.request("backup", path=str(backup_path))
         backup = json.loads(backup_path.read_text())
@@ -241,7 +246,31 @@ class NetworkArchiveTests(unittest.TestCase):
         self.request("restore", path=str(backup_path), confirm=True)
         self.frame(25, self.sample(self.WIFI, 9000, 9000, b"Home"))
         self.assertEqual(self.request()["current"]["rx"], 30)
-        self.assertEqual(self.request(view="history")["summary"]["connections"], 1)
+        self.assertEqual(self.stored()[1], 1)
+
+    def test_pieces_of_one_stay_are_one_session(self):
+        def piece(name, day, start, stop, received, ended=1):
+            begin = self.base + start * 60_000
+            self.db.execute("INSERT INTO network_sessions VALUES(?,?,?,?,?,?,?,?,0)",
+                            (name, "i", "home" if received else "cafe", begin, self.base + stop * 60_000, day, self.DAY, ended))
+            self.db.execute("INSERT INTO network_session_days VALUES(?,?,?,?,?)", (name, self.DAY, (stop - start) * 60_000, received, received))
+        self.db.execute("INSERT INTO network_interfaces VALUES('i','wlan0','wifi',1)")
+        self.db.executemany("INSERT INTO network_names VALUES(?,?)", [("home", "Home"), ("cafe", "Cafe")])
+        piece("a", "2026-12-02", 0, 10, 5)
+        piece("b", self.DAY, 11, 20, 7)
+        piece("c", self.DAY, 25, 30, 1)
+        piece("d", self.DAY, 30, 31, None)
+        piece("e", self.DAY, 31, 40, 2)
+        piece("f", self.DAY, 40, 50, 4, ended=0)
+        self.db.commit()
+        with patch("network_reports.runtime", return_value={"fresh": True, "state": "ready", "speed": None, "interfaces": {}}):
+            report = self.request(view="history", history_sort="oldest")
+        self.assertEqual([(row["id"], row["name"], row["duration_ms"] // 60_000, row["rx"]) for row in report["sessions"]],
+                         [("a", "Home", 19, 12), ("c", "Home", 5, 1), ("d", "Cafe", 1, None)])
+        self.assertEqual(report["sessions"][0]["start_day"], "2026-12-02", "it began when its first piece did")
+        self.assertEqual([(row["id"], row["duration_ms"] // 60_000) for row in report["current_sessions"]], [("e", 19)])
+        self.assertEqual((report["summary"]["sessions"], report["timeline_count"]), (4, 3))
+        self.assertEqual(report["summary"]["longest_ms"], 19 * 60_000)
 
     def test_schema_ten_upgrade_legacy_backup_and_bad_network_restore(self):
         with self.db:

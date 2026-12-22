@@ -29,7 +29,7 @@ Sheet {
         error = "";
         open();
     }
-    title: group ? tr("Edit group") : tr("New group")
+    title: group ? tr("Edit group") : tr("Group networks")
     primaryName: "digitalActivityNetworkGroupSave"
     primaryEnabled: nameField.text.trim() !== "" && members.length > 1
     hint: nameField.text.trim() === "" ? tr("Enter a name") : tr("Choose at least two networks")

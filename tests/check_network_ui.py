@@ -31,6 +31,9 @@ with connect(archive_path()) as db:
     save(1, b"Fixture Home", 40, 15)
     save(2, "شبكة العمل".encode(), 70, 25)
     save(3, "شبكة العمل".encode(), 100, 50)
+    # Recorded long enough ago that last week counts as recorded in full.
+    db.execute("INSERT INTO network_interface_hours SELECT id,?,12,1,1 FROM network_interfaces WHERE name='wlan-fixture'",
+               (str(date.fromisoformat(stamp.day) - timedelta(days=40)),))
     prior = str(date.fromisoformat(stamp.day) - timedelta(days=7))
     db.execute("INSERT INTO network_interface_hours SELECT id,?,12,80,100 FROM network_interfaces WHERE name='wlan-fixture'", (prior,))
     db.execute("INSERT INTO network_session_days SELECT s.id,?,1000,20,50 FROM network_sessions s JOIN network_names n ON s.network_id=n.id WHERE n.name='Fixture Home'", (prior,))

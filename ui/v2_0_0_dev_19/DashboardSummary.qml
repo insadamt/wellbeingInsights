@@ -52,7 +52,7 @@ DashTabComponent {
             {id: "topApps", text: root.tr("Top apps"), icon: "apps", component: appsWidget, w: 2, h: 3, minW: 1, minH: 2, maxW: 4, maxH: 8,
              options: [DashRegistry.choice("metric", root.tr("Metric"), "screen_time", [{value: "screen_time", text: root.tr("Screen time")}, {value: "openings", text: root.tr("App openings")}, {value: "switches", text: root.tr("App switches")}]),
                        DashRegistry.choice("sort", root.tr("Sort"), "most", [{value: "most", text: root.tr("Most activity")}, {value: "least", text: root.tr("Least activity")}, {value: "name", text: root.tr("Name")}])]},
-            {id: "weeklyActivity", text: root.tr("Last 7 days"), icon: "bar_chart", component: weeklyWidget, w: 2, h: 3, minW: 1, minH: 2, maxW: 4, maxH: 6},
+            {id: "weeklyActivity", text: root.tr("Screen time, last 7 days"), icon: "bar_chart", component: weeklyWidget, w: 2, h: 3, minW: 1, minH: 2, maxW: 4, maxH: 6},
             {id: "screenTime", text: root.tr("Screen time"), icon: "schedule", component: screenTimeWidget, w: 1, h: 1, minW: 1, minH: 1, maxW: 4, maxH: 4, enabled: false},
             {id: "todayTotal", text: root.tr("App openings"), icon: "open_in_new", component: totalWidget, w: 1, h: 1, minW: 1, minH: 1, maxW: 4, maxH: 4, enabled: false},
             {id: "appSwitches", text: root.tr("App switches"), icon: "swap_horiz", component: switchesWidget, w: 1, h: 1, minW: 1, minH: 1, maxW: 4, maxH: 4, enabled: false},

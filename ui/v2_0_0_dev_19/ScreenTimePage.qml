@@ -92,6 +92,7 @@ Page {
             FilterMenu {
                 menuName: "digitalActivityMetric"
                 label: root.tr("Measure")
+                iconName: "bar_chart"
                 filters: false
                 options: ["screen_time", "openings", "switches"].map(value => ({value: value, label: root.tr(Dates.metricLabel(value))}))
                 value: root.metric

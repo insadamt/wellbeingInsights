@@ -66,9 +66,9 @@ def network_track(db, shared):
                  [traffic(point) if point else None for point in report["ghost"]], total is not None)
 
 
-def ai_track(db, shared, basis):
+def ai_track(db, shared):
     report = ai_reports.glance(db, shared)
-    return track("ai", report["total"] if report["recorded"] else None, report["previous"], basis,
+    return track("ai", report["total"] if report["recorded"] else None, report["previous"], report["basis"],
                  report["values"], report["ghost"], report["recorded"]), report["models"]
 
 
@@ -84,7 +84,7 @@ def query(db, request):
         shared = {**shared, "kind": "custom", "start": str(start), "end": str(end)}
     screen, apps, apps_total = screen_track(db, shared)
     keyboard = keyboard_track(db, shared)
-    ai, models = ai_track(db, shared, keyboard["basis"])
+    ai, models = ai_track(db, shared)
     tracks = [screen, keyboard, pointing_track(db, shared), network_track(db, shared), ai]
     unit = resolution(shared["kind"], start, end)
     keys = [f"{key:02d}:00" if unit == "hour" else key for key, _, _ in bucket_keys(unit, start, end)]

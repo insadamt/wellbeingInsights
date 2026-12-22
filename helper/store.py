@@ -146,6 +146,10 @@ def ingest(db, payload):
                 db.execute("UPDATE snapshots SET dirty=1 WHERE start<=? AND end>=?", (date, date))
                 from snapshots import register_date
                 register_date(db, parse_date(date), parse_date(today), payload.get("first_day", 1))
+        running = db.execute("SELECT active FROM days WHERE date=?", (today,)).fetchone()
+        if running and today in replay:
+            from running_total import current_minute, note
+            note(db, today, current_minute(payload, parse_date(today)), running[0])
         set_metadata(db, "last_sync", dt.datetime.now(dt.timezone.utc).isoformat())
         if batch_id:
             set_metadata(db, "checkpoint_batch", batch_id)

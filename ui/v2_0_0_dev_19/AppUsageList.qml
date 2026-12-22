@@ -36,7 +36,7 @@ DListView {
     readonly property var trend: (report?.trend ?? []).map(entry => ({start: entry.start, end: entry.end, observed: entry.observed, value: entry.values?.[metric] ?? entry.values?.total ?? 0}))
     readonly property var columnWidths: ({
         value: Theme.fontSizeMedium * 5, share: Theme.fontSizeMedium * 3.6, change: Theme.fontSizeMedium * 4.6,
-        bar: width * 0.26, showsBar: width > Theme.fontSizeMedium * 40, showsChange: fair && width > Theme.fontSizeMedium * 28
+        bar: width * 0.26, showsBar: width > Theme.fontSizeMedium * 40, showsChange: fair && period !== "day" && width > Theme.fontSizeMedium * 28
     })
     signal appRequested(string appId)
     signal periodRequested(var selection)
@@ -74,7 +74,7 @@ DListView {
             basis: root.report?.comparison_basis ?? null
             delta: root.change(root.report?.total_delta)
             exact: Dates.deltaTime(root.change(root.report?.total_delta), root.metric)
-            comparison: root.comparable && root.report?.previous?.total !== undefined ? Comparison.phrase(text => root.tr(text), basis, root.period, root.measure(root.report.previous.total)) : ""
+            comparison: Comparison.phrase(text => root.tr(text), basis, root.period, root.comparable && root.report?.previous?.total !== undefined ? root.measure(root.report.previous.total) : "")
             stats: {
                 const rows = [], report = root.report, current = root.current;
                 if (root.screenTime) rows.push({label: root.tr("In apps"), value: current ? Dates.compactDuration(current.app_usage ?? 0) : "—", delta: root.change(report?.app_usage_delta), exact: Dates.deltaTime(root.change(report?.app_usage_delta), root.metric)});
@@ -88,7 +88,7 @@ DListView {
                     return rows;
                 }
                 rows.push({label: root.tr("Daily average"), value: current?.observed_days ? root.measure(current.total / current.observed_days) : "—", detail: current?.observed_days ? root.tr("per recorded day") : ""});
-                rows.push({label: root.tr("Highest day"), value: current?.peak ? root.measure(current.peak.active) : "—", detail: current?.peak?.date ? Buckets.title(current.peak.date, Qt.locale()) : ""});
+                rows.push({label: root.tr("Busiest day"), value: current?.peak ? root.measure(current.peak.active) : "—", detail: current?.peak?.date ? Buckets.title(current.peak.date, Qt.locale()) : ""});
                 if (current?.observed_days) rows.push({label: root.tr("Active days"), value: String(current.active_days ?? 0), detail: root.tr("of %1 recorded").arg(current.observed_days)});
                 return rows;
             }

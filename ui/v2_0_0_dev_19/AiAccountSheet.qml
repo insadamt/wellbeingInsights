@@ -174,7 +174,9 @@ Sheet {
     DToggle {
         objectName: "aiBillVat"
         visible: root.step === "bill"
-        width: parent.width
+        // The switch keeps its own inset; pulled out, its text and handle meet the edges of the fields.
+        x: -Theme.spacingM
+        width: parent.width + Theme.spacingM * 2
         text: root.tr(root.preset !== null ? "Add %1% VAT" : "Includes %1% VAT").arg(root.vatBp / 100)
         checked: root.vatMode !== ""
         enabled: !root.busy
@@ -186,7 +188,9 @@ Sheet {
         width: parent.width
         widest: 1
         fair: false
-        figures: [{label: root.tr("Before VAT"), value: Ai.money(root.breakdown.base, root.currencyCode)}, {label: root.tr("VAT"), value: Ai.money(root.breakdown.tax, root.currencyCode)}, {label: root.tr("Total"), value: Ai.money(root.breakdown.total, root.currencyCode)}]
+        // The entered amount is above; only what follows from it is listed.
+        figures: [root.vatMode === "added" ? null : {label: root.tr("Before VAT"), value: Ai.money(root.breakdown.base, root.currencyCode)}, {label: root.tr("VAT"), value: Ai.money(root.breakdown.tax, root.currencyCode)},
+            root.vatMode === "added" ? {label: root.tr("Total"), value: Ai.money(root.breakdown.total, root.currencyCode)} : null].filter(figure => figure !== null)
     }
     Caption { visible: root.step === "bill" && root.preset !== null; width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; text: root.tr("List price of %1. Change it to match your receipt.").arg(Ai.dateLabel(root.preset?.verified ?? "")) }
     // ===== Payer =====
@@ -196,6 +200,7 @@ Sheet {
         visible: root.step === "bill" && root.payers.length > 0
         width: parent.width
         spacing: Theme.spacingXS
+        Caption { height: Theme.buttonHeightXXS; verticalAlignment: Text.AlignVCenter; rightPadding: Theme.spacingXS; text: root.tr("Recent") }
         Repeater {
             model: root.payers
             DButton { required property string modelData; buttonHeight: Theme.buttonHeightXXS; minimumWidth: 0; horizontalPadding: Theme.spacingS; variant: "tonal"; text: modelData; enabled: !root.busy; onClicked: payer.text = modelData }

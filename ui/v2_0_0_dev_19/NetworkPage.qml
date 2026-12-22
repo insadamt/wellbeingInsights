@@ -35,7 +35,7 @@ Page {
 
     actions: view === "connections" && (report?.networks ?? []).filter(network => !network.group_id).length > 1 ? groupAction : null
     filters: view === "history" ? scopeFilter : view === "connections" ? searchFilter : null
-    Component { id: groupAction; DButton { objectName: "digitalActivityNetworkNewGroup"; buttonHeight: Theme.buttonHeightXS; iconName: "add"; iconSize: Theme.iconSizeSmall + 2; text: root.tr("New group"); onClicked: sheet.edit(null) } }
+    Component { id: groupAction; DButton { objectName: "digitalActivityNetworkNewGroup"; variant: "text"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; iconName: "merge"; iconSize: Theme.iconSizeSmall + 2; text: root.tr("Group networks"); onClicked: sheet.edit(null) } }
     Component { id: searchFilter; SearchBox { id: field; objectName: "networkConnectionSearch"; placeholder: root.tr("Search networks"); restWidth: Theme.fontSizeMedium * 11; text: root.search; Component.onCompleted: root.searchField = field; onTextChanged: root.search = text } }
     Component {
         id: scopeFilter
@@ -62,8 +62,8 @@ Page {
         controller: root.controller
         live: root.live
         key: "networkReport"
-        // Speed is worth following closely; the lists only need to keep up.
-        pace: root.view === "overview" || root.interfaceId !== "" ? 1500 : 4000
+        // The recorder measures every five seconds; asking much more often would only show the same speed again.
+        pace: root.view === "overview" || root.interfaceId !== "" ? 3000 : 5000
         request: Object.assign({}, root.selection, {operation: "network_query", view: root.view, scope: root.scope, scope_id: root.scopeId, page: root.listPage, history_sort: root.sort,
             interface_id: root.view === "interfaces" ? root.interfaceId : "", include_live: root.controller?.networkObserving === true})
     }

@@ -15,8 +15,9 @@ function bytes(value, speed = false) {
         + " " + units[index] + (speed ? "/s" : "");
 }
 
-function pair(rx, tx, speed = false) {
-    return "↓ " + bytes(rx, speed) + "  ↑ " + bytes(tx, speed);
+// "8.2 KB/s in, 19.1 KB/s out". Arrows stay reserved for changes.
+function pair(tr, rx, tx, speed = false) {
+    return tr("%1 in, %2 out").arg(bytes(rx, speed)).arg(bytes(tx, speed));
 }
 
 function change(delta) {

@@ -14,6 +14,7 @@ from pacing import bucket_sql, comparison_basis, current_hour, grouped, range_sq
 from patterns import HOURS, aligned, bucket_keys, calendar, recorded_days, resolution, rhythm
 from periods import DAY, periods
 from snapshots import aggregate, totals_sql
+from running_total import current_minute, running_totals, total_at
 from store import day_counters, metadata, parse_date
 from app_search import search_filter, source_search_fields
 
@@ -35,13 +36,13 @@ def context(db, payload):
     earliest = db.execute(f"SELECT MIN(date) FROM {coverage}").fetchone()[0]
     period = periods(payload, today, min(earliest, str(today)) if earliest else earliest)
     # Wellbeing keeps daily totals only, so pacing can cut whole days but never the current hour.
-    basis = comparison_basis(*period, today, current_hour(payload, today), hourly=False)
+    basis = comparison_basis(*period, today, current_hour(payload, today), hourly=False, recorded_from=earliest)
     return today, first_day, period, basis, earliest
 
 
 def prior_kind(kind, basis):
     """A cut window is no calendar period, so it must not read or create a completed-period snapshot."""
-    return "custom" if basis.mode == "elapsed" else kind
+    return "custom" if basis.cut else kind
 
 
 def trend(db, kind, start, today, metric, earliest):
@@ -181,6 +182,11 @@ def query(db, payload, app_id=None):
     chart = current.pop("chart")
     if previous:
         previous.pop("chart")
+    paced = app_id is None and metric == SCREEN_TIME and basis.mode == "full_partial" and available
+    by_now = total_at(db, basis.start, current_minute(payload, today)) if paced else None
+    if by_now is not None:
+        # The running total was noted yesterday, so today meets the same stretch of it. App use has no such record.
+        basis, previous["total"] = basis._replace(mode="elapsed"), by_now
     result = {"period": kind, "metric": metric, "current": current, "previous": previous, "comparison": comparison,
               "comparison_basis": basis.payload(),
               "total_delta": delta(current["total"], previous["total"] if previous else 0, available),
@@ -189,7 +195,7 @@ def query(db, payload, app_id=None):
               "monthly": kind == "year" or kind in ("all", "custom") and (end - start).days + 1 > 92,
               "last_sync": metadata(db).get("last_sync"), "request_token": payload.get("request_token")}
     if app_id is None and metric == SCREEN_TIME:
-        result["app_usage_delta"] = delta(current["app_usage"], previous["app_usage"] if previous else 0, available)
+        result["app_usage_delta"] = delta(current["app_usage"], previous["app_usage"] if previous else 0, available and by_now is None)
     if app_id is None and not payload.get("_omit_apps"):
         page = app_page(db, payload, available, current["total"], current["observed_days"] > 0)
         result.update(apps=page["apps"], apps_total=page["total"], trend=trend(db, kind, start, today, metric, earliest))
@@ -216,7 +222,7 @@ def today_basis(db, date):
         identities[key] = {field: info[field] for field in ("id", "canonical_id", "name", "icon", "source_ids")}
         identities[key]["search_aliases"] = " ".join(" ".join(source_search_fields(source)) for source in info["sources"])
     return {"counters": day_counters(db, date), "previous_apps": previous_apps,
-            "aliases": aliases, "identities": identities}
+            "aliases": aliases, "identities": identities, "pace": running_totals(db, yesterday)}
 
 
 def app_query(db, payload):

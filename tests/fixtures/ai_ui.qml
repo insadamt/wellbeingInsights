@@ -89,7 +89,10 @@ ShellRoot {
             }],
             ["a week is compared with the one before", () => {
                 if (root.report?.period.kind !== "week" || root.report.filters.provider !== "") return false;
-                ui.expect(ui.named("digitalActivityChange", ui.named("aiMetric_responses"))?.exact === Ai.change(root.report.deltas.responses, false), "The exact change is missing");
+                // One agent's logs begin in the middle of the week before, so the two weeks are named but not compared.
+                ui.equal(root.report.comparison_basis.mode, "uneven", "Comparison with a partly recorded week");
+                ui.expect(ui.shows("the week before, only partly recorded"), "The page does not say that the week before is incomplete");
+                ui.expect(!ui.named("digitalActivityChange", ui.named("aiMetric_responses"))?.visible, "A percentage against an incomplete week");
                 root.view.select({kind: "all", anchor: daemon.currentDate});
             }],
             // ===== Agents and models =====
@@ -174,7 +177,7 @@ ShellRoot {
                     ui.named("aiDatePicker").chosen({kind: "day", anchor: "2026-01-31"});
                     ui.expect(!ui.named("aiDatePicker") && ui.shows("28 days"), "The cycle does not end the day before it renews: " + ui.named("aiDateSummary").text);
                     ui.named("aiBillVat").toggled(true);
-                    ui.expect(["200.00 USD", "40.00 USD", "240.00 USD"].every(sum => ui.shows(sum, ui.named("aiBillVatBreakdown"))), "VAT is not broken down");
+                    ui.expect(["$40.00", "$240.00"].every(sum => ui.shows(sum, ui.named("aiBillVatBreakdown"))), "VAT is not broken down");
                     ui.type(ui.named("aiBillPayer"), "Company");
                     ui.click("aiFormSave");
                 });

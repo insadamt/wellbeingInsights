@@ -18,7 +18,6 @@ Column {
     readonly property string provider: report?.filters?.provider ?? ""
     readonly property var agents: report?.agents ?? []
     readonly property real together: agents.reduce((sum, agent) => sum + agent.tokens.total, 0)
-    readonly property bool fair: Comparison.hasPercent(report?.comparison_basis, selection.kind)
     readonly property string calculated: [current?.prompts_derived ? tr("%1 prompts").arg(Ai.count(current.prompts_derived)) : "", current?.responses_derived ? tr("%1 responses").arg(Ai.count(current.responses_derived)) : "",
         current?.tokens_derived?.total ? tr("%1 tokens").arg(Ai.tokens(current.tokens_derived.total)) : ""].filter(part => part).join(", ")
     signal agentRequested(string provider)
@@ -30,7 +29,7 @@ Column {
         width: parent.width
         leadName: "aiMetric_tokens"
         label: Comparison.heading(text => root.tr(text), root.tr("Tokens"), root.selection, root.today, root.firstDay, Qt.locale())
-        note: root.calculated ? root.tr("Includes %1 calculated from older logs.").arg(root.calculated) : ""
+        note: root.calculated ? root.tr("Includes %1 reconstructed from older logs.").arg(root.calculated) : ""
         value: Measures.text(root.current, "tokens")
         number: root.current?.tokens?.total ?? 0
         loading: root.report === null
@@ -51,7 +50,7 @@ Column {
         DataTable {
             width: parent.width
             opens: true
-            columns: [{label: root.tr("Agent")}, {label: root.tr("Tokens"), width: 6}, {label: root.tr("Share"), width: 4, priority: 1}, {label: root.tr("Responses"), width: 6, priority: 3}, {label: root.tr("Sessions"), width: 5.5, priority: 4}].concat(root.fair ? [{label: root.tr("Change"), width: 4.4, priority: 2}] : [])
+            columns: [{label: root.tr("Agent")}, {label: root.tr("Tokens"), width: 6}, {label: root.tr("Share"), width: 4, priority: 1}, {label: root.tr("Responses"), width: 6, priority: 3}, {label: root.tr("Sessions"), width: 5.5, priority: 4}].concat([{label: root.tr("Change"), width: 4.4, priority: 2}])
             rows: root.agents.map(agent => ({id: agent.id, objectName: "aiAgentRow", logo: Ai.agentLogo(agent.id), icon: Ai.agentIcon(agent.id), muted: agent.tokens.total === 0, bar: root.together > 0 ? agent.tokens.total / root.together : 0,
                 cells: [Ai.agentName(agent.id), {text: Ai.tokens(agent.tokens.total), value: agent.tokens.total}, {text: root.together > 0 ? Ai.percent(agent.tokens.total / root.together) : "—", value: agent.tokens.total, dim: true},
                     {text: Ai.count(agent.responses), value: agent.responses}, {text: Ai.count(agent.sessions), value: agent.sessions}, {delta: agent.deltas?.tokens ?? null, exact: Ai.change(agent.deltas?.tokens, true)}]}))

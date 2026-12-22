@@ -109,7 +109,8 @@ class AccountRules(AccountFixture):
         self.assertEqual(account["usage"]["cost"]["low_micros"], expected["cost"]["low_micros"])
         december, november = account["bills"]
         self.assertEqual(december["usage"]["responses"], expected["responses"], "bill covers the attributed day")
-        self.assertEqual(november["usage"]["responses"], 0, "usage outside a bill's dates is not counted for it")
+        self.assertIsNone(november["usage"], "a bill that ended before the first log paid for use nobody recorded")
+        self.assertEqual(account["recorded_since"], "2026-12-01")
 
 
 class AiBackups(AccountFixture):

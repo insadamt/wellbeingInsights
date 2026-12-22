@@ -18,8 +18,6 @@ Column {
     readonly property var current: report?.current ?? null
     readonly property var models: report?.models ?? []
     readonly property real together: Math.max(1, models.reduce((sum, model) => sum + model.tokens.total, 0))
-    readonly property real most: Math.max(1, ...models.map(model => model.tokens.total))
-    readonly property bool fair: Comparison.hasPercent(report?.comparison_basis, selection.kind)
     signal modelRequested(var entry)
     signal periodRequested(var selection)
     spacing: Theme.spacingXL
@@ -32,9 +30,9 @@ Column {
         loading: root.report === null
         opens: true
         sortColumn: 1
-        columns: [{label: root.tr("Model")}, {label: root.tr("Tokens"), width: 6}, {label: root.tr("Share"), width: 4, priority: 2}, {label: root.tr("Responses"), width: 6, priority: 3}, {label: root.tr("API cost"), width: 8.5, priority: 1}].concat(root.fair ? [{label: root.tr("Change"), width: 4.4, priority: 4}] : [])
-        rows: root.models.map(model => ({id: model.provider + "/" + model.model, provider: model.provider, model: model.model, objectName: "aiModelRow", logo: Ai.agentLogo(model.provider), icon: Ai.agentIcon(model.provider), bar: model.tokens.total / root.most,
-            note: model.responses_derived ? root.tr("Includes use calculated from older logs") : "", noteIcon: "calculate",
+        columns: [{label: root.tr("Model")}, {label: root.tr("Tokens"), width: 6}, {label: root.tr("Share"), width: 4, priority: 2}, {label: root.tr("Responses"), width: 6, priority: 3}, {label: root.tr("API cost"), width: 8.5, priority: 1}].concat([{label: root.tr("Change"), width: 4.4, priority: 4}])
+        rows: root.models.map(model => ({id: model.provider + "/" + model.model, provider: model.provider, model: model.model, objectName: "aiModelRow", logo: Ai.agentLogo(model.provider), icon: Ai.agentIcon(model.provider), bar: model.tokens.total / root.together,
+            note: model.responses_derived ? root.tr("Includes use reconstructed from older logs") : "", noteIcon: "calculate",
             cells: [model.model, {text: Ai.tokens(model.tokens.total), value: model.tokens.total}, {text: Ai.percent(model.tokens.total / root.together), value: model.tokens.total, dim: true}, {text: Ai.count(model.responses), value: model.responses}, {text: Ai.costCell(model.cost), value: model.cost?.low_micros}, {delta: model.delta_tokens, exact: Ai.change(model.delta_tokens, true)}]}))
         onRowClicked: row => root.modelRequested(row)
     }

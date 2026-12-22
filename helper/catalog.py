@@ -1,7 +1,9 @@
 """Permanent identities and reversible, explicitly approved grouping; depends on schema, icons and SQLite."""
 import datetime as dt
-import json
 import hashlib
+from itertools import combinations
+import json
+import re
 
 from icons import copy_icon, icon_url
 from schema import ensure_source
@@ -26,8 +28,19 @@ def app_info(db, identifier):
             "icon_hash": row["icon"] if row else "", "source_ids": raw_ids, "sources": sources}
 
 
-CATALOG_ORDERS = {"name": "lower(i.name),i.id", "time": "COALESCE(u.seconds,0) DESC,lower(i.name),i.id",
-                  "recent": "COALESCE(u.last_used,'') DESC,lower(i.name),i.id"}
+CATALOG_ORDERS = {"name": "readable(i.name),i.id", "time": "COALESCE(u.seconds,0) DESC,readable(i.name),i.id",
+                  "recent": "COALESCE(u.last_used,'') DESC,readable(i.name),i.id"}
+WEB_APP = re.compile(r"(?:chrome|chromium|brave|msedge|vivaldi|helium)-(?:www\.)?([^_]+)__(.*)-[^-]+", re.IGNORECASE)
+PAIR_LIMIT = 500
+MOST_COMBINED = 20
+
+
+def readable(name):
+    """Sort key of an app as the interface shows it: an unnamed web app by its address, not by its browser's ID."""
+    match = WEB_APP.fullmatch(name)
+    return (match[1] + "/" + match[2].replace("_", "/") if match else name).casefold()
+
+
 # All-time use tells apart two entries with the same name, and shows which ones are no longer used.
 USED = """WITH used AS (SELECT s.identity_id id,SUM(a.seconds) seconds,MAX(a.date) last_used
     FROM sources s JOIN daily_apps a ON a.raw_id=s.raw_id WHERE a.seconds>0 GROUP BY s.identity_id) """
@@ -39,6 +52,7 @@ def catalog_page(db, payload):
     order = CATALOG_ORDERS.get(payload.get("sort", "name"))
     if order is None:
         raise ValueError("Unknown app order")
+    db.create_function("readable", 1, readable, deterministic=True)
     clause = "EXISTS(SELECT 1 FROM sources s WHERE s.identity_id=i.id)" + search_filter(db, payload.get("search", ""))
     total = db.execute("SELECT COUNT(*) FROM identities i WHERE " + clause).fetchone()[0]
     rows = db.execute(USED + "SELECT i.id,u.seconds,u.last_used FROM identities i LEFT JOIN used u ON u.id=i.id WHERE "
@@ -215,18 +229,40 @@ def suggestions(db, payload):
         queries.append(f"SELECT a.identity_id a,b.identity_id b,{rank} reason FROM sources a JOIN sources b ON lower(a.{field})=lower(b.{field}) AND a.edition=b.edition AND a.identity_id<b.identity_id WHERE a.{field}<>''" + non_generic)
     prefix = "WITH candidates AS (" + " UNION ALL ".join(queries) + "),pairs AS (SELECT c.a,c.b,MIN(c.reason) reason FROM candidates c LEFT JOIN dismissed d ON d.a=c.a AND d.b=c.b WHERE d.a IS NULL AND (?='' OR c.a=? OR c.b=?) GROUP BY c.a,c.b) "
     args = (selected, selected, selected)
-    total = db.execute(prefix + "SELECT COUNT(*) FROM pairs", args).fetchone()[0]
     offset = max(0, int(payload.get("offset", 0)))
-    rows = db.execute(prefix + "SELECT * FROM pairs ORDER BY a,b LIMIT 50 OFFSET ?", (*args, offset))
+    rows = db.execute(prefix + f"SELECT * FROM pairs ORDER BY a,b LIMIT {PAIR_LIMIT}", args)
     reasons = ("Shared AppStream component ID", "Shared desktop application ID", "Matching installed display names")
-    found = [{"apps": [app_info(db, row["a"]), app_info(db, row["b"])], "reason": reasons[row["reason"]]} for row in rows]
-    return {"suggestions": found, "total": total, "offset": offset, "request_token": payload.get("request_token")}
+    used = {row["id"]: row for row in db.execute(USED + "SELECT * FROM used")}
+    found = []
+    for group, reason in clusters(rows):
+        apps = [{**app_info(db, identity), "seconds": used[identity]["seconds"] if identity in used else 0,
+                 "last_used": used[identity]["last_used"] if identity in used else None} for identity in group]
+        apps.sort(key=lambda app: (-app["seconds"], app["canonical_id"]))
+        found.append({"apps": apps[:MOST_COMBINED], "reason": reasons[reason]})
+    found.sort(key=lambda item: (-sum(app["seconds"] for app in item["apps"]), item["apps"][0]["name"].casefold()))
+    return {"suggestions": found[offset:offset + 50], "total": len(found), "offset": offset, "request_token": payload.get("request_token")}
+
+
+def clusters(pairs):
+    """Pairs that share an app are one question: three entries of one app are three pairs, but one decision."""
+    groups = []
+    for pair in pairs:
+        joined, apart = {pair["a"], pair["b"]}, []
+        reason = pair["reason"]
+        for members, other in groups:
+            if members & joined:
+                joined |= members
+                reason = min(reason, other)
+            else:
+                apart.append((members, other))
+        groups = [*apart, (joined, reason)]
+    return [(sorted(members), reason) for members, reason in groups]
 
 
 def dismiss_suggestion(db, payload):
     ids = sorted(selected_identities(db, payload))
-    if len(ids) != 2:
-        raise ValueError("Dismiss one pair at a time")
+    if len(ids) < 2:
+        raise ValueError("Choose at least two apps to keep apart")
     with db:
-        db.execute("INSERT OR IGNORE INTO dismissed VALUES (?,?)", ids)
+        db.executemany("INSERT OR IGNORE INTO dismissed VALUES (?,?)", combinations(ids, 2))
     return {"dismissed": True}

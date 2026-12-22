@@ -51,7 +51,7 @@ DFlickable {
             basis: root.report?.comparison_basis ?? null
             delta: root.change(root.report?.total_delta)
             exact: Dates.deltaTime(root.change(root.report?.total_delta), root.metric)
-            comparison: root.comparable && root.report?.previous?.total !== undefined ? Comparison.phrase(text => root.tr(text), basis, root.period, root.measure(root.report.previous.total)) : ""
+            comparison: Comparison.phrase(text => root.tr(text), basis, root.period, root.comparable && root.report?.previous?.total !== undefined ? root.measure(root.report.previous.total) : "")
             stats: {
                 const report = root.report, current = root.current, rows = [];
                 const known = current !== null && (root.screenTime || current.observed_days > 0);
@@ -59,7 +59,7 @@ DFlickable {
                     detail: report?.rank ? root.tr("#%1 of %2 apps").arg(report.rank.position).arg(report.rank.of) : ""});
                 if (root.period === "day") return rows;
                 rows.push({label: root.tr("Daily average"), value: current?.observed_days ? root.measure(current.total / current.observed_days) : "—", detail: root.tr("per recorded day")});
-                rows.push({label: root.tr("Highest day"), value: current?.peak ? root.measure(current.peak.active) : "—", detail: current?.peak?.date ? Buckets.title(current.peak.date, Qt.locale()) : ""});
+                rows.push({label: root.tr("Busiest day"), value: current?.peak ? root.measure(current.peak.active) : "—", detail: current?.peak?.date ? Buckets.title(current.peak.date, Qt.locale()) : ""});
                 rows.push({label: root.tr("Active days"), value: known ? String(current.active_days ?? 0) : "—", detail: root.tr("of %1 recorded").arg(current?.observed_days ?? 0)});
                 return rows;
             }

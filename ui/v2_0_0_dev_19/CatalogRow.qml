@@ -68,7 +68,7 @@ T.AbstractButton {
         anchors.verticalCenter: parent.verticalCenter
         width: root.wide ? Theme.fontSizeMedium * 11 : 0
         visible: root.wide
-        text: root.sources.length > 1 ? root.tr("Combined from %1").arg(root.sources.length) : root.sources.length ? Sources.kind(root.sources[0], value => root.tr(value)) : ""
+        text: root.sources.length > 1 ? root.tr("Combined from %1").arg(root.sources.length) : root.sources.length ? Sources.kind(root.sources[0], value => root.tr(value)) || "—" : ""
         font.pixelSize: Theme.fontSizeSmall + 1
     }
     StyledText {

@@ -194,7 +194,7 @@ def estimate(groups):
     reported), missing_write (cache writes not reported), responses and the summed token buckets.
     """
     low = high = 0
-    parts = dict.fromkeys(BUCKETS, 0)
+    parts, parts_high = dict.fromkeys(BUCKETS, 0), dict.fromkeys(BUCKETS, 0)
     agents = {}
     counts = {"responses": 0, "priced": 0, "partial": 0, "unpriced": 0, "derived": 0, "tokens": 0, "unpriced_tokens": 0}
     ranges, partial_reasons, unpriced = set(), set(), {}
@@ -225,6 +225,8 @@ def estimate(groups):
         agents[group["provider"]] = agents.get(group["provider"], 0) + group_low
         for bucket, picos in _bucket_costs(group, floor, floor.write_low).items():
             parts[bucket] += picos
+        for bucket, picos in _bucket_costs(group, rates, rates.write_high).items():
+            parts_high[bucket] += picos
         high += _cost(group, rates, rates.write_high)
         incomplete = group["missing_core"] or (group["missing_write"] and separate_writes(rates))
         if group["missing_core"]:
@@ -243,8 +245,9 @@ def estimate(groups):
         **counts, "ranges": sorted(ranges), "partial_reasons": sorted(partial_reasons),
         "unpriced_models": sorted(unpriced.values(), key=lambda item: (-item["tokens"], item["model"] or ""))[:UNPRICED_LISTED],
         "unpriced_model_count": len(unpriced),
-        # Splits of low_micros; empty when nothing was priced.
+        # Splits of low_micros and high_micros; empty when nothing was priced.
         "parts_micros": {name: _micros(value) for name, value in parts.items()} if any_priced else {},
+        "parts_high_micros": {name: _micros(value) for name, value in parts_high.items()} if any_priced else {},
         "agents_micros": {name: _micros(value) for name, value in sorted(agents.items())},
     }
 

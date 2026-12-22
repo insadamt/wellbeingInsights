@@ -26,6 +26,7 @@ from store import metadata, parse_date
 
 VIEWS = ("overview", "agents", "models", "model", "status")
 TOKENS = ("input", "cache_read", "cache_write", "output")
+TOP_MODELS = 6
 TOKEN_SUM = "SUM(CASE WHEN kind='response' THEN COALESCE(input,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)+COALESCE(output,0) END)"
 
 
@@ -230,6 +231,17 @@ def chart_patterns(db, base, period, today, earliest, now_hour, points, priced):
                                             (*params, str(start), str(end))), start, end) if kind == "year" else None}
 
 
+def recorded_since(db, provider, start, end):
+    """(first day anything here was recorded, first day all agents used in the period were).
+
+    Each agent's logs begin on their own day. A month with two agents is not comparable with one that knew only the
+    first, and one agent's days before its own first log are unknown, not empty.
+    """
+    first = {name: days["first_day"] for name, days in coverage(db).items() if days["first_day"] and provider in ("", name)}
+    used = {row[0] for row in db.execute("SELECT DISTINCT provider FROM ai_records WHERE day BETWEEN ? AND ?", (str(start), str(end)))}
+    return min(first.values(), default=None), max((day for name, day in first.items() if name in used), default=min(first.values(), default=None))
+
+
 def glance(db, request):
     """Token totals, their chart and the busiest models of a period, without pricing or per-agent breakdowns."""
     today = parse_date(request["today"])
@@ -237,7 +249,8 @@ def glance(db, request):
     period = periods(request, today, earliest)
     kind, start, end, before, before_end = period
     now_hour = current_hour(request, today)
-    basis = comparison_basis(*period, today, now_hour, hourly=True)
+    first, complete = recorded_since(db, "", start, min(end, today))
+    basis = comparison_basis(*period, today, now_hour, hourly=True, recorded_from=complete, first_record=first)
     base = scope(db, {})
 
     def tokens(first, last, cut=""):
@@ -254,10 +267,10 @@ def glance(db, request):
     current = points(start, end)
     clause, params = where(base, start, end)
     busiest = [dict(row) for row in db.execute(f"""SELECT provider,model,{TOKEN_SUM} AS tokens FROM ai_records
-        WHERE kind='response' AND {clause} GROUP BY provider,model ORDER BY tokens DESC,model LIMIT 3""", params)]
+        WHERE kind='response' AND {clause} GROUP BY provider,model ORDER BY tokens DESC,model LIMIT {TOP_MODELS}""", params)]
     return {"total": tokens(start, end), "previous": tokens(basis.start, basis.end, hour_cut(basis, "day")) if compared else None,
             "values": current, "ghost": aligned(points(before, before_end), len(current)) if before else [],
-            "models": busiest, "recorded": earliest is not None}
+            "models": busiest, "recorded": earliest is not None, "basis": basis.payload()}
 
 
 def period_trend(db, base, kind, start, today, earliest):
@@ -291,14 +304,33 @@ def coverage(db):
     return {provider: rows.get(provider, {"first_day": None, "last_day": None}) for provider in PROVIDERS}
 
 
+def known_before(first_day, prior):
+    """Whether an agent was already recorded when the earlier window began; otherwise its change means nothing."""
+    return prior is not None and first_day is not None and first_day <= str(prior[0])
+
+
 def agents(db, request, start, end, prior):
+    """Each agent's totals and change, the most used first."""
     result = []
-    for provider in PROVIDERS:
+    for provider, days in coverage(db).items():
         base = scope(db, dict(request, provider=provider))
         current = totals(db, base, start, end)
-        previous = totals(db, base, *prior) if prior else None
+        previous = totals(db, base, *prior) if known_before(days["first_day"], prior) else None
         result.append({"id": provider, **current, "deltas": comparisons(current, previous)})
-    return result
+    return sorted(result, key=lambda agent: -agent["tokens"]["total"])
+
+
+def agent_tracks(db, request, period, today, now_hour):
+    """Each agent's own chart values and the ones before, on the same buckets, to read them side by side."""
+    kind, start, end, before, before_end = period
+    tracks = {}
+    for provider, days in coverage(db).items():
+        base = scope(db, dict(request, provider=provider))
+        values = chart(db, base, start, end, kind, today, days["first_day"], now_hour)
+        ghost = chart(db, base, before, before_end, kind, today, days["first_day"], now_hour) if before else []
+        tracks[provider] = {name: {"values": [point[name] for point in values],
+                                   "ghost": aligned([point[name] for point in ghost], len(values))} for name in CHART_VALUES if name != "cost"}
+    return tracks
 
 
 def models(db, base, start, end, prior):
@@ -312,6 +344,7 @@ def models(db, base, start, end, prior):
     priced = {}
     for group in _cost_groups(db, base, start, end):
         priced.setdefault((group["provider"], group["model"]), []).append(dict(group))
+    first_days = {provider: days["first_day"] for provider, days in coverage(db).items()}
     result = []
     for row in db.execute(f"""SELECT provider,model,SUM(n) AS responses,SUM(n*derived) AS responses_derived,{_token_sums()}
                               FROM {ROLLUP} WHERE kind='response' AND {clause}
@@ -323,7 +356,7 @@ def models(db, base, start, end, prior):
         result.append({"provider": row["provider"], "model": row["model"], "responses": row["responses"],
                        "responses_derived": row["responses_derived"], "tokens": tokens, "tokens_derived": derived,
                        "cost": {key: estimate[key] for key in ("low_micros", "high_micros", "complete")},
-                       "delta_tokens": delta(tokens["total"], before or 0) if prior else None})
+                       "delta_tokens": delta(tokens["total"], before or 0) if known_before(first_days[row["provider"]], prior) else None})
     result.sort(key=lambda item: (-item["tokens"]["total"], item["model"]))
     return result
 
@@ -370,13 +403,15 @@ def build(db, request):
     if view == "status":
         return result | status(db)
     today = parse_date(request.get("today", dt.date.today().isoformat()))
-    earliest = db.execute("SELECT MIN(day) FROM ai_records").fetchone()[0]
-    period = periods(request, today, earliest)
+    recorded = db.execute("SELECT MIN(day) FROM ai_records").fetchone()[0]
+    period = periods(request, today, recorded)
     kind, start, end, _, _ = period
     finish = min(end, today)
+    # One agent's chart starts with its own first log; days before it are gaps.
+    earliest, complete = recorded_since(db, request.get("provider", ""), start, finish)
     # The page sends the hour as `hour`; `now_hour` is the shared name.
     now_hour = current_hour({"now_hour": request.get("now_hour", request.get("hour"))}, today)
-    basis = comparison_basis(*period, today, now_hour, hourly=True)
+    basis = comparison_basis(*period, today, now_hour, hourly=True, recorded_from=complete, first_record=earliest)
     # A previous window that ends before any imported history has no comparison.
     prior = ((basis.start, basis.end, hour_cut(basis, "day"))
              if basis.start and earliest and str(basis.end) >= earliest else None)
@@ -387,7 +422,7 @@ def build(db, request):
     current = totals(db, base, start, finish)
     previous = totals(db, base, *prior) if prior else None
     result.update(period={"kind": kind, "start": str(start), "end": str(end)}, current=current,
-                  deltas=comparisons(current, previous), comparison_basis=basis.payload(), has_history=earliest is not None,
+                  deltas=comparisons(current, previous), comparison_basis=basis.payload(), has_history=recorded is not None,
                   coverage=coverage(db), filters={key: request.get(key, "") for key in ("provider", "account", "model")})
     if view in ("overview", "model"):
         current["cost"] = cost(db, base, start, finish)
@@ -405,7 +440,7 @@ def build(db, request):
     if view in ("overview", "models"):
         result["models"] = models(db, base, start, finish, prior)
     if view == "agents":
-        result["status"] = status(db)
+        result.update(status=status(db), tracks=agent_tracks(db, request, period, today, now_hour))
     return result
 
 
@@ -426,10 +461,14 @@ def accounts(db, request):
     """The account listing plus what each account and each bill covered, so pages show value beside price."""
     result = manage_accounts(db, request)
     roll_up(db, *EVER)
+    first_days = {provider: days["first_day"] for provider, days in coverage(db).items()}
     for account in result["accounts"]:
         base = account_clause(db, account["id"])
         account["usage"] = _usage(db, base, *EVER)
+        # A bill that ended before any log of its agents paid for use nobody recorded: unknown, not worthless.
+        since = min((first_days[period["provider"]] for period in account["periods"] if first_days[period["provider"]]), default=None)
+        account["recorded_since"] = since
         for bill in account["bills"]:
-            bill["usage"] = _usage(db, base, bill["start"], bill["end"] or EVER[1])
+            bill["usage"] = _usage(db, base, bill["start"], bill["end"] or EVER[1]) if since and bill["end"] >= since else None
     return result
 

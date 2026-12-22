@@ -182,23 +182,40 @@ def history_scope(request):
     raise ValueError("Unknown Network history scope")
 
 
+# A stored session ends whenever the recorder restarts or the signal drops for a moment. On the same network after a
+# break this short, a person is still in the same session, so reports join the pieces; the archive keeps them.
+SAME_SESSION_MS = 120_000
+
+
 def history(db, request, start, end, live, today, basis):
     scope, args = history_scope(request)
-    selected = f"""WITH sessions AS (
-        SELECT s.*,i.name AS interface,n.name AS name,SUM(d.duration_ms) AS duration_ms,SUM(d.rx) AS rx,SUM(d.tx) AS tx
-        FROM network_sessions s JOIN network_names n ON s.network_id=n.id
+    selected = f"""WITH ordered AS (
+        SELECT *,LAG(last_ms) OVER line AS before_ms,LAG(network_id) OVER line AS before_network
+        FROM network_sessions WINDOW line AS (PARTITION BY interface_id ORDER BY start_ms,id)
+    ), numbered AS (
+        SELECT *,SUM(CASE WHEN before_network=network_id AND start_ms-before_ms<={SAME_SESSION_MS} THEN 0 ELSE 1 END)
+               OVER (PARTITION BY interface_id ORDER BY start_ms,id) AS visit
+        FROM ordered
+    ), pieces AS (
+        SELECT *,FIRST_VALUE(id) OVER part AS first_id,LEAD(id) OVER part IS NULL AS newest
+        FROM numbered WINDOW part AS (PARTITION BY interface_id,visit ORDER BY start_ms,id)
+    ), sessions AS (
+        SELECT s.first_id AS id,s.interface_id,s.network_id,i.name AS interface,n.name AS name,
+               MIN(s.start_ms) AS start_ms,MAX(s.last_ms) AS last_ms,MIN(s.start_day) AS start_day,MAX(s.last_day) AS last_day,
+               MAX(CASE WHEN s.newest THEN s.ended END) AS ended,
+               SUM(d.duration_ms) AS duration_ms,SUM(d.rx) AS rx,SUM(d.tx) AS tx
+        FROM pieces s JOIN network_names n ON s.network_id=n.id
         JOIN network_interfaces i ON s.interface_id=i.id
         LEFT JOIN network_session_days d ON d.session_id=s.id AND d.day BETWEEN ? AND ?
-        WHERE s.last_day>=? AND s.start_day<=? {scope} GROUP BY s.id
+        WHERE 1 {scope} GROUP BY s.interface_id,s.visit HAVING MAX(s.last_day)>=? AND MIN(s.start_day)<=?
     )"""
     def params(first, last):
-        return (str(first), str(last), str(first), str(last), *args)
+        return (str(first), str(last), *args, str(first), str(last))
 
     def summarize(first, last):
         return dict(db.execute(selected + """
-            SELECT COUNT(*) AS sessions,SUM(CASE WHEN start_day BETWEEN ? AND ? THEN connected_here ELSE 0 END) AS connections,
-                   SUM(rx) AS rx,SUM(tx) AS tx,AVG(duration_ms) AS average_ms,MAX(duration_ms) AS longest_ms
-            FROM sessions""", (*params(first, last), str(first), str(last))).fetchone())
+            SELECT COUNT(*) AS sessions,SUM(rx) AS rx,SUM(tx) AS tx,AVG(duration_ms) AS average_ms,MAX(duration_ms) AS longest_ms
+            FROM sessions""", params(first, last)).fetchone())
 
     summary = summarize(start, end)
     previous = summarize(basis.start, basis.end) if basis.start else {}
@@ -268,8 +285,8 @@ def build_report(db, request):
     period = periods(request, today, earliest)
     kind, start, end, _, _ = period
     # Hourly traffic is cut at the current hour; per-connection traffic only per day.
-    hourly = comparison_basis(*period, today, current_hour(request, today), hourly=True)
-    daily = comparison_basis(*period, today, current_hour(request, today), hourly=False)
+    hourly = comparison_basis(*period, today, current_hour(request, today), hourly=True, recorded_from=earliest)
+    daily = comparison_basis(*period, today, current_hour(request, today), hourly=False, recorded_from=earliest)
     finish = min(end, today)
     live = runtime(db, request.get("include_live", True) is not False)
     result = {"view": view, "request_token": request.get("request_token"), "state": live["state"],

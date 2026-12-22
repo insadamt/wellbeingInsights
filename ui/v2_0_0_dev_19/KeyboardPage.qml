@@ -102,7 +102,7 @@ Page {
                 basis: root.report?.comparison_basis ?? null
                 delta: Measure.delta(root.report?.delta)
                 exact: Measure.difference(root.report?.delta)
-                comparison: root.report?.delta ? Comparison.phrase(text => root.tr(text), basis, root.period, Measure.format(root.report.previous?.total)) : ""
+                comparison: Comparison.phrase(text => root.tr(text), basis, root.period, root.report?.delta ? Measure.format(root.report.previous?.total) : "")
                 stats: root.period === "day" ? [
                     {label: root.tr("Busiest hour"), value: root.busiest?.label ?? "—", detail: root.busiest ? Measure.format(root.busiest.value) : ""},
                     {label: root.tr("Active hours"), value: root.measured ? String(root.points.filter(point => point.value > 0).length) : "—"},

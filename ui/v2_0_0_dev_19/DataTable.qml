@@ -74,13 +74,14 @@ Column {
         property bool muted: false
         property bool strong: false
         readonly property bool plain: typeof content !== "object" || content === null
-        readonly property string text: plain ? content ?? "" : content.text ?? ""
+        readonly property bool compares: !plain && content.delta !== undefined
+        readonly property string text: plain ? content ?? "" : compares ? "—" : content.text ?? ""
         readonly property bool wordy: root.columns[column]?.align === "left"
         visible: root.shown[column] ?? false
         width: visible ? (root.columns[column].width ?? 6) * root.unit + root.gutter : 0
         height: parent?.height ?? 0
         StyledText {
-            visible: cell.plain || cell.content.delta === undefined
+            visible: !cell.compares || !difference.visible
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
             width: parent.width - root.gutter
@@ -92,7 +93,7 @@ Column {
             font.weight: cell.strong ? Theme.fontWeightMedium : Theme.fontWeight
             color: Theme.withAlpha(Theme.surfaceText, cell.muted || cell.text === "—" || !cell.plain && cell.content.dim ? Ink.secondary : 1)
         }
-        Change { visible: (known || fresh) && !cell.plain; namesNew: true; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; delta: cell.plain ? null : cell.content.delta ?? null; exact: cell.plain ? "" : cell.content.exact ?? ""; pixelSize: Theme.fontSizeSmall + 1; focusPolicy: Qt.NoFocus }
+        Change { id: difference; visible: (known || fresh) && cell.compares; namesNew: true; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; delta: cell.compares ? cell.content.delta : null; exact: cell.compares ? cell.content.exact ?? "" : ""; pixelSize: Theme.fontSizeSmall + 1; focusPolicy: Qt.NoFocus }
     }
 
     // ===== Header =====

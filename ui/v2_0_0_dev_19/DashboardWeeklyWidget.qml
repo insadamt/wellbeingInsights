@@ -22,7 +22,8 @@ Card {
     readonly property int marked: pointer.containsMouse ? bars.indexAt(pointer.mouseX) : -1
     readonly property var markedDay: days[marked] ?? null
     clickable: !!controller
-    Accessible.name: I18n.trFor("wellbeingInsights", "Last 7 days")
+    readonly property string label: I18n.trFor("wellbeingInsights", "%1, last 7 days").arg(I18n.trFor("wellbeingInsights", Format.metricLabel(metric)))
+    Accessible.name: label
     Accessible.description: days.map(day => day.date + ": " + reading(day)).join(", ")
     onClicked: controller.openWindow("", "insights")
     onLiveChanged: refresh()
@@ -40,7 +41,7 @@ Card {
 
     TileHead {
         id: head
-        title: I18n.trFor("wellbeingInsights", "Last 7 days")
+        title: root.label
         ink: root.contentColor
         lit: root.markedDay !== null
         reading: root.markedDay ? Format.parseDate(root.markedDay.date).toLocaleDateString(Qt.locale(), "ddd d") + "  " + root.reading(root.markedDay)

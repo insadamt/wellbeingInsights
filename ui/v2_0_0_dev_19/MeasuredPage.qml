@@ -98,7 +98,7 @@ Page {
                 basis: root.report?.comparison_basis ?? null
                 delta: leading.delta
                 exact: leading.exact
-                comparison: leading.delta ? Comparison.phrase(text => root.tr(text), basis, root.period, Measure.format(root.report?.previous?.[root.lead], root.measureOf(root.lead).unit)) : ""
+                comparison: Comparison.phrase(text => root.tr(text), basis, root.period, leading.delta ? Measure.format(root.report?.previous?.[root.lead], root.measureOf(root.lead).unit) : "")
                 stats: root.beside.map(id => root.figure(id))
             }
             HistorySection {

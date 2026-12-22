@@ -69,6 +69,6 @@ Item {
         y: root.names.length * root.lineHeight + Theme.spacingS
         color: Theme.surfaceText
         font.features: ({tnum: 1})
-        text: root.marked ? root.clock(root.marked.start_ms) + " – " + root.clock(root.marked.last_ms) + "   " + Bytes.pair(root.marked.rx, root.marked.tx) : ""
+        text: root.marked ? root.clock(root.marked.start_ms) + " – " + root.clock(root.marked.last_ms) + "   " + Bytes.pair(text => I18n.trFor("wellbeingInsights", text), root.marked.rx, root.marked.tx) : ""
     }
 }

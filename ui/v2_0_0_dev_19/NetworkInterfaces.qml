@@ -33,10 +33,10 @@ Column {
         return links.map(link => {
             const change = Traffic.change(link, link.delta_rx, link.delta_tx);
             return {id: link.id, objectName: "networkInterfaceRow", icon: link.kind === "wifi" ? "wifi" : link.kind === "ethernet" ? "settings_ethernet" : "lan", live: link.status === "up", muted: link.status === "absent" && !Traffic.of(link),
-                cells: [link.name, tr(Labels.kind(link.kind)), {text: rate(link), value: link.rate ? (link.rate[0] ?? 0) + (link.rate[1] ?? 0) : null}, {text: Bytes.bytes(link.rx), value: link.rx}, {text: Bytes.bytes(link.tx), value: link.tx}, fair ? {delta: change, exact: Bytes.change(change)} : ""]};
+                cells: [link.name, tr(Labels.kind(link.kind)), {text: rate(link), value: link.rate ? (link.rate[0] ?? 0) + (link.rate[1] ?? 0) : null}, {text: Bytes.bytes(link.rx), value: link.rx}, {text: Bytes.bytes(link.tx), value: link.tx}, {text: Bytes.bytes(Traffic.of(link)), value: Traffic.of(link)}, fair ? {delta: change, exact: Bytes.change(change)} : ""]};
         });
     }
-    readonly property var columns: [{label: tr("Interface")}, {label: tr("Type"), width: 7, priority: 3, align: "left"}, {label: tr("Now"), width: 6, priority: 2}, {label: tr("Received"), width: 5.5, priority: 0}, {label: tr("Sent"), width: 5.5, priority: 0}].concat(fair ? [{label: tr("Change"), width: 4.4, priority: 1}] : [])
+    readonly property var columns: [{label: tr("Interface")}, {label: tr("Type"), width: 7, priority: 5, align: "left"}, {label: tr("Speed now"), width: 6, priority: 2}, {label: tr("Received"), width: 5.5, priority: 3}, {label: tr("Sent"), width: 5.5, priority: 4}, {label: tr("Total"), width: 5.5, priority: 0}].concat(fair ? [{label: tr("Change"), width: 4.4, priority: 1}] : [])
 
     // ===== List =====
     Column {
@@ -54,11 +54,8 @@ Column {
                 title: root.tr("Virtual interfaces")
                 count: String(root.virtual.length + (root.report?.omitted ?? 0))
                 note: root.tr("Containers, bridges and tunnels. Their traffic also passes a physical interface, so totals leave it out.")
-                DButton {
+                LinkButton {
                     objectName: "networkVirtualToggle"
-                    variant: "text"
-                    textColor: Theme.surfaceText
-                    buttonHeight: Theme.buttonHeightXXS
                     iconName: root.showsVirtual ? "expand_less" : "expand_more"
                     iconSize: Theme.iconSizeSmall
                     text: root.showsVirtual ? root.tr("Hide") : root.tr("Show")
@@ -86,11 +83,11 @@ Column {
             basis: root.report?.comparison_basis ?? null
             delta: change
             exact: Bytes.change(change)
-            comparison: change ? Comparison.phrase(text => root.tr(text), basis, root.selection.kind, Bytes.bytes(Traffic.of(root.opened) - change.seconds)) : ""
+            comparison: Comparison.phrase(text => root.tr(text), basis, root.selection.kind, change ? Bytes.bytes(Traffic.of(root.opened) - change.seconds) : "")
             stats: root.opened ? [
                 {label: root.tr("Received"), value: Bytes.bytes(root.opened.rx), delta: root.opened.delta_rx, exact: Bytes.change(root.opened.delta_rx)},
                 {label: root.tr("Sent"), value: Bytes.bytes(root.opened.tx), delta: root.opened.delta_tx, exact: Bytes.change(root.opened.delta_tx)},
-                {label: root.tr("Now"), value: root.rate(root.opened)},
+                {label: root.tr("Speed now"), value: root.rate(root.opened)},
                 {label: root.tr("Link"), value: root.tr(({up: "Up", down: "Down", absent: "Gone"})[root.opened.status] ?? "Not checked"), detail: root.tr(Labels.kind(root.opened.kind))}
             ] : []
         }

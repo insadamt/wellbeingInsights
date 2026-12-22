@@ -37,13 +37,19 @@ function change(delta, compact) {
     return sign + (compact ? tokens(amount) : count(amount));
 }
 
-// An account's API value (lower estimate) as a fraction of what it was billed; null unless every bill
-// is in USD like the estimate, so currencies are never mixed.
+// Bills whose days were recorded; use before the first log is unknown, so those bills say nothing about worth.
+function coveredBills(account) { return (account?.bills ?? []).filter(bill => bill.usage); }
+function billed(bills) {
+    const sums = {};
+    for (const bill of bills ?? []) sums[bill.currency] = (sums[bill.currency] ?? 0) + bill.amount_cents;
+    return Object.keys(sums).sort().map(currency => money(sums[currency], currency)).join(" · ");
+}
+// What an account's use would have cost as a fraction of its covered bills; null unless every one is in USD like the
+// estimate, so currencies are never mixed.
 function valueShare(account) {
-    const spent = account?.spent ?? [];
-    const low = account?.usage?.cost?.low_micros ?? null;
-    if (spent.length !== 1 || spent[0].currency !== "USD" || !spent[0].amount_cents || low === null) return null;
-    return low / 1e4 / spent[0].amount_cents;
+    const bills = coveredBills(account), low = account?.usage?.cost?.low_micros ?? null;
+    const cents = bills.reduce((sum, bill) => sum + bill.amount_cents, 0);
+    return low === null || cents === 0 || bills.some(bill => bill.currency !== "USD") ? null : low / 1e4 / cents;
 }
 
 // Hover text of a cost comparison: the signed change of the lower estimate in USD.
@@ -63,9 +69,10 @@ function percent(fraction) {
     return (fraction * 100).toLocaleString(Qt.locale(), "f", fraction > 0 && fraction < 0.1 ? 1 : 0) + "%";
 }
 
+// "$24.00" beside the dollar estimates; other currencies keep their code, which is never ambiguous.
 function money(cents, currency) {
     const amount = (cents / 100).toLocaleString(Qt.locale(), "f", 2);
-    return amount + " " + currency;
+    return currency === "USD" ? "$" + amount : amount + " " + currency;
 }
 
 // Whole US cents from micro-dollars, rounded half up once for display.

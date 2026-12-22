@@ -1,58 +1,37 @@
-// Two entries that are probably the same app. Both are described by how they are installed, because their names match.
+// Entries that are probably one app, as one question: how each is installed and how much it was used, then combine
+// them or keep them apart. Their names match, so the lines name the installation instead.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import "Ink.js" as Ink
+import "Presentation.js" as Dates
 import "Sources.js" as Sources
 
-Item {
+Column {
     id: root
-    // {apps: [first, second], reason}
-    property var pair: null
+    // {apps: [most used, …], reason}
+    property var group: null
+    property bool headed: true
     property bool busy: false
-    property bool last: false
+    readonly property var apps: group?.apps ?? []
     signal combineRequested()
     signal keepRequested()
-    readonly property bool narrow: width < Theme.fontSizeMedium * 40
-    height: Theme.fontSizeMedium * (narrow ? 6.6 : 4)
+    spacing: Theme.spacingXS
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
-    function describe(app) {
-        if (app.sources.length > 1) return tr("Combined from %1").arg(app.sources.length);
-        return Sources.describe(app.sources[0], value => tr(value));
-    }
-    component Entry: Item {
-        id: entry
-        property var app: null
-        height: Theme.fontSizeMedium * 3
-        ArchivedAppIcon { id: icon; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; app: entry.app; iconSize: Theme.iconSize }
-        Column {
-            anchors.left: icon.right
-            anchors.leftMargin: Theme.spacingS + 2
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 1
-            StyledText { horizontalAlignment: Text.AlignLeft; width: parent.width; text: Sources.title(entry.app); textFormat: Text.PlainText; wrapMode: Text.NoWrap }
-            Caption { width: parent.width; text: entry.app ? root.describe(entry.app) : ""; textFormat: Text.PlainText; elide: Text.ElideMiddle }
-        }
-    }
-    Row {
-        id: entries
-        width: root.narrow ? parent.width : parent.width - actions.width - Theme.spacingM
-        y: root.narrow ? Theme.spacingXS : (parent.height - height) / 2
-        spacing: Theme.spacingS
-        readonly property real half: (width - link.width - spacing * 2) / 2
-        Entry { width: entries.half; app: root.pair?.apps[0] ?? null }
-        DIcon { id: link; anchors.verticalCenter: parent.verticalCenter; name: "link"; size: Theme.iconSizeSmall; color: Theme.withAlpha(Theme.surfaceText, Ink.tertiary) }
-        Entry { width: entries.half; app: root.pair?.apps[1] ?? null }
-    }
-    Row {
-        id: actions
-        anchors.right: parent.right
-        y: root.narrow ? entries.y + entries.height + Theme.spacingXS : (parent.height - height) / 2
-        spacing: Theme.spacingXS
-        DButton { objectName: "wellbeingReviewSuggestion"; variant: "tonal"; buttonHeight: Theme.buttonHeightXS; text: root.tr("Combine"); enabled: !root.busy; onClicked: root.combineRequested() }
+    function describe(app) { return app.sources.length > 1 ? tr("Combined from %1").arg(app.sources.length) : Sources.describe(app.sources[0], value => tr(value)); }
+
+    SectionTitle {
+        width: parent.width
+        title: Sources.title(root.apps[0])
+        count: root.tr("%1 entries").arg(root.apps.length)
         DButton { objectName: "wellbeingDismissSuggestion"; variant: "text"; textColor: Theme.withAlpha(Theme.surfaceText, 0.8); buttonHeight: Theme.buttonHeightXS; text: root.tr("Keep apart"); enabled: !root.busy; onClicked: root.keepRequested() }
+        DButton { objectName: "wellbeingReviewSuggestion"; variant: "tonal"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; text: root.tr("Combine"); enabled: !root.busy; onClicked: root.combineRequested() }
     }
-    Rectangle { visible: !root.last; anchors.bottom: parent.bottom; width: parent.width; height: Theme.outlineWidth; color: Theme.withAlpha(Theme.surfaceText, Ink.line * 0.7) }
+    DataTable {
+        width: parent.width
+        headed: root.headed
+        columns: [{label: root.tr("Installed as"), sortable: false}, {label: root.tr("Total time"), width: 6, sortable: false}, {label: root.tr("Last used"), width: 7.5, priority: 1, sortable: false}]
+        rows: root.apps.map(app => ({id: app.canonical_id, app: app, muted: !app.seconds,
+            cells: [root.describe(app), app.seconds ? Dates.compactDuration(app.seconds) : "—", app.last_used ? Dates.parseDate(app.last_used)?.toLocaleDateString(Qt.locale(), "d MMM yyyy") ?? "—" : root.tr("never")]}))
+    }
 }

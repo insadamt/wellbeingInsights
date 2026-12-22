@@ -26,6 +26,9 @@ Page {
     actions: Component {
         DButton {
             objectName: "digitalActivityAddDevice"
+            // Stands out only while new hardware waits.
+            variant: root.catalog.detections.length > 0 ? "filled" : "text"
+            textColor: root.catalog.detections.length > 0 ? Theme.onPrimary : Theme.surfaceText
             buttonHeight: Theme.buttonHeightXS
             iconName: "add"
             iconSize: Theme.iconSizeSmall + 2
@@ -79,7 +82,7 @@ Page {
                     required property var modelData
                     objectName: "digitalActivityDeviceSection"
                     width: body.width
-                    SectionTitle { width: parent.width; title: root.tr(group.modelData.label); count: group.modelData.devices.length > 1 ? String(group.modelData.devices.length) : "" }
+                    SectionTitle { width: parent.width; title: root.tr(group.modelData.label); count: String(group.modelData.devices.length) }
                     Repeater {
                         model: group.modelData.devices
                         DeviceRow {

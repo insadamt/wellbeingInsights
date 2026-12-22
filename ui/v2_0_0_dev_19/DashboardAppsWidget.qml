@@ -53,7 +53,9 @@ Card {
         anchors.top: head.bottom
         anchors.topMargin: Theme.spacingXS
         anchors.bottom: parent.bottom
-        width: parent.width
+        // The hover shape reaches past the figures, which end where the title line ends.
+        x: -Theme.spacingS
+        width: parent.width + Theme.spacingS * 2
         clip: true
         model: cache.total
         reuseItems: true

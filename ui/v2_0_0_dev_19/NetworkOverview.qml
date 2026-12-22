@@ -18,7 +18,6 @@ Column {
     readonly property var change: Traffic.change(current, report?.delta_rx, report?.delta_tx)
     readonly property var rankings: report?.rankings ?? []
     readonly property real carried: Math.max(1, rankings.reduce((sum, row) => sum + (Traffic.of(row) ?? 0), 0))
-    readonly property real most: Math.max(1, ...rankings.map(row => Traffic.of(row) ?? 0))
     signal historyRequested(string type, string identifier)
     signal allRequested()
     signal periodRequested(var selection)
@@ -26,7 +25,7 @@ Column {
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
     function speeds(label, down, up) {
         const known = down !== null && down !== undefined;
-        return {label: label, value: known ? "↓ " + Bytes.bytes(down, true) : "—", detail: known ? "↑ " + Bytes.bytes(up, true) : ""};
+        return {label: label, value: known ? tr("%1 in").arg(Bytes.bytes(down, true)) : "—", detail: known ? tr("%1 out").arg(Bytes.bytes(up, true)) : ""};
     }
 
     Headline {
@@ -40,12 +39,12 @@ Column {
         basis: root.report?.comparison_basis ?? null
         delta: root.change
         exact: Bytes.change(root.change)
-        comparison: root.change ? Comparison.phrase(text => root.tr(text), basis, root.selection.kind, Bytes.bytes(Traffic.of(root.current) - root.change.seconds)) : ""
+        comparison: Comparison.phrase(text => root.tr(text), basis, root.selection.kind, root.change ? Bytes.bytes(Traffic.of(root.current) - root.change.seconds) : "")
         stats: [
             {label: root.tr("Received"), value: Bytes.bytes(root.current.rx), delta: root.report?.delta_rx ?? null, exact: Bytes.change(root.report?.delta_rx)},
             {label: root.tr("Sent"), value: Bytes.bytes(root.current.tx), delta: root.report?.delta_tx ?? null, exact: Bytes.change(root.report?.delta_tx)},
-            root.speeds(root.tr("Now"), root.report?.live?.[0], root.report?.live?.[1]),
-            root.speeds(root.tr("Fastest"), root.current.peak_rx, root.current.peak_tx)
+            root.speeds(root.tr("Speed now"), root.report?.live?.[0], root.report?.live?.[1]),
+            root.speeds(root.tr("Fastest speed"), root.current.peak_rx, root.current.peak_tx)
         ]
     }
     TrafficHistory {
@@ -66,7 +65,7 @@ Column {
             width: parent.width
             title: root.tr("Networks")
             note: root.tr("Wi-Fi traffic by network. Cable traffic counts in the total only.")
-            LinkButton { text: root.tr("All networks"); onClicked: root.allRequested() }
+            LinkButton { text: root.tr("Open Networks"); onClicked: root.allRequested() }
         }
         DataTable {
             objectName: "networkRanking"
@@ -76,7 +75,7 @@ Column {
             columns: [{label: root.tr("Network")}, {label: root.tr("Received"), width: 5.5, priority: 2}, {label: root.tr("Sent"), width: 5.5, priority: 3}, {label: root.tr("Total"), width: 5.5, priority: 0}, {label: root.tr("Share"), width: 3.6, priority: 1}]
             rows: root.rankings.map(row => {
                 const total = Traffic.of(row);
-                return {id: row.id, type: row.type, objectName: "networkRankingRow", icon: row.icon, bar: total / root.most,
+                return {id: row.id, type: row.type, objectName: "networkRankingRow", icon: row.icon, bar: total / root.carried,
                     cells: [row.name, {text: Bytes.bytes(row.rx), value: row.rx}, {text: Bytes.bytes(row.tx), value: row.tx}, {text: Bytes.bytes(total), value: total}, {text: Math.round(total / root.carried * 100) + "%", value: total, dim: true}]};
             })
             onRowClicked: row => root.historyRequested(row.type, row.id)

@@ -16,8 +16,8 @@ DashCardComponent {
     readonly property var controller: pluginService?.getGlobalVar(pluginId, "controller", null) ?? null
     readonly property var report: controller?.todaySnapshot ?? null
     readonly property bool tallCard: height >= DashMetrics.gridRowUnit * 1.8
-    readonly property string comparison: report?.comparison?.available
-        ? Comparison.phrase(text => I18n.trFor(root.pluginId, text), report.comparison_basis, "day", Format.compactDuration(report.previous?.total)) : ""
+    readonly property string comparison: Comparison.phrase(text => I18n.trFor(root.pluginId, text), report?.comparison_basis, "day",
+        report?.comparison?.available ? Format.compactDuration(report.previous?.total) : "")
     title: I18n.trFor(pluginId, "Screen time")
     Accessible.description: I18n.trFor(pluginId, "Open Digital Activity")
     clickable: true

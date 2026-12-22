@@ -22,9 +22,21 @@ function daySample(day, date) {
     };
 }
 
+// Total of a finished day at one minute, from the notes taken while it ran, or null when they leave more than 20
+// minutes open. Use cannot run faster than the clock, which bounds it from both sides. Twin of helper/running_total.py.
+function totalAt(points, minute) {
+    for (let index = 1; index < (points?.length ?? 0); index++) {
+        const [before, low] = points[index - 1], [after, high] = points[index];
+        if (minute < before || minute > after) continue;
+        const least = Math.max(low, high - (after - minute) * 60), most = Math.min(high, low + (minute - before) * 60);
+        return most >= least && most - least <= 1200 ? Math.round((least + most) / 2) : null;
+    }
+    return null;
+}
+
 // Compose against the last SQLite baseline without reading it on every event.
 // Replay reset checkpoints exactly as the archive does.
-function liveReport(saved, basis, samples, nameFor) {
+function liveReport(saved, basis, samples, nameFor, minute) {
     if (!saved || !basis) return saved;
     let raw = basis.counters.active;
     let rawApps = basis.counters.apps;
@@ -41,7 +53,9 @@ function liveReport(saved, basis, samples, nameFor) {
 
     const date = saved.current.start;
     const total = offset + raw;
-    const previous = saved.previous;
+    const now = new Date(), paced = totalAt(basis.pace, minute ?? now.getHours() * 60 + now.getMinutes());
+    const previous = paced === null ? saved.previous : Object.assign({}, saved.previous, {total: paced});
+    const comparisonBasis = paced === null ? saved.comparison_basis : Object.assign({}, saved.comparison_basis, {mode: "elapsed"});
     const available = samples.length ? !!previous?.observed_days : saved.comparison.available;
     const change = (value, prior) => ({
         seconds: available ? value - prior : null,
@@ -68,8 +82,9 @@ function liveReport(saved, basis, samples, nameFor) {
     // Without a current DMS sample, keep archived stats (including the
     // distinction between observed zero and no data), but page apps locally.
     const localApps = {apps: apps.slice(0, 50), apps_total: apps.length, today_apps: apps};
-    if (!samples.length) return Object.assign({}, saved, localApps);
     const prior = previous?.total ?? 0;
+    if (!samples.length)
+        return Object.assign({}, saved, localApps, paced === null ? {} : {previous: previous, comparison_basis: comparisonBasis, total_delta: change(saved.current.total, prior)});
     const appUsage = apps.reduce((sum, app) => sum + app.seconds, 0);
     return Object.assign({}, saved, localApps, {
         current: Object.assign({}, saved.current, {
@@ -80,7 +95,8 @@ function liveReport(saved, basis, samples, nameFor) {
             available: available, current_observed_days: 1,
             reason: !available ? "no_previous_records" : prior ? "recorded_totals" : "zero_baseline"
         }),
-        total_delta: change(total, prior), app_usage_delta: change(appUsage, previous?.app_usage ?? 0), average_delta: change(total, previous?.average ?? 0),
+        total_delta: change(total, prior), app_usage_delta: paced === null ? change(appUsage, previous?.app_usage ?? 0) : {seconds: null, percent: null},
+        previous: previous, comparison_basis: comparisonBasis, average_delta: change(total, previous?.average ?? 0),
         chart: [{date: date, seconds: total, observed_days: 1}]
     });
 }

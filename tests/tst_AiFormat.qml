@@ -30,6 +30,18 @@ TestCase {
             compare(Ai.cents(invalid), -1, invalid);
     }
 
+    function test_worth_only_weighs_bills_of_recorded_days() {
+        const usage = {cost: {low_micros: 30000000}}, bill = (cents, currency, recorded) => ({amount_cents: cents, currency: currency, usage: recorded ? usage : null});
+        compare(Ai.valueShare({usage: usage, bills: [bill(1000, "USD", true)]}), 3);
+        compare(Ai.valueShare({usage: usage, bills: [bill(1000, "USD", true), bill(4000, "USD", false)]}), 3, "a bill from before the logs says nothing");
+        compare(Ai.valueShare({usage: usage, bills: [bill(1000, "USD", true), bill(1000, "EUR", true)]}), null, "currencies are never mixed");
+        compare(Ai.valueShare({usage: usage, bills: [bill(4000, "USD", false)]}), null);
+        compare(Ai.valueShare({usage: {cost: {low_micros: null}}, bills: [bill(1000, "USD", true)]}), null);
+        const amount = (value) => Number(value).toLocaleString(Qt.locale(), "f", 2);
+        compare(Ai.billed([bill(1000, "USD", true), bill(2050, "EUR", true), bill(500, "USD", false)]), amount(20.5) + " EUR · $" + amount(15));
+        compare(Ai.billed([]), "");
+    }
+
     function test_dates_must_be_real_calendar_days() {
         verify(Ai.validDate("2026-02-28"));
         verify(!Ai.validDate("2026-02-30"));

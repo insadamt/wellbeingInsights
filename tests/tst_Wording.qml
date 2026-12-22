@@ -4,6 +4,7 @@ import QtTest
 import "../ui/v2_0_0_dev_19/AiMeasures.js" as Measures
 import "../ui/v2_0_0_dev_19/Comparison.js" as Comparison
 import "../ui/v2_0_0_dev_19/Measure.js" as Measure
+import "../ui/v2_0_0_dev_19/NetworkFormatDecimal.js" as Bytes
 import "../ui/v2_0_0_dev_19/Pages.js" as Pages
 import "../ui/v2_0_0_dev_19/Sources.js" as Sources
 import "../ui/v2_0_0_dev_19/Status.js" as Status
@@ -20,6 +21,28 @@ TestCase {
         compare(Comparison.phrase(tr, {mode: "full"}, "month", "3h"), "vs 3h the previous month");
         compare(Comparison.phrase(tr, {mode: "none"}, "all", "3h"), "");
         verify(!Comparison.hasPercent({mode: "full_partial"}, "day"), "part of a day has no fair percentage of a whole one");
+    }
+    function test_an_unrecorded_past_is_named_not_compared() {
+        compare(Comparison.phrase(tr, null, "day", ""), "", "nothing is said before a report arrives");
+        compare(Comparison.phrase(tr, {mode: "full_partial"}, "day", ""), "Not recorded yesterday");
+        compare(Comparison.phrase(tr, {mode: "elapsed"}, "month", ""), "Not recorded last month");
+        compare(Comparison.phrase(tr, {mode: "full"}, "month", ""), "Not recorded the month before");
+        compare(Comparison.phrase(tr, {mode: "full"}, "custom", ""), "Not recorded the period before");
+        compare(Comparison.phrase(tr, {mode: "uneven", running: true}, "month", "94h"), "94h last month, only partly recorded");
+        compare(Comparison.phrase(tr, {mode: "uneven", running: false}, "week", "94h"), "94h the week before, only partly recorded");
+        verify(!Comparison.hasPercent({mode: "uneven"}, "month"));
+    }
+    function test_traffic_reads_in_words() {
+        const one = Number(8.2).toLocaleString(Qt.locale(), "f", 1);
+        compare(Bytes.pair(tr, 8200, 950, true), one + " KB/s in, 950 B/s out");
+        compare(Bytes.pair(tr, null, 0), "— in, 0 B out");
+    }
+    function test_an_unpriced_part_silences_the_change_of_the_cost() {
+        const report = share => ({current: {cost: {low_micros: 1000000, high_micros: 1000000, complete: false, tokens: 100, unpriced_tokens: share, unpriced: 0, partial: 0, derived: 0, ranges: []}}, deltas: {cost: {seconds: 5, percent: 50}}});
+        compare(Measures.figure(tr, report(3), "cost").delta.percent, 50);
+        compare(Measures.figure(tr, report(3), "cost").detail, "");
+        compare(Measures.figure(tr, report(84), "cost").delta, null);
+        compare(Measures.figure(tr, report(84), "cost").detail, "84% not priced");
     }
     function test_heading_and_ghost_follow_the_shown_period() {
         const locale = Qt.locale("en_US");

@@ -19,7 +19,6 @@ function costNotes(tr, cost, rates) {
         : "%1 responses do not say how much was written to the cache; that input is priced at the input rate.").arg(Ai.count(cost.partial)));
     if (cost.unpriced > 0) lines.push(tr("Not priced: %1 (%2 responses, %3 of tokens).").arg(cost.unpriced_models.map(item => item.model ?? "unknown").join(", ") + (cost.unpriced_model_count > cost.unpriced_models.length ? ", …" : ""))
         .arg(Ai.count(cost.unpriced)).arg(Ai.percent(cost.tokens > 0 ? cost.unpriced_tokens / cost.tokens : 0)));
-    if ((cost.high_micros ?? cost.low_micros) !== cost.low_micros && cost.low_micros > 0) lines.push(tr("The cost by type splits the lower end of the range."));
     const next = rates?.tiers?.[1];
     if (next) lines.push(tr(next.rates ? "Prompts over %1 have higher rates." : "Prompts over %1 have no published rate.").arg(Ai.tokens(rates.tiers[0].up_to)));
     return lines;
@@ -41,7 +40,10 @@ function trend(entries, id) {
         return {start: entry.start, end: entry.end, observed: entry.observed, value: typeof value === "object" && value !== null ? value.total ?? 0 : value ?? 0};
     });
 }
+// With a noticeable part of the tokens unpriced, a change between two incomplete sums would look exact and mean nothing.
+function unpricedShare(cost) { return cost?.tokens > 0 ? cost.unpriced_tokens / cost.tokens : 0; }
 function figure(tr, report, id) {
-    const delta = report?.deltas?.[id] ?? null;
-    return {objectName: "aiMetric_" + id, label: tr(MEASURES.find(item => item.id === id).label), value: text(report?.current, id), delta: delta, exact: exact(delta, id), note: id === "cost" ? costNotes(tr, report?.current?.cost, null).join("\n") : ""};
+    const unpriced = id === "cost" ? unpricedShare(report?.current?.cost) : 0;
+    const delta = unpriced > 0.05 ? null : report?.deltas?.[id] ?? null;
+    return {detail: unpriced > 0.05 ? tr("%1 not priced").arg(Ai.percent(unpriced)) : "", objectName: "aiMetric_" + id, label: tr(MEASURES.find(item => item.id === id).label), value: text(report?.current, id), delta: delta, exact: exact(delta, id), note: id === "cost" ? costNotes(tr, report?.current?.cost, null).join("\n") : ""};
 }

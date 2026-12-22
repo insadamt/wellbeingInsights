@@ -17,14 +17,19 @@ Column {
     readonly property var account: accounts.find(item => item.id === openId) ?? null
     readonly property var periods: (account?.periods ?? []).slice().sort((a, b) => b.start.localeCompare(a.start))
     readonly property var bills: (account?.bills ?? []).slice().sort((a, b) => b.start.localeCompare(a.start))
-    readonly property string billed: moneyOf(account)
+    readonly property string billed: Ai.billed(account?.bills)
+    // The bills that can be weighed against recorded use; older ones paid for use nobody recorded.
+    function covers(item) { return Ai.coveredBills(item).length < (item.bills ?? []).length; }
+    function weighedAgainst(item) {
+        const sum = Ai.billed(Ai.coveredBills(item));
+        return covers(item) ? tr("the %1 billed since %2").arg(sum).arg(Ai.dateLabel(item.recorded_since ?? "")) : tr("the %1 billed").arg(sum);
+    }
     readonly property var share: account ? Ai.valueShare(account) : null
     // What to edit ("account", "period" or "bill") and the values its sheet starts with.
     signal editRequested(string kind, var draft)
     signal accountRequested(string id)
     spacing: Theme.spacingXL
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
-    function moneyOf(item) { return (item?.spent ?? []).map(sum => Ai.money(sum.amount_cents, sum.currency)).join(" · "); }
     function times(value) { return value >= 2 ? Number(value).toLocaleString(Qt.locale(), "f", value >= 10 ? 0 : 1) + "×" : Ai.percent(value); }
     // A new bill repeats the last one from the day after it ended, so a renewal is one click.
     function nextBill() {
@@ -45,11 +50,11 @@ Column {
             loading: root.listing === null
             placeholders: 2
             opens: true
-            columns: [{label: root.tr("Account")}, {label: root.tr("Agents"), width: 9, priority: 4, align: "left"}, {label: root.tr("Tokens"), width: 5, priority: 2}, {label: root.tr("API value"), width: 8.5}, {label: root.tr("Billed"), width: 8, priority: 1}, {label: root.tr("Worth"), width: 4, priority: 3}]
+            columns: [{label: root.tr("Account")}, {label: root.tr("Agents"), width: 9, priority: 4, align: "left"}, {label: root.tr("Tokens"), width: 5, priority: 2}, {label: root.tr("API cost"), width: 8.5}, {label: root.tr("Billed"), width: 8, priority: 1}, {label: root.tr("× billed"), width: 4.4, priority: 3}]
             rows: root.accounts.map(item => {
                 const share = Ai.valueShare(item), agents = Array.from(new Set((item.periods ?? []).map(period => period.provider)));
-                return {id: item.id, objectName: "aiAccountRow", icon: item.owner === "company" ? "business" : item.owner === "personal" ? "person" : "category",
-                    cells: [item.name, agents.length ? agents.map(id => Ai.agentName(id)).join(", ") : "—", {text: Ai.tokens(item.usage?.tokens), value: item.usage?.tokens}, {text: Ai.costCell(item.usage?.cost), value: item.usage?.cost?.low_micros}, {text: root.moneyOf(item) || "—", value: item.spent?.[0]?.amount_cents}, {text: share === null ? "—" : root.times(share), value: share}]};
+                return {id: item.id, objectName: "aiAccountRow", note: share !== null && covers(item) ? times(share) + " " + weighedAgainst(item) : "", icon: item.owner === "company" ? "business" : item.owner === "personal" ? "person" : "category",
+                    cells: [item.name, agents.length ? agents.map(id => Ai.agentName(id)).join(", ") : "—", {text: Ai.tokens(item.usage?.tokens), value: item.usage?.tokens}, {text: Ai.costCell(item.usage?.cost), value: item.usage?.cost?.low_micros}, {text: Ai.billed(item.bills) || "—", value: item.spent?.[0]?.amount_cents}, {text: share === null ? "—" : root.times(share), value: share}]};
             })
             onRowClicked: row => root.accountRequested(row.id)
         }
@@ -80,10 +85,10 @@ Column {
             objectName: "aiAccountUsage"
             width: parent.width
             period: "all"
-            label: root.tr("API value of all use")
+            label: root.tr("API cost of all use")
             value: Ai.apiCost(root.account?.usage?.cost) || "—"
             number: root.account?.usage?.cost?.low_micros ?? 0
-            comparison: root.share === null ? "" : root.share >= 2 ? root.tr("%1 the %2 billed").arg(root.times(root.share)).arg(root.billed) : root.tr("%1 of the %2 billed").arg(root.times(root.share)).arg(root.billed)
+            comparison: root.share === null ? "" : root.share >= 2 ? root.times(root.share) + " " + root.weighedAgainst(root.account) : root.tr("%1 of %2").arg(root.times(root.share)).arg(root.weighedAgainst(root.account))
             stats: [
                 {label: root.tr("Tokens"), value: Ai.tokens(root.account?.usage?.tokens)},
                 {label: root.tr("Responses"), value: Ai.count(root.account?.usage?.responses)},
@@ -127,7 +132,7 @@ Column {
             DataTable {
                 width: parent.width
                 opens: true
-                columns: [{label: root.tr("Plan")}, {label: root.tr("Paid by"), width: 9, priority: 4, align: "left"}, {label: root.tr("For"), width: 12, priority: 2}, {label: root.tr("API value"), width: 8.5, priority: 3}, {label: root.tr("Amount"), width: 7.5, priority: 1}]
+                columns: [{label: root.tr("Plan")}, {label: root.tr("Paid by"), width: 9, priority: 4, align: "left"}, {label: root.tr("For"), width: 12, priority: 2}, {label: root.tr("API cost"), width: 8.5, priority: 3}, {label: root.tr("Amount"), width: 7.5, priority: 1}]
                 rows: root.bills.map(bill => ({id: bill.id, objectName: "aiBillRow", icon: "receipt_long", draft: Object.assign({account_id: root.account.id}, bill),
                     note: bill.tax_cents === null || bill.tax_cents === undefined ? "" : root.tr("Includes %1 VAT").arg(Ai.money(bill.tax_cents, bill.currency)),
                     cells: [bill.plan, bill.payer, {text: Ai.rangeLabel(bill.start, bill.end, ""), value: bill.start}, {text: Ai.costCell(bill.usage?.cost), value: bill.usage?.cost?.low_micros}, {text: Ai.money(bill.amount_cents, bill.currency), value: bill.amount_cents}]}))

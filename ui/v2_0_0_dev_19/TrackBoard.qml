@@ -24,16 +24,20 @@ Item {
     property bool narrow: false
     property real barsX: width * 0.42
     property real rowHeight: Theme.fontSizeMedium * 4.3
+    // Rows of one unit are drawn to one scale, so their heights compare; different units each keep their own.
+    property bool sharesScale: false
+    readonly property real highest: sharesScale ? Math.max(0, ...(report?.tracks ?? []).map(track => Math.max(0, ...track.values.map(value => value ?? 0), ...track.ghost.slice(0, track.values.length).map(value => value ?? 0)))) : 0
     property var scrollHost: null
     readonly property string period: report?.period ?? selection.kind
     readonly property int current: Buckets.currentIndex(report?.labels ?? [], today, report?.now_hour ?? null)
     readonly property string ghostName: Comparison.ghostName(text => board.tr(text), selection, today, firstDay)
-    readonly property bool hasGhost: (report?.tracks ?? []).some(track => track.ghost.some(value => value !== null))
+    readonly property bool hasGhost: (report?.tracks ?? []).some(track => track.ghost.some(value => value > 0))
     readonly property real head: Theme.fontSizeSmall + Theme.spacingS
     // Left edge of the bars; they swap sides with the figures in right-to-left languages.
     readonly property real plotX: I18n.isRtl ? 0 : barsX
     readonly property int marked: pointer.containsMouse ? ruler.indexAt(pointer.mouseX) : -1
-    readonly property var sources: [
+    // {id, label, icon? | logo?, page, format}; a click on a row asks for its page.
+    property var sources: [
         {id: "screen", label: tr("Screen time"), icon: "schedule", page: "insights", format: value => Dates.compactDuration(value)},
         {id: "keyboard", label: tr("Key presses"), icon: "keyboard", page: "keyboard", format: value => Ai.count(value)},
         {id: "pointing", label: tr("Clicks"), icon: "mouse", page: "pointing", format: value => Ai.count(value)},
@@ -95,13 +99,15 @@ Item {
                 width: rows.width
                 height: board.rowHeight
                 text: modelData.label
-                iconName: modelData.icon
+                iconName: modelData.icon ?? ""
+                logo: modelData.logo ?? ""
                 formatValue: modelData.format
                 track: board.trackOf(modelData.id)
                 period: board.period
                 marked: board.marked
                 current: board.current
                 ghostName: board.ghostName
+                highest: board.highest
                 barsX: board.barsX
                 narrow: board.narrow
                 onClicked: board.pageRequested(modelData.page)

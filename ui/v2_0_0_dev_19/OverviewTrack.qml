@@ -14,18 +14,23 @@ T.AbstractButton {
     // {id, total, previous, delta, basis, values, ghost, recorded}
     property var track: ({})
     property string iconName: ""
+    property string logo: ""
     property var formatValue: value => String(value)
     property string period: "day"
     property int marked: -1
     property int current: -1
     property string ghostName: ""
     property real barsX: width * 0.44
+    // Top of the scale; zero draws this row to its own highest bar.
+    property real highest: 0
     property bool narrow: false
     readonly property bool reading: marked >= 0
     readonly property var shownValue: reading ? track.values?.[marked] : track.total
     readonly property var shownPast: reading ? track.ghost?.[marked] : track.previous
     readonly property bool fair: Comparison.hasPercent(track.basis, period)
     readonly property bool missing: shownValue === null || shownValue === undefined
+    readonly property bool uneven: !reading && Comparison.mode(track.basis, period) === "uneven"
+    readonly property bool compared: Comparison.mode(track.basis, period) !== "none"
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     Accessible.name: text + ", " + figure.text
@@ -47,7 +52,9 @@ T.AbstractButton {
         name: root.iconName
         size: Theme.iconSizeMedium
         color: Theme.withAlpha(Theme.surfaceText, 0.8)
+        visible: root.logo === ""
     }
+    Image { anchors.fill: glyph; visible: root.logo !== ""; source: root.logo; sourceSize: Qt.size(64, 64); fillMode: Image.PreserveAspectFit; mipmap: true }
     StyledText {
         id: name
         anchors.left: glyph.right
@@ -80,10 +87,13 @@ T.AbstractButton {
             id: past
             width: parent.width
             readonly property bool known: root.shownPast !== null && root.shownPast !== undefined
-            visible: known
-            text: !known ? "" : root.reading || !root.fair ? root.formatValue(root.shownPast) + " " + root.ghostName.toLowerCase() : I18n.trFor("wellbeingInsights", "from %1").arg(root.formatValue(root.shownPast))
+            visible: text !== ""
+            text: !known ? root.reading || root.missing || !root.compared || root.ghostName === "" ? "" : I18n.trFor("wellbeingInsights", "not recorded")
+                : root.reading || !root.fair ? root.formatValue(root.shownPast) + " " + root.ghostName.toLowerCase() : I18n.trFor("wellbeingInsights", "from %1").arg(root.formatValue(root.shownPast))
             font.features: ({tnum: 1})
         }
+        Caption { visible: past.known && root.uneven; width: parent.width; text: I18n.trFor("wellbeingInsights", "partly recorded") }
+        Caption { visible: past.text !== "" && !past.known; width: parent.width; text: root.ghostName.toLowerCase() }
     }
     Bars {
         x: I18n.isRtl ? 0 : root.barsX
@@ -92,6 +102,7 @@ T.AbstractButton {
         height: parent.height - y
         values: root.track.values ?? []
         ghost: root.track.ghost ?? []
+        maximum: root.highest
         highlighted: root.marked
         current: root.current
         widestBar: 20

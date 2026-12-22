@@ -130,7 +130,7 @@ def query(db, request):
     earliest = db.execute(f"SELECT MIN(date) FROM {tables[0]} WHERE 1" + selected[0], selected[1]).fetchone()[0]
     today = parse_date(request["today"])
     kind, start, end, before, before_end = periods(request, today, earliest)
-    basis = comparison_basis(kind, start, end, before, before_end, today, current_hour(request, today), hourly=True)
+    basis = comparison_basis(kind, start, end, before, before_end, today, current_hour(request, today), hourly=True, recorded_from=earliest)
     trend = chart_bucket(resolution(kind, start, end))
     current = summarize(db, start, end, selected, tables, trend)
     prior_selection = (selected[0] + hour_cut(basis), selected[1])

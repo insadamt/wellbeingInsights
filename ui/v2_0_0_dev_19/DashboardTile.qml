@@ -61,6 +61,13 @@ Card {
         y: figure.y + figure.height
         text: root.comparison
     }
+    Caption {
+        // Without a fair percentage a small tile still says what yesterday was.
+        visible: !root.tall && !change.visible && root.previous !== "" && figure.width + implicitWidth + Theme.spacingS <= parent.width
+        anchors.right: parent.right
+        y: figure.y + (figure.height - height) / 2 + 2
+        text: I18n.trFor("wellbeingInsights", "%1 yesterday").arg(root.previous)
+    }
     Bars {
         id: plot
         visible: root.tall && height > Theme.fontSizeMedium * 1.6 && root.bars.length > 0

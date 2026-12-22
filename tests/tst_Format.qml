@@ -2,6 +2,7 @@
 import QtQuick
 import QtTest
 import "../ui/v2_0_0_dev_19/Presentation.js" as Format
+import "../ui/v2_0_0_dev_19/ScreenTime.js" as ScreenTime
 
 TestCase {
     name: "WellbeingFormat"
@@ -15,6 +16,26 @@ TestCase {
         compare(Format.since(new Date(2026, 11, 22, 11, 0).toISOString(), now, tr, english), "3h ago");
         compare(Format.since(new Date(2026, 11, 21, 9, 5).toISOString(), now, tr, english), "yesterday 09:05");
         compare(Format.since(new Date(2026, 9, 3, 9, 5).toISOString(), now, tr, english), "3 Oct");
+    }
+    function test_running_total_of_yesterday() {
+        const points = [[0, 0], [60, 600], [600, 700], [615, 1500], [1440, 9000]];
+        compare(ScreenTime.totalAt(points, 300), 650, "an idle stretch is known however long it is");
+        compare(ScreenTime.totalAt(points, 615), 1500);
+        compare(ScreenTime.totalAt([[0, 0], [1020, 21600], [1440, 30000]], 600), null, "too much could have happened in between");
+        compare(ScreenTime.totalAt([], 600), null);
+        compare(ScreenTime.totalAt(undefined, 600), null);
+    }
+    function test_live_screen_time_meets_yesterday_at_the_same_minute() {
+        const saved = {current: {start: "2026-12-22", total: 100}, previous: {total: 9000, observed_days: 1, app_usage: 8000, average: 9000}, comparison: {available: true}, comparison_basis: {mode: "full_partial"}, total_delta: {seconds: -8900, percent: -98}};
+        const basis = pace => ({counters: {active: 100, apps: {}, offset: 0, offset_apps: {}}, aliases: {}, identities: {}, previous_apps: {}, pace: pace});
+        const day = {active: 1000, apps: {editor: 900}};
+        const paced = ScreenTime.liveReport(saved, basis([[0, 0], [540, 500], [555, 800], [1440, 9000]]), [day], id => id, 555);
+        compare([paced.comparison_basis.mode, paced.previous.total, paced.total_delta.seconds, paced.total_delta.percent], ["elapsed", 800, 200, 25]);
+        compare(paced.app_usage_delta.seconds, null, "apps have no running total");
+        const whole = ScreenTime.liveReport(saved, basis([]), [day], id => id, 555);
+        compare([whole.comparison_basis.mode, whole.previous.total, whole.total_delta.seconds], ["full_partial", 9000, -8000]);
+        const quiet = ScreenTime.liveReport(saved, basis([[0, 0], [540, 40], [555, 50], [1440, 9000]]), [], id => id, 555);
+        compare([quiet.comparison_basis.mode, quiet.total_delta.seconds], ["elapsed", 50], "before DMS reports today the saved total is compared");
     }
     function test_fullPeriodDelta() {
         compare(Format.delta({seconds: -2700, percent: -75}), "−45m (−75.0%)");

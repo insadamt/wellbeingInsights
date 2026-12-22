@@ -21,7 +21,7 @@ MeasuredPage {
         {id: "active", label: "Active use", unit: "time", note: "Time with keyboard, mouse or touchpad input on a screen."},
         {id: "on", label: "Screen on", unit: "time", note: "Added up over all screens."},
         {id: "focused", label: "Focused", unit: "time", note: "Time a screen held the focused window."},
-        {id: "clicks", label: "Clicks"},
+        {id: "clicks", label: "Located clicks", note: "Clicks whose place on a screen is known. Mouse & touchpad counts every click."},
         {id: "focus_switches", label: "Focus switches"},
         {id: "connected", label: "Connected", unit: "time"},
         {id: "cursor", label: "Cursor moving", unit: "time"},

@@ -37,7 +37,8 @@ Column {
     property alias controls: heading.controls
     readonly property bool wide: width >= Theme.fontSizeMedium * 46
     readonly property bool showsTrend: trendChart.useful
-    readonly property bool hasGhost: ghost.some(value => value !== null && value !== undefined)
+    // An earlier period that draws nothing gets no entry in the legend.
+    readonly property bool hasGhost: ghost.some(value => value > 0)
     readonly property string ghostName: hasGhost ? Comparison.ghostName(tr, selection, today, firstDay) : ""
     signal opened(var selection)
     spacing: Theme.spacingM

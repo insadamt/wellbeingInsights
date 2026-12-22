@@ -25,11 +25,11 @@ MeasuredPage {
         {id: "distance", label: "Distance", unit: "m", note: report?.distance_partial ? "Some devices do not report distance." : ""},
         {id: "active", label: "Active time", unit: "time"},
         {id: "scroll", label: "Scroll steps"},
-        {id: "sessions", label: "Sessions"},
+        {id: "sessions", label: "Times used"},
         {id: "doubles", label: "Double clicks", note: "Estimated from the time between two clicks."},
         {id: "click_rate", label: "Clicks per active minute", unit: "rate"},
-        {id: "average_session", label: "Average session", unit: "time"},
-        {id: "longest_session", label: "Longest session", unit: "time"},
+        {id: "average_session", label: "Average use", unit: "time"},
+        {id: "longest_session", label: "Longest use", unit: "time"},
         {id: "up", label: "Scroll up", hidden: true}, {id: "down", label: "Scroll down", hidden: true},
         {id: "left", label: "Scroll left", hidden: true}, {id: "right", label: "Scroll right", hidden: true}
     ]

@@ -42,11 +42,14 @@ Page {
 
     mark: view === "model" ? modelMark : openAccount ? accountMark : null
     actions: section === "aiAccounts" ? openAccount ? editAction : (listing?.accounts.length ?? 0) > 0 ? addAction : null : null
+    views: section === "aiAccounts" && !openAccount && (listing?.accounts.length ?? 0) > 0 ? allTime : null
     filters: section !== "aiAccounts" && (view !== "model" || accountFilterUseful) && !empty ? narrowing : null
     readonly property bool accountFilterUseful: (listing?.accounts.length ?? 0) > 0
     Component { id: modelMark; AgentMark { agent: root.model?.provider ?? ""; size: Theme.iconSize } }
     Component { id: accountMark; DIcon { name: root.openAccount?.owner === "company" ? "business" : root.openAccount?.owner === "personal" ? "person" : "category"; size: Theme.iconSize; color: Theme.surfaceText } }
-    Component { id: addAction; DButton { objectName: "aiNewAccount"; buttonHeight: Theme.buttonHeightXS; iconName: "add"; iconSize: Theme.iconSizeSmall + 2; text: root.tr("Add account"); onClicked: sheet.show("account", null) } }
+    // Accounts add up everything recorded; saying so where other pages have their period avoids a wrong reading.
+    Component { id: allTime; Caption { height: Theme.buttonHeightXS + 2; leftPadding: Theme.spacingM; verticalAlignment: Text.AlignVCenter; text: root.tr("All time") } }
+    Component { id: addAction; DButton { objectName: "aiNewAccount"; variant: "text"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; iconName: "add"; iconSize: Theme.iconSizeSmall + 2; text: root.tr("Add account"); onClicked: sheet.show("account", null) } }
     Component { id: editAction; DButton { objectName: "aiAccountEdit"; variant: "text"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; iconName: "edit"; iconSize: Theme.iconSizeSmall + 2; text: root.tr("Edit"); onClicked: sheet.show("account", {id: root.openAccount.id, name: root.openAccount.name, owner: root.openAccount.owner}) } }
     Component {
         id: narrowing

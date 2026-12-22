@@ -23,7 +23,7 @@ def basis_for(selection, today, now_hour=10, hourly=True):
 class BasisRules(unittest.TestCase):
     def test_today_compares_yesterday_up_to_the_current_hour(self):
         basis = basis_for({"kind": "day", "anchor": "2026-12-09"}, "2026-12-09")
-        self.assertEqual(basis, Basis("elapsed", DATE("2026-12-08"), DATE("2026-12-08"), 10))
+        self.assertEqual(basis, Basis("elapsed", DATE("2026-12-08"), DATE("2026-12-08"), 10, cut=True))
         self.assertEqual(basis.payload(), {"mode": "elapsed", "prior_start": "2026-12-08",
                                            "prior_end": "2026-12-08", "until_hour": 10})
         self.assertEqual(hour_cut(basis), " AND (date<'2026-12-08' OR hour<=10)")
@@ -31,16 +31,16 @@ class BasisRules(unittest.TestCase):
     def test_week_on_its_third_day_keeps_three_prior_days(self):
         selection = {"kind": "week", "anchor": "2026-12-09", "first_day": 1}
         self.assertEqual(basis_for(selection, "2026-12-09"),
-                         Basis("elapsed", DATE("2026-11-30"), DATE("2026-12-02"), 10))
+                         Basis("elapsed", DATE("2026-11-30"), DATE("2026-12-02"), 10, cut=True))
         daily = basis_for(selection, "2026-12-09", hourly=False)
-        self.assertEqual(daily, Basis("elapsed", DATE("2026-11-30"), DATE("2026-12-02"), None))
+        self.assertEqual(daily, Basis("elapsed", DATE("2026-11-30"), DATE("2026-12-02"), None, cut=True))
         self.assertEqual(hour_cut(daily), "")
 
     def test_month_end_clamps_to_the_shorter_previous_month(self):
         self.assertEqual(basis_for({"kind": "month", "anchor": "2026-03-31"}, "2026-03-31"),
-                         Basis("elapsed", DATE("2026-02-01"), DATE("2026-02-28"), None))
+                         Basis("elapsed", DATE("2026-02-01"), DATE("2026-02-28"), None, cut=True))
         self.assertEqual(basis_for({"kind": "month", "anchor": "2026-03-28"}, "2026-03-28"),
-                         Basis("elapsed", DATE("2026-02-01"), DATE("2026-02-28"), 10))
+                         Basis("elapsed", DATE("2026-02-01"), DATE("2026-02-28"), 10, cut=True))
 
     def test_completed_custom_and_all_time_selections(self):
         self.assertEqual(basis_for({"kind": "week", "anchor": "2026-12-01", "first_day": 1}, "2026-12-09"),
