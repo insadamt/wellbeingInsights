@@ -1,6 +1,6 @@
 # Pointing Devices and Screens
 
-This report covers the two device reports, their collector boundaries, and deployment checks. Pointing Devices depends on the Digital Activity evdev companion. Screens depends on a provider built against the running Hyprland SDK. Both use the existing DMS daemon, report periods, and local SQLite archive.
+This report covers the two device reports, their collector boundaries, and deployment checks. Pointing Devices, which the window now calls Mouse & touchpad, depends on the Digital Activity evdev companion. Screens depends on a provider built against the running Hyprland SDK. Both use the existing DMS daemon, report periods, and local SQLite archive.
 
 ## Collection and estimates
 

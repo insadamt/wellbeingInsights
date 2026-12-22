@@ -31,7 +31,7 @@ dms ipc call dash open plugin_wellbeingInsights
 
 ## Dashboard, card and window
 
-The **dashboard tab** starts with three tiles: **Today by the hour** (screen time, key presses, clicks, data and AI tokens on one time axis), **Top apps** and **Last 7 days**. Edit mode offers eight more: Screen time, App openings, App switches, Key presses, Clicks, Data, AI tokens, and Today and yesterday. A saved arrangement is never changed by an update. Every tile opens the page its figure comes from; an app opens its own page. Top apps has its own measure and sort options.
+The **dashboard tab** starts with three tiles: **Today by the hour** (screen time, key presses, clicks, data and AI tokens on one time axis), **Top apps** and **Screen time, last 7 days**. Edit mode offers eight more: Screen time, App openings, App switches, Key presses, Clicks, Data, AI tokens, and Today and yesterday. A saved arrangement is never changed by an update. Every tile opens the page its figure comes from; an app opens its own page. Top apps has its own measure and sort options.
 
 The **overview card** shows today's screen time and, when it is tall enough, the apps it went to.
 
@@ -41,14 +41,14 @@ The **window** has one sidebar with every page:
 |---|---|
 | | Overview |
 | Wellbeing | Screen time, Apps |
-| Devices | Keyboard, Pointing, Screens, Manage devices |
-| Network | Traffic, Interfaces, Networks, Sessions |
+| Devices | Keyboard, Mouse & touchpad, Screens, Manage devices |
+| Network | Traffic, Interfaces, Networks, Wi-Fi sessions |
 | AI | Usage, Agents, Models, Accounts |
 | | Settings |
 
 **Overview** puts five sources on one time axis. Move the pointer along the bars to read all of them at one moment. Click a day or month to open it, or a row to open its page.
 
-The sidebar shows only icons in a narrow window. A warning mark on a page means its source is not recording; the page says why and offers the fix. Opening the window always starts on today's overview, unless an app or a page was asked for. Closing it releases the interface; recording goes on in the background.
+The sidebar shows only icons in a narrow window, and so do the actions in the header. A warning mark on a page means its source is not recording; the page says why and offers the fix. Opening the window always starts on today's overview, unless an app or a page was asked for. Closing it releases the interface; recording goes on in the background.
 
 ```bash
 dms ipc call wellbeing-insights open
@@ -74,7 +74,17 @@ One period applies to every page: **Day**, **Week**, **Month**, **Year**, **All*
 
 **The period before is drawn behind every chart**: an outline where there was more, a line across the bar where there was less. The hour, day or month still running is dimmed.
 
-Comparisons are fair or absent. While a period runs, it is compared with the same stretch of the one before ("by this time yesterday", "at this point last month"). Where only whole days are known, yesterday's full day is named without a percentage. All time has no comparison. **Green is less and red is more on every page**, whether or not more is good.
+A percentage only appears where both periods were recorded alike:
+
+| Situation | What the page says |
+|---|---|
+| The period is still running | Compared with the same stretch of the one before: "by this time yesterday", "at this point last month" |
+| Only whole days are known | Yesterday's full day, without a percentage |
+| The one before was recorded only in part, or one of several AI agents has no logs that far back | Its figure and "only partly recorded", without a percentage |
+| Nothing was recorded then | "Not recorded last month" |
+| All time | Nothing |
+
+DMS keeps one screen-time total per day, so the plugin notes the running total whenever it saves. Screen time is therefore compared "by this time yesterday" from the day after you install this version; apps keep their comparison for a week or longer. **Green is less and red is more on every page**, whether or not more is good.
 
 A missing value is **—** or **Not reported**, never 0. Averages divide by recorded days.
 
@@ -92,9 +102,9 @@ Each distinct DMS app ID gets a stable internal identity. Reusing the same ID af
 
 The app catalog preserves last valid display names, original source IDs, available installation metadata, and actual copied icon files. Removing an app or its desktop entry does not erase captured metadata. Missing/generic metadata does not overwrite a saved name/icon. Capture runs on activation, new source IDs, and relevant desktop/icon changes, rather than rescanning every import.
 
-**Apps** lists every app ever recorded with its total time and last use; sort by name, use or date. Choosing one opens it on the Screen time page. Search ignores accents and word order and also finds original names and IDs of combined apps.
+**Apps** lists every app ever recorded with its total time and last use, the most used first; sort by last use or name instead. Choosing one opens it on the Screen time page. Search ignores accents and word order and also finds original names and IDs of combined apps.
 
-**Combining never happens by itself.** **Duplicates** shows probable pairs and where each was installed from; **Keep apart** dismisses one. To choose apps yourself, use **Combine apps**, or **Combine** on an app's page. The sheet shows what the apps add up to, and lets you pick the shared name and one of their icons.
+**Combining never happens by itself.** **Duplicates** asks once for each app that was probably recorded several times, with how every entry was installed and how much it was used; **Keep apart** dismisses it. To choose apps yourself, use **Combine apps**, or **Combine** on an app's page. The sheet shows what the apps add up to, and lets you pick the shared name and one of their icons.
 
 All past and future totals of combined apps are added up, while events and records stay attributed to their original IDs. **Combined** lists them; open one to rename it, change its icon, or separate a member, which gives that app back its own history. A new, different ID always needs approval. The helper refuses a change if the apps changed while the sheet was open.
 
@@ -119,15 +129,15 @@ See the [technical report and manual checklist](docs/keyboard-v2-validation.md) 
 
 Open **Manage devices → Add device** to add detected hardware; the button says how many new devices there are. The collector groups Linux interfaces before suggesting a device type. USB devices and 2.4 GHz receivers use their USB vendor and product IDs across ports. Bluetooth uses its vendor and product IDs when available, with its address as a fallback. Identical fingerprints appear once. Different connection identities stay separate unless you merge their saved devices.
 
-Choose a name and type when adding a device. A click on a saved device opens a sheet to rename it, change its type, combine, separate or delete it. The chosen type controls which activity page shows the device, and switching back to Keyboard makes its earlier key counts visible again. Saved devices can merge with devices of the same type or be separated by linked identity. Keyboard, Pointing Devices, and Screens reports open from their saved device details. History stays associated with hardware when you merge or separate devices. Unmatched older history appears as an Unknown identity on its saved device.
+Choose a name and type when adding a device. A click on a saved device opens a sheet to rename it, change its type, combine, separate or delete it. The chosen type controls which activity page shows the device, and switching back to Keyboard makes its earlier key counts visible again. Saved devices can merge with devices of the same type or be separated by linked identity. The Keyboard, Mouse & touchpad and Screens reports open from the chart icon of a saved device. History stays associated with hardware when you merge or separate devices. Unmatched older history appears as an Unknown identity on its saved device.
 
 The protocol-4 companion advertises support for pointing statistics. Use **Settings → Device collector** to add that capability. Older protocol-4 companions still collect keyboard activity.
 
-## Pointing Devices and Screens
+## Mouse, touchpad and screens
 
-**Pointing** reports evdev clicks, buttons, estimated double clicks, scrolling, activity sessions, and raw mouse movement. Open **Mouse DPI** on the report to change each physical mouse's setting. Changing DPI recalculates every period from archived sensor counts. Touchpads use available kernel axis dimensions for estimated finger travel. On supported touchpads, one-finger taps count as left clicks and two-finger taps as right clicks.
+**Mouse & touchpad** reports evdev clicks, buttons, estimated double clicks, scrolling, how often and how long the devices were used, and raw mouse movement. Open **Mouse DPI** on the report to change each physical mouse's setting. Changing DPI recalculates every period from archived sensor counts. Touchpads use available kernel axis dimensions for estimated finger travel. On supported touchpads, one-finger taps count as left clicks and two-finger taps as right clicks.
 
-**Screens** reports compositor output use, cursor movement, switches, and heatmaps. On Hyprland 0.57, use **Enable** on the Screens page. The build requires matching Hyprland development headers, a C++23 compiler, and pkg-config. Hyprland may ask you to approve loading the provider. Screens can be saved, renamed, and merged through **Manage devices**. Collection runs while the Digital Activity window is closed.
+**Screens** reports compositor output use, cursor movement, switches, and heatmaps. Its **Located clicks** are those whose place on a screen is known; Mouse & touchpad counts every click. On Hyprland 0.57, use **Enable** on the Screens page. The build requires matching Hyprland development headers, a C++23 compiler, and pkg-config. Hyprland may ask you to approve loading the provider. Screens can be saved, renamed, and merged through **Manage devices**. Collection runs while the Digital Activity window is closed.
 
 After setup, Digital Activity loads the existing provider automatically when DMS starts with device tracking enabled. Hyprland may still request approval according to its permission settings. If a Hyprland upgrade makes the provider incompatible, use **Enable** again to rebuild it. See the [technical report and acceptance checklist](docs/peripheral-statistics-validation.md).
 
@@ -135,8 +145,8 @@ After setup, Digital Activity loads the existing provider automatically when DMS
 
 - **Traffic** shows what the physical links carried, in both directions, the speed now and at its peak, and the networks it went through. Virtual links are left out of the total, because the same traffic can pass through more than one interface.
 - **Interfaces** lists physical links; virtual ones (loopback, bridges, VPN, containers) are folded away below. The quietest virtual links beyond forty are only counted.
-- **Networks** lists Wi-Fi networks by name. **New group** adds several up under one name and icon; ungrouping gives each its own history back.
-- **Sessions** shows when each network was connected, how long and with how much data, for all networks, one, or a group. A single day also shows as a clock.
+- **Networks** lists Wi-Fi networks by name. **Group networks** adds several up under one name and icon; ungrouping gives each its own history back.
+- **Wi-Fi sessions** shows when each network was connected, how long and with how much data, for all networks, one, or a group. A break of up to two minutes on the same network, such as a restart or a lost signal, does not end a session. A single day also shows on a clock.
 
 Network uses Linux link counters and Wi-Fi association events while the plugin is loaded, including with the window closed. It runs as the desktop user and needs no device collector, NetworkManager, or packet capture. An SSID is stored locally when the kernel provides it, including in a JSON backup. Network records begin when the plugin first observes activity. Gaps and unsafe counter transitions appear as missing data. Connection history covers Wi-Fi associations. Ethernet activity is available in Overview and Interfaces.
 
@@ -145,15 +155,15 @@ Network uses Linux link counters and Wi-Fi association events while the plugin i
 Open **AI** in the full Digital Activity window. It measures Codex and Claude Code use on this device from the agents' own local logs.
 
 - **Usage** shows tokens, API cost, responses, prompts and sessions of the period, their history, the split by agent, and tokens by type with their cost.
-- **Agents** puts the agents side by side and shows how much of their logs was read and what was left out. A click on an agent narrows the chart to it.
+- **Agents** puts the agents side by side on one time axis and one scale, and shows how much of their logs was read and what was left out. A click on an agent opens its own history.
 - **Models** lists every model with its tokens, responses and cost, sortable by any of them. One model shows its history, tokens by type and published rates.
-- **Accounts** compares what your accounts used, valued at API prices, with what they were billed. **Agents** in an account say on which days an agent ran under it; days no account covers are listed as **Not assigned**, and a click assigns them. Days of one agent never overlap between accounts.
+- **Accounts** compares what your accounts used, valued at API prices, with what they were billed. **× billed** leaves out bills from before an agent's first log, because their use is unknown. **Agents** in an account say on which days an agent ran under it; days no account covers are listed as **Not assigned**, and a click assigns them. Days of one agent never overlap between accounts.
 
 A **bill** starts from a published plan price (USD web list prices checked 2026-12-08) or any other plan, covers a month, a year or other dates, and can record 20% VAT, added to a plan price or included in your own amount. **Add** on an account with bills repeats the last one from the day after it ended. Saved bills keep their exact amounts. They are records, not regional, app-store or tax advice, and never assign usage. Deleting an account keeps its usage, which becomes unassigned.
 
-**Estimated API cost (USD)** is what the counted tokens would cost at standard pay-as-you-go API rates published by OpenAI and Anthropic, as checked on 2026-12-08. It is not a bill, subscription spend, quota or saving. Each token type is priced once (reasoning is part of output). A range means a fact the logs do not record (how long a cache write is kept, or the prompt size of a calculated Codex response); **≥** means some tokens could not be priced, such as cache writes Codex does not report; the note beside the cost lists models without a published rate and prompts larger than any published rate, with their share of tokens. Batch, priority, regional and data-residency rates are not applied.
+**Estimated API cost (USD)** is what the counted tokens would cost at standard pay-as-you-go API rates published by OpenAI and Anthropic, as checked on 2026-12-08. It is not a bill, subscription spend, quota or saving. Each token type is priced once (reasoning is part of output). A range means a fact the logs do not record (how long a cache write is kept, or the prompt size of a reconstructed Codex response); **≥** means some tokens could not be priced, such as cache writes Codex does not report; the note beside the cost lists models without a published rate and prompts larger than any published rate, with their share of tokens. When more than 5% of the tokens have no price, the page shows that share instead of a change. Batch, priority, regional and data-residency rates are not applied.
 
-Figures marked **calculated** come from older logs without per-response records: Codex logs from before per-response records (May to September 2026) only keep running token totals, so each change of the total counts as one calculated response. **Not reported** means the agent does not record that value; Codex never reports cache writes. Missing values are never shown as zero.
+Figures marked **reconstructed** come from older logs without per-response records: Codex logs from before per-response records (May to September 2026) only keep running token totals, so each change of the total counts as one reconstructed response. **Not reported** means the agent does not record that value; Codex never reports cache writes. Missing values are never shown as zero.
 
 What is counted:
 
@@ -184,7 +194,7 @@ The available actions are:
 - **Export app usage:** asks for the days, then exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
 - **Delete everything:** after a confirmation that offers a backup first, deletes usage, catalog, combinations, Network records, AI Activity with its accounts and bills, snapshots, and managed icons. DMS history, agent logs and external/recovery backups are untouched. Earlier dates are excluded from reimport; today's usage can return on the next tracking sync. AI activity from before the clear is not read again.
 
-The first helper operation upgrades schemas 1–12 to schema 13 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
+The first helper operation upgrades schemas 1–13 to schema 14 transactionally after saving a private recovery copy in the archive directory. A failed migration rolls back. Rolling back to an older plugin requires restoring a matching earlier archive.
 
 ## Limits
 
@@ -214,7 +224,7 @@ qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. UI checks replace the AI importer with a stub so they never read your agent logs; `check_ai_ui.py` runs the real importer on invented logs from `tests/ai_fixtures.py`. `python3 -m tests.ai_parity` compares the importer with the independent reference counter on your own logs (read-only) in an archive under `XDG_STATE_HOME`, which should point at a temporary folder. The UI checks click and type through every workflow; `check_startup_ui.py --only startup|manage` runs one of its two walks. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.
 
-Offscreen, over 100 openings and ten imports, the window shows complete data 93 ms after a repeated opening (median) and 375 ms after the first one, and memory stays level. These are isolated measurements on one machine, not the live shell; the method and earlier results are in the architecture document.
+Offscreen, over 100 openings and ten imports, the window shows complete data 64 ms after a repeated opening and 282 ms after the first one (medians of five runs), and memory shows no steady growth. These are isolated measurements on one machine, not the live shell; the method and earlier results are in the architecture document.
 
 ## Manual acceptance checklist
 
@@ -235,7 +245,9 @@ Offscreen, over 100 openings and ten imports, the window shows complete data 93 
 - [ ] Change the period with the keys and the calendar on several pages. The heading changes together with its figures, digits roll, and the next page keeps the period.
 - [ ] Move along the overview's bars; every row reads the same hour. Click a day in a month, then go back with the arrows.
 - [ ] Open each sheet (combine, device, DPI, network group, account, days, bill, export). Escape steps back, then closes; Save says what is missing while it is off.
-- [ ] Shrink the window to its smallest size, switch to a light theme, and turn on reduced motion. Nothing is cut off, and nothing moves with reduced motion.
+- [ ] Shrink the window to its smallest size, switch to a light theme, and turn on reduced motion. No page name is cut off, header actions keep their icon and explain themselves on hover, and nothing moves with reduced motion.
+- [ ] On the day after installing, check that today's screen time is compared "by this time yesterday" on Overview, Screen time and the dashboard, with the same figure on all of them. On the first day it names yesterday's full day.
+- [ ] Open a month whose predecessor was only partly recorded. It says so and shows no percentage; a month without any predecessor says "Not recorded".
 - [ ] Add the new tiles in dashboard edit mode; your earlier arrangement is unchanged.
 - [ ] Minimise and restore keeps the view; closing releases the interface.
 - [ ] Names/icons survive uninstalling after capture; new source IDs remain separate until approved.
@@ -251,7 +263,7 @@ Offscreen, over 100 openings and ten imports, the window shows complete data 93 
 Use a disposable archive for restore and clear checks.
 
 - [ ] Transfer a known amount of data with Wi-Fi or Ethernet. Compare the physical link counters and Network RX/TX, then repeat through a VPN or bridge and verify the virtual link has its own totals. Check idle, live, average, and peak rates.
-- [ ] Switch between two access points sharing an SSID, then disconnect, reconnect, and join a different SSID. Check that a continuous roam stays in one session and that distinct SSIDs retain separate histories.
+- [ ] Switch between two access points sharing an SSID, then disconnect, reconnect, and join a different SSID. Check that a continuous roam and a break of less than two minutes stay in one session, that a longer break starts another, and that distinct SSIDs retain separate histories.
 - [ ] Group two measured SSIDs, change the group icon or membership, then ungroup. Compare the historical totals for the group, each member, and all networks.
 - [ ] Unplug and reconnect an adapter, suspend and resume, and restart DMS while associated. Check for counter spikes, duplicated connections, and gaps. Verify collection continues when the window closes.
 - [ ] Restore a Network backup and a version-10 backup into the disposable archive. Clear the archive and check that previous Network data stays cleared as new measurements arrive.
@@ -260,8 +272,8 @@ Use a disposable archive for restore and clear checks.
 
 Save a backup first, and use a disposable archive for restore and clear checks.
 
-- [ ] After installing, restart DMS and open **AI**. Check that the archive upgrade kept all Wellbeing, Devices and Network history and existing bills unchanged, and that a `before-schema-13-*.sqlite3` copy exists in the archive folder.
-- [ ] Wait for the first read to finish (spinner beside the filters). Compare today's Codex and Claude Code prompts with sessions you remember, and Agents → Logs read with your log folders. Check the note on Claude Code and the calculated mark on older Codex periods.
+- [ ] After installing, restart DMS and open **AI**. Check that the archive upgrade kept all Wellbeing, Devices and Network history and existing bills unchanged, and that a `before-schema-14-*.sqlite3` copy exists in the archive folder.
+- [ ] Wait for the first read to finish (spinner beside the filters). Compare today's Codex and Claude Code prompts with sessions you remember, and Agents → Logs read with your log folders. Check the note on Claude Code and the reconstructed mark on older Codex periods.
 - [ ] Use Codex or Claude Code for a few prompts, reopen AI after a minute and check that prompts, responses and tokens grew once. Restart DMS and check the totals do not change.
 - [ ] Switch periods, agents and chart metrics at narrow and wide widths, in dark and light themes, with the keyboard. Check green and red comparisons and "Not reported" for Codex cache writes.
 - [ ] Open Models, sort by tokens, responses and cost, open a model, and return with Back and Escape.

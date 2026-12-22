@@ -5,15 +5,18 @@
 - Rebuilt the window: one sidebar with every page and one period shared by all of them, replacing tabs, section rail and per-page toolbars. Keys for periods and pages, and a page that follows the keyboard focus.
 - New **Overview**: screen time, key presses, clicks, network data and AI tokens on one time axis, read together at any hour, day or month.
 - Every chart draws the period before behind its bars. Years end with a map of every day, longer periods with the usual hours of the week. Years are always monthly.
-- Comparisons use green for less and red for more on every page, AI included. A period that is still running is compared with the same stretch of the one before.
+- Comparisons use green for less and red for more on every page, AI included. A period that is still running is compared with the same stretch of the one before; screen time too, from the day after the update. A period that was recorded only in part, or not at all, is named as such instead of showing a percentage.
+- Wi-Fi sessions that a restart or a short loss of signal had cut into pieces are shown as one session when the break is two minutes or less.
 - Forms and confirmations are side sheets that say what is missing. Dates are chosen in one click. Adding a bill repeats the last one from the day after it ended.
 - Tables sort by any column, keep figures aligned, and drop columns by importance in a narrow window. Models list their API cost.
-- Apps list total time and last use, and open on the Screen time page. Duplicates say where each app was installed from.
+- Apps list total time and last use, and open on the Screen time page. Duplicates ask once per app, with how each entry was installed and how much it was used.
 - Tracking and archive settings are one page, also shown in DMS's settings, with what is recording and what is wrong.
 - Dashboard: new tiles for today by the hour, key presses, clicks, data and AI tokens; every tile opens its own page (`openPage` over IPC). Saved arrangements are kept.
-- AI reports answer up to four times faster, and the interface list no longer sends every past virtual interface.
+- Agents are drawn side by side on one time axis and one scale. Accounts are weighed only against bills from days whose use is known.
+- AI reports answer up to three and a half times faster, and the interface list no longer sends every past virtual interface.
+- Renamed pages: Pointing is now Mouse & touchpad, Sessions is Wi-Fi sessions.
 - Right-to-left languages mirror the whole interface; light themes, reduced motion and windows down to 420 pixels are covered.
-- Added AI Activity for Codex and Claude Code on this device: sessions, prompts, responses, tokens and models by period, agent and account, read from the agents' local logs without changing them. Calculated history and unreported values are marked; prompts and replies are never stored.
+- Added AI Activity for Codex and Claude Code on this device: sessions, prompts, responses, tokens and models by period, agent and account, read from the agents' local logs without changing them. Reconstructed history and unreported values are marked; prompts and replies are never stored.
 - Added manual AI accounts with dated activity periods and bills. Unassigned activity stays unassigned, and deleting an account keeps its usage.
 - Archive schema 12 and version-12 backups add AI Activity; version-11 and older backups remain accepted and keep existing AI Activity on restore.
 - Added an estimated API cost in USD beside total tokens in AI Overview and model detail: what the counted tokens would cost at the standard pay-as-you-go API rates published on 2026-12-08, not a bill or subscription spend. Unknown models, unpriced prompt sizes and unreported token types are shown as not priced or as a lower bound, never as zero.
