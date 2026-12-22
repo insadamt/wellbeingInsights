@@ -57,6 +57,8 @@ def connect(path):
     db.row_factory = sqlite3.Row
     os.chmod(path, 0o600)
     db.execute("PRAGMA foreign_keys = ON")
+    # An upper limit, taken only as far as a report reads: a year of AI records does not fit in SQLite's usual 2 MB.
+    db.execute("PRAGMA cache_size = -65536")
     try:
         upgrade(db, path)
     except Exception:

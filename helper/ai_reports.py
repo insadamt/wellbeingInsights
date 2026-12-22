@@ -237,7 +237,8 @@ def recorded_since(db, provider, start, end):
     first, and one agent's days before its own first log are unknown, not empty.
     """
     first = {name: days["first_day"] for name, days in coverage(db).items() if days["first_day"] and provider in ("", name)}
-    used = {row[0] for row in db.execute("SELECT DISTINCT provider FROM ai_records WHERE day BETWEEN ? AND ?", (str(start), str(end)))}
+    used = {name for name in first if db.execute("SELECT 1 FROM ai_records WHERE provider=? AND day BETWEEN ? AND ? LIMIT 1",
+                                                 (name, str(start), str(end))).fetchone()}
     return min(first.values(), default=None), max((day for name, day in first.items() if name in used), default=min(first.values(), default=None))
 
 
@@ -264,11 +265,19 @@ def glance(db, request):
         return [values.get(key) for key, *_ in keys]
 
     compared = basis.start is not None and earliest is not None and str(basis.end) >= earliest
-    current = points(start, end)
+    # The total, the bars and the busiest models all come from one pass over the period's records.
+    expression, keys = buckets(start, end, kind)
     clause, params = where(base, start, end)
-    busiest = [dict(row) for row in db.execute(f"""SELECT provider,model,{TOKEN_SUM} AS tokens FROM ai_records
-        WHERE kind='response' AND {clause} GROUP BY provider,model ORDER BY tokens DESC,model LIMIT {TOP_MODELS}""", params)]
-    return {"total": tokens(start, end), "previous": tokens(basis.start, basis.end, hour_cut(basis, "day")) if compared else None,
+    bars, used = {}, {}
+    for bucket, provider, model, amount in db.execute(f"SELECT {expression},provider,model,{TOKEN_SUM} FROM ai_records WHERE {clause} GROUP BY 1,2,3", params):
+        if amount is None:  # only prompts, which carry no tokens
+            continue
+        bars[bucket] = bars.get(bucket, 0) + amount
+        used[provider, model] = used.get((provider, model), 0) + amount
+    current = [bars.get(key) for key, *_ in keys]
+    ranked = sorted(((amount, provider, model) for (provider, model), amount in used.items()), key=lambda item: (-item[0], item[2] or ""))
+    busiest = [{"provider": provider, "model": model, "tokens": amount} for amount, provider, model in ranked[:TOP_MODELS]]
+    return {"total": sum(bars.values()) if bars else None, "previous": tokens(basis.start, basis.end, hour_cut(basis, "day")) if compared else None,
             "values": current, "ghost": aligned(points(before, before_end), len(current)) if before else [],
             "models": busiest, "recorded": earliest is not None, "basis": basis.payload()}
 
@@ -299,9 +308,13 @@ def period_trend(db, base, kind, start, today, earliest):
 # ============================================================
 
 def coverage(db):
-    rows = {row["provider"]: dict(row) for row in db.execute(
-        "SELECT provider,MIN(day) AS first_day,MAX(day) AS last_day FROM ai_records GROUP BY provider")}
-    return {provider: rows.get(provider, {"first_day": None, "last_day": None}) for provider in PROVIDERS}
+    # Asked one by one, each end of an agent's days is a single look into the index instead of a scan of every record.
+    ends = "SELECT (SELECT MIN(day) FROM ai_records WHERE provider=?1),(SELECT MAX(day) FROM ai_records WHERE provider=?1)"
+    result = {}
+    for provider in PROVIDERS:
+        first, last = db.execute(ends, (provider,)).fetchone()
+        result[provider] = {"first_day": first, "last_day": last, **({"provider": provider} if first else {})}
+    return result
 
 
 def known_before(first_day, prior):

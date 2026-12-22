@@ -16,6 +16,7 @@
 - Tracking and archive settings are one page, also shown in DMS's settings, with what is recording and what is wrong.
 - Dashboard: new tiles for today by the hour, key presses, clicks, data and AI tokens; every tile opens its own page (`openPage` over IPC). Saved arrangements are kept.
 - Agents are drawn side by side on one time axis and one scale. Accounts are weighed only against bills from days whose use is known.
+- Overview and the AI pages need up to a third less work per report: one pass over the AI records instead of three, and no scan to find an agent's first and last day.
 - AI reports answer up to three and a half times faster, and the interface list no longer sends every past virtual interface.
 - Renamed pages: Pointing is now Mouse & touchpad, Sessions is Wi-Fi sessions.
 - Movement explains changes: digits roll, bars grow and reshape in place, the sidebar marker and segment thumb slide, pages and sheets glide in. All of it stops with reduced motion.
