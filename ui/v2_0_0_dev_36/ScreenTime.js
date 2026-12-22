@@ -68,6 +68,8 @@ function liveReport(saved, basis, samples, nameFor, minute) {
         seconds: available ? value - prior : null,
         percent: available && prior ? (value - prior) / prior * 100 : null
     });
+    // Twin of marked() in helper/pacing.py: below all of yesterday, a day that still runs is not less yet.
+    const counted = (value, prior) => Object.assign(change(value, prior), saved.comparison_basis?.whole && available && value < prior ? {open: true} : {});
     const canonical = Object.create(null);
     for (const id of new Set(Object.keys(offsets).concat(Object.keys(rawApps)))) {
         const key = Object.prototype.hasOwnProperty.call(basis.aliases, id) ? basis.aliases[id] : "live:" + id;
@@ -83,7 +85,7 @@ function liveReport(saved, basis, samples, nameFor, minute) {
     const apps = Object.keys(canonical).map(key => {
         const app = canonical[key];
         app.share = total ? app.seconds / total * 100 : 0;
-        app.delta = change(app.seconds, Object.prototype.hasOwnProperty.call(basis.previous_apps, key) ? basis.previous_apps[key] : 0);
+        app.delta = counted(app.seconds, Object.prototype.hasOwnProperty.call(basis.previous_apps, key) ? basis.previous_apps[key] : 0);
         return app;
     }).sort((a, b) => b.seconds - a.seconds || String(a.canonical_id).localeCompare(String(b.canonical_id)));
     // Without a current DMS sample, keep archived stats (including the
@@ -91,7 +93,7 @@ function liveReport(saved, basis, samples, nameFor, minute) {
     const localApps = {apps: apps.slice(0, 50), apps_total: apps.length, today_apps: apps};
     const prior = previous?.total ?? 0;
     if (!samples.length)
-        return Object.assign({}, saved, localApps, paced === null ? {} : {previous: previous, comparison_basis: comparisonBasis, total_delta: change(saved.current.total, prior)});
+        return Object.assign({}, saved, localApps, paced === null ? {} : {previous: previous, comparison_basis: comparisonBasis, total_delta: counted(saved.current.total, prior)});
     const appUsage = apps.reduce((sum, app) => sum + app.seconds, 0);
     return Object.assign({}, saved, localApps, {
         current: Object.assign({}, saved.current, {
@@ -102,7 +104,7 @@ function liveReport(saved, basis, samples, nameFor, minute) {
             available: available, current_observed_days: 1,
             reason: !available ? "no_previous_records" : prior ? "recorded_totals" : "zero_baseline"
         }),
-        total_delta: change(total, prior), app_usage_delta: paced === null ? change(appUsage, previous?.app_usage ?? 0) : {seconds: null, percent: null},
+        total_delta: counted(total, prior), app_usage_delta: paced === null ? counted(appUsage, previous?.app_usage ?? 0) : {seconds: null, percent: null},
         previous: previous, comparison_basis: comparisonBasis, average_delta: change(total, previous?.average ?? 0),
         chart: [{date: date, seconds: total, observed_days: 1}]
     });

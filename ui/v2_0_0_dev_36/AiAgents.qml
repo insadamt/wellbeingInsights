@@ -25,7 +25,7 @@ Column {
     readonly property var board: report === null ? null : ({period: report.period.kind, labels: (report.chart ?? []).map(point => point.label || point.date), now_hour: selection.kind === "day" && selection.anchor === today ? new Date().getHours() : null,
         tracks: agents.map(agent => {
             const total = Measures.amount(agent, measure), delta = agent.deltas?.[measure] ?? null, basis = report.comparison_basis;
-            return {id: agent.id, total: total, delta: delta, previous: delta === null ? null : total - delta.seconds, basis: delta !== null && basis.mode === "uneven" ? Object.assign({}, basis, {mode: "elapsed"}) : basis,
+            return {id: agent.id, total: total, delta: delta, previous: delta === null ? null : total - delta.seconds, basis: delta !== null && basis.mode === "uneven" ? Object.assign({}, basis, {mode: basis.whole ? "whole" : "elapsed"}) : basis,
                 values: report.tracks?.[agent.id]?.[measure].values ?? [], ghost: report.tracks?.[agent.id]?.[measure].ghost ?? []};
         })})
     signal providerRequested(string provider)

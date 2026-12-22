@@ -94,7 +94,7 @@ def query(db, request):
         if item_status == "connected" or (item_status == "unavailable" and saved["status"] == "disconnected"):
             saved["status"] = item_status
     return {"current": window(start, end), "metrics": current, "previous": previous,
-            "delta": comparison(current, previous), "comparison_basis": basis.payload(),
+            "delta": comparison(current, previous, basis.whole), "comparison_basis": basis.payload(),
             "trend": period_trend(db, predicate, args, kind, start, request, earliest),
             "timeline": series(values, start, end, kind),
             **patterns(db, SOURCE, METRICS[metric], predicate, args, (kind, start, end), prior, request["today"], earliest),

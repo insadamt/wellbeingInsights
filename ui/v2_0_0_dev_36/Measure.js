@@ -33,4 +33,4 @@ function difference(delta, unit) {
     return (change > 0 ? "+" : change < 0 ? "−" : "") + format(change, unit);
 }
 // Reports call the difference `value`; Change and Headline call it `seconds`.
-function delta(entry) { return entry ? {seconds: entry.value ?? entry.seconds, percent: entry.percent} : null; }
+function delta(entry) { return entry ? {seconds: entry.value ?? entry.seconds, percent: entry.percent, open: entry.open === true} : null; }

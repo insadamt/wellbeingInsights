@@ -180,6 +180,7 @@ Every report returns a `comparison_basis` from `pacing.py`, and the interface wo
 |---|---|---|
 | `full` | A finished period and the whole one before; a custom range and the equally long one before it | Yes |
 | `elapsed` | A running period and the same stretch of the one before, cut at the current hour where hours are known | Yes |
+| `whole` | A running period and all of the one before, when the request says `compare: "whole"` (**Compare with** in the settings) | Yes |
 | `full_partial` | Today and all of yesterday, because the source only knows whole days | No |
 | `uneven` | The earlier window starts before everything was recorded; `since` names the first complete day | No |
 | `none` | All Time | No |
@@ -187,6 +188,8 @@ Every report returns a `comparison_basis` from `pacing.py`, and the interface wo
 An earlier period without any record keeps its mode and has no previous value, which reads as "Not recorded".
 
 **Screen time by this time yesterday.** DMS keeps one total per day, and no hourly measure of the plugin matches it: hours of screen focus differ from it by up to half. `running_total.py` therefore notes the total at every save of the current day and answers what it was at a given minute. Use cannot run faster than the clock, which bounds the value between two notes from both sides; the middle is used when the bounds lie within 20 minutes, and otherwise there is no answer and the day stays `full_partial`. `ScreenTime.js` holds the same rule for the live total. How apps shared the total at that minute is unknown, so their changes are hidden while today is running.
+
+The daemon adds `compare` to every report it asks for (`frame`), and changing the choice raises `archiveRevision`, so an answer already on its way is dropped. Against a whole period, `marked()` in `pacing.py` (twin `counted()` in `ScreenTime.js`) adds `open` to the change of a total that is still below it, and `Change.qml` draws that neutral. Averages do not add up over a period and are never marked.
 
 Both periods need at least one observed date, not complete coverage. Totals use recorded values; averages divide by elapsed calendar days for ongoing periods and all calendar days for completed periods. App shares divide by recorded screen time. Zero baselines return a signed time delta and null percentage; absent records return unavailable comparisons with reason/coverage metadata. Previous-only apps remain visible with negative deltas. No partial-period banners are generated.
 

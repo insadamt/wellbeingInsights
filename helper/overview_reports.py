@@ -11,12 +11,12 @@ import analytics
 import keyboard_reports
 import network_reports
 import pointing_reports
-from pacing import current_hour
+from pacing import current_hour, marked
 from patterns import bucket_keys, resolution
 from periods import periods
 from store import first_day, parse_date
 
-SHARED = ("kind", "anchor", "start", "end", "today", "first_day", "now_hour")
+SHARED = ("kind", "anchor", "start", "end", "today", "first_day", "now_hour", "compare")
 TOP_APPS = 6
 
 
@@ -24,7 +24,7 @@ def track(identifier, total, previous, basis, values, ghost, recorded):
     """One row of the overview; a comparison needs both totals and a fair basis."""
     change = None
     if total is not None and previous is not None:
-        change = {"seconds": total - previous, "percent": (total - previous) * 100 / previous if previous else None}
+        change = marked({"seconds": total - previous, "percent": (total - previous) * 100 / previous if previous else None}, basis.get("whole"))
     return {"id": identifier, "total": total, "previous": previous, "delta": change, "basis": basis,
             "values": values, "ghost": ghost, "recorded": recorded}
 

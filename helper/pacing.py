@@ -2,6 +2,7 @@
 
 A percentage is only fair between windows that were recorded alike. The basis therefore also says when the
 earlier window began before its source did ("uneven"), so the interface can show the figure without a percentage.
+A period that still runs meets the same stretch of the earlier one, or all of it when the request says so ("whole").
 """
 
 import datetime as dt
@@ -23,11 +24,33 @@ class Basis(NamedTuple):
     since: dt.date | None = None
     # Whether the earlier window was cut short, so it is no longer a whole calendar period.
     cut: bool = False
+    # Whether a period that still runs meets all of the earlier one.
+    whole: bool = False
 
     def payload(self):
         payload = {"mode": self.mode, "prior_start": str(self.start) if self.start else None,
                    "prior_end": str(self.end) if self.end else None, "until_hour": self.until_hour}
-        return {**payload, "since": str(self.since), "running": self.cut} if self.since else payload
+        if self.whole:
+            payload["whole"] = True
+        return {**payload, "since": str(self.since), "running": self.cut or self.whole} if self.since else payload
+
+
+def whole_before(request):
+    """Whether the request wants a running period set against all of the one before it."""
+    choice = request.get("compare", "point")
+    if choice not in ("point", "whole"):
+        raise ValueError("Invalid comparison")
+    return choice == "whole"
+
+
+def marked(change, whole):
+    """A running total below all of the period before is not less, only not there yet; "open" lets the interface say so.
+
+    For figures that add up. An average can really be lower at any moment, so its change stays as it is.
+    """
+    if whole and change is not None and (change.get("seconds", change.get("value")) or 0) < 0:
+        return {**change, "open": True}
+    return change
 
 
 def current_hour(payload, today):
@@ -44,14 +67,15 @@ def current_hour(payload, today):
     return hour
 
 
-def comparison_basis(kind, start, end, prior_start, prior_end, today, now_hour, hourly, recorded_from=None, first_record=None):
+def comparison_basis(kind, start, end, prior_start, prior_end, today, now_hour, hourly, recorded_from=None, first_record=None,
+                     whole=False):
     """Which previous window a period is compared with, so a partial period never meets a complete one.
 
     `recorded_from` is the first day on which everything the period adds up was recorded, `first_record` the first
     day on which anything was; they differ when several agents or devices are added up. An earlier window that was
     recorded only in part is "uneven"; one without any record keeps its mode and simply has nothing to compare.
     """
-    basis = elapsed_window(kind, start, end, prior_start, prior_end, today, now_hour, hourly)
+    basis = elapsed_window(kind, start, end, prior_start, prior_end, today, now_hour, hourly, whole)
     whole, some = _date(recorded_from), _date(first_record or recorded_from)
     if whole is None or basis.start is None or basis.start >= whole or some > basis.end:
         return basis
@@ -62,12 +86,14 @@ def _date(value):
     return dt.date.fromisoformat(value) if isinstance(value, str) else value
 
 
-def elapsed_window(kind, start, end, prior_start, prior_end, today, now_hour, hourly):
-    """The previous window cut at the point the current period has reached."""
+def elapsed_window(kind, start, end, prior_start, prior_end, today, now_hour, hourly, whole=False):
+    """The previous window cut at the point the current period has reached, or all of it when `whole` is chosen."""
     if prior_start is None:
         return Basis("none", None, None, None)
     if kind not in CALENDAR_KINDS or not start <= today <= end:
         return Basis("full", prior_start, prior_end, None)
+    if whole:
+        return Basis("whole", prior_start, prior_end, None, whole=True)
     if kind == "day" and not hourly:
         # Daily totals cannot be split at the current hour; the UI shows the previous total instead.
         return Basis("full_partial", prior_start, prior_end, None)

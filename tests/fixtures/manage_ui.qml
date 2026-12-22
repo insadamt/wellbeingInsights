@@ -224,6 +224,15 @@ ShellRoot {
                 ui.named("changeStyle", row).chosen("multiple");
                 ui.equal([daemon.changeStyle, labels()], ["multiple", ["1.45×", "0.80×"]], "Multipliers");
             }],
+            ["a running period can meet all of the one before", () => {
+                const mode = () => daemon.todaySnapshot?.comparison_basis?.mode;
+                if (daemon.compareWith === "point") {
+                    ui.expect(mode() && mode() !== "whole", "Today starts with " + mode());
+                    ui.named("compareWith").chosen("whole");
+                    return false;
+                }
+                return mode() === "whole" ? undefined : false;
+            }],
             ["the archive names its size and age", () => ui.shows("since ") ? undefined : false],
             ["export asks for its days, then writes the file", () => {
                 if (ui.shows("Saved: ", ui.named("digitalActivitySettings"))) return true;
@@ -239,7 +248,7 @@ ShellRoot {
             ["a backup is saved, and its age is shown", () => {
                 const text = ui.texts(ui.named("digitalActivitySettings"));
                 if (text.filter(line => line.startsWith("Saved: ")).length === 2) return root.settled();
-                if (root.accept(root.folder + "/backup.json") || !root.settled()) return false;
+                if (root.accept(root.folder + "/backup.json") || !root.settled() || !ui.named("archiveSaveBackup").enabled) return false;
                 ui.once("arrange tiles", () => SettingsData.set("dashOptions", {[root.tiles]: {widgets: [{id: "topApps", w: 2, h: 4, col: 2, row: 0}], panelRows: 4}, media: {animatedArt: true}}));
                 ui.click("archiveSaveBackup");
                 return false;
@@ -265,16 +274,20 @@ ShellRoot {
                 const table = ui.texts(ui.named("archiveBackupContents"));
                 // A row lists its figures, then its icon and its name.
                 ui.equal(["Screen time", "Key presses", "Clicks"].map(name => table.slice(table.indexOf(name) - 3, table.indexOf(name) - 1)), [["1h 20m", "1h 20m"], ["6", "6"], ["213", "213"]], "Both sides");
-                ui.expect(!form.loses, "The button warns although nothing is lost");
+                // The recorders keep running, so a slow computer may have more by now; then the button has to warn.
+                const {backup, archive} = form.seen, grown = Object.keys(archive.totals).filter(id => (archive.totals[id] ?? 0) > (backup.totals[id] ?? 0));
+                ui.expect(grown.length || !form.loses, "The button warns although nothing is lost");
+                ui.expect(grown.every(id => id === "network"), "Recorded since the backup: " + grown);
                 // Changed after the backup was saved; the restore must bring them back.
                 daemon.setKeyboardInterval(5);
                 daemon.setChangeStyle("percent");
+                daemon.setCompareWith("point");
                 SettingsData.set("dashOptions", {media: {animatedArt: false}});
                 ui.click("archiveConfirm");
             }],
             ["the restore brings back the settings and leaves DMS's own alone", () => {
                 if (!ui.texts(ui.named("digitalActivitySettings")).includes("Restored")) return false;
-                ui.equal([daemon.keyboardInterval, daemon.changeStyle], [30, "multiple"], "Interval and style of changes");
+                ui.equal([daemon.keyboardInterval, daemon.changeStyle, daemon.compareWith], [30, "multiple", "whole"], "Interval, style of changes and what they meet");
                 ui.equal([SettingsData.dashOptions[root.tiles]?.widgets[0].id, SettingsData.dashOptions[root.tiles]?.panelRows, SettingsData.dashOptions.media.animatedArt], ["topApps", 4, false], "Tiles");
             }],
             ["undo offers the archive from before the restore, and leaving it changes nothing", () => {

@@ -14,7 +14,7 @@ function mode(basis, period) {
 
 function hasPercent(basis, period) {
     const value = mode(basis, period);
-    return value === "elapsed" || value === "full";
+    return ["elapsed", "full", "whole"].includes(value);
 }
 
 function before(tr, running, period) {
@@ -36,6 +36,11 @@ function phrase(tr, basis, period, previousText) {
         const elapsed = {day: tr("vs %1 by this time yesterday"), week: tr("vs %1 at this point last week"),
             month: tr("vs %1 at this point last month"), year: tr("vs %1 at this point last year")}[period];
         if (elapsed) return elapsed.arg(previousText);
+    }
+    if (kind === "whole") {
+        const all = {day: tr("vs %1 in all of yesterday"), week: tr("vs %1 in all of last week"),
+            month: tr("vs %1 in all of last month"), year: tr("vs %1 in all of last year")}[period];
+        if (all) return all.arg(previousText);
     }
     const full = {day: tr("vs %1 the previous day"), week: tr("vs %1 the previous week"),
         month: tr("vs %1 the previous month"), year: tr("vs %1 the previous year")}[period]
@@ -86,6 +91,9 @@ function shownName(tr, selection, today, firstDay) {
 // =============================================================================
 // Size of a change
 // =============================================================================
+
+// What a period that still runs is compared with: the same stretch of the one before, or all of it.
+const COMPARED_WITH = ["point", "whole"];
 
 // "percent" says how much more or less there is (45%), "multiple" how many times as much (1.45×, 0.55×).
 const CHANGE_STYLES = ["percent", "multiple"];

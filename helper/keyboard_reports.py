@@ -2,7 +2,7 @@
 
 from device_presence import observations_available, status_for
 from device_store import opaque
-from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, range_sql, trend_entries, trend_windows
+from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, marked, range_sql, trend_entries, trend_windows, whole_before
 from patterns import aligned, bucket_keys, bucket_sql as chart_bucket, calendar, recorded_days, resolution, rhythm
 from periods import periods
 from store import parse_date
@@ -130,7 +130,8 @@ def query(db, request):
     earliest = db.execute(f"SELECT MIN(date) FROM {tables[0]} WHERE 1" + selected[0], selected[1]).fetchone()[0]
     today = parse_date(request["today"])
     kind, start, end, before, before_end = periods(request, today, earliest)
-    basis = comparison_basis(kind, start, end, before, before_end, today, current_hour(request, today), hourly=True, recorded_from=earliest)
+    basis = comparison_basis(kind, start, end, before, before_end, today, current_hour(request, today), hourly=True, recorded_from=earliest,
+                             whole=whole_before(request))
     trend = chart_bucket(resolution(kind, start, end))
     current = summarize(db, start, end, selected, tables, trend)
     prior_selection = (selected[0] + hour_cut(basis), selected[1])
@@ -138,8 +139,8 @@ def query(db, request):
     delta = None
     if current["observed_days"] and previous and previous["observed_days"]:
         difference = current["total"] - previous["total"]
-        delta = {"value": difference,
-                 "percent": difference / previous["total"] * 100 if previous["total"] else None}
+        delta = marked({"value": difference,
+                        "percent": difference / previous["total"] * 100 if previous["total"] else None}, basis.whole)
     first_recorded = db.execute("SELECT MIN(date) FROM keyboard_hours WHERE 1" + selected[0], selected[1]).fetchone()[0]
     points = timeline(current, start, end, kind)
     span = recorded_days(start, end, today, earliest)

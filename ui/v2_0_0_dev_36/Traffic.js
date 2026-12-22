@@ -11,7 +11,7 @@ function of(point, part) {
 function change(current, rx, tx) {
     if (rx?.seconds === null || rx?.seconds === undefined || tx?.seconds === null || tx?.seconds === undefined) return null;
     const difference = rx.seconds + tx.seconds, before = (of(current) ?? 0) - difference;
-    return {seconds: difference, percent: before > 0 ? difference / before * 100 : null};
+    return {seconds: difference, percent: before > 0 ? difference / before * 100 : null, open: difference < 0 && (rx.open === true || tx.open === true)};
 }
 function trend(entries, part) {
     return (entries ?? []).map(entry => ({start: entry.start, end: entry.end, observed: entry.observed, value: of(entry.values, part) ?? 0}));

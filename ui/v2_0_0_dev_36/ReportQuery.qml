@@ -28,7 +28,8 @@ Item {
     property int serial: 0
     property bool queued: false
     property var asked: null
-    readonly property string question: request ? JSON.stringify(request) : ""
+    // The daemon adds what a running period is compared with, so another choice there makes it another question.
+    readonly property string question: request ? (controller?.compareWith ?? "") + JSON.stringify(request) : ""
 
     onQuestionChanged: Qt.callLater(ask)
     onLiveChanged: if (live) Qt.callLater(ask)

@@ -21,6 +21,9 @@ TestCase {
         compare(Comparison.phrase(tr, {mode: "full_partial"}, "day", "3h"), "Yesterday, full day: 3h");
         compare(Comparison.phrase(tr, {mode: "full"}, "month", "3h"), "vs 3h the previous month");
         compare(Comparison.phrase(tr, {mode: "none"}, "all", "3h"), "");
+        compare(Comparison.phrase(tr, {mode: "whole"}, "week", "55h"), "vs 55h in all of last week");
+        compare(Comparison.phrase(tr, {mode: "whole"}, "month", ""), "Not recorded last month");
+        verify(Comparison.hasPercent({mode: "whole"}, "day") && !Comparison.hasPercent({mode: "uneven", whole: true}, "month"));
         verify(!Comparison.hasPercent({mode: "full_partial"}, "day"), "part of a day has no fair percentage of a whole one");
     }
     function test_an_unrecorded_past_is_named_not_compared() {
@@ -103,6 +106,8 @@ TestCase {
         compare(Traffic.of({rx: null, tx: null}), null);
         compare(Traffic.of({rx: 5, tx: null}), 5);
         compare(Traffic.change({rx: 10, tx: 10}, {seconds: 5}, {seconds: 5}).percent, 100);
+        const open = (received, sent) => Traffic.change({rx: 10, tx: 10}, {seconds: received, open: received < 0}, {seconds: sent, open: sent < 0}).open;
+        compare([open(-9, 2), open(-2, 9), open(-1, -1)], [true, false, true], "the sum decides, not one direction");
         compare(Measures.text({}, "cost"), "—");
     }
     function test_only_faults_raise_an_alert() {

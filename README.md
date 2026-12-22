@@ -74,12 +74,22 @@ One period applies to every page: **Day**, **Week**, **Month**, **Year**, **All*
 
 **The period before is drawn behind every chart**: an outline where there was more, a line across the bar where there was less. The hour, day or month still running is dimmed.
 
-**Settings → Appearance** shows every change, in the app, on the dashboard and on DMS's overview, either as a percentage (45%) or as a multiplier (1.45× or 0.55× as much). A change only appears where both periods were recorded alike:
+**Settings → Appearance** shows every change, in the app, on the dashboard and on DMS's overview, either as a percentage (45%) or as a multiplier (1.45× or 0.55× as much). **Compare with** beside it chooses what a period that is still running is compared with:
+
+| Choice | On Tuesday, this week is compared with | Answers |
+|---|---|---|
+| **Same point** (default) | The same days of last week, up to the same hour | Is it more or less than usual? |
+| **Whole period** | All of last week | How close is it to last week's total? |
+
+With **Whole period**, a total that has not reached the earlier one yet is grey, because it is not less, only not there yet. It turns red once it passes. Averages keep their colour. Finished periods are compared whole with whole either way.
+
+A change only appears where both periods were recorded alike:
 
 | Situation | What the page says |
 |---|---|
-| The period is still running | Compared with the same stretch of the one before: "by this time yesterday", "at this point last month" |
-| Only whole days are known | Yesterday's full day, without a change |
+| The period is still running, **Same point** | Compared with the same stretch of the one before: "by this time yesterday", "at this point last month" |
+| The period is still running, **Whole period** | Compared with all of the one before: "in all of yesterday", "in all of last month" |
+| Only whole days are known, **Same point** | Yesterday's full day, without a change |
 | The one before was recorded only in part, or one of several AI agents has no logs that far back | Its figure and "only partly recorded", without a change |
 | Nothing was recorded then | "Not recorded last month" |
 | All time | Nothing |
@@ -189,7 +199,7 @@ Current weeks/months use bounded daily reads. Current years and longer All Time 
 
 The available actions are:
 
-- **Back up:** one JSON file with everything: screen time and app events, the app catalog with its icons and combinations, keyboard, mouse and screen statistics with their devices and DPI, Network history and groups, and AI usage with accounts, activity periods and bills. It also carries the dashboard's measure, how often device counts are saved, how changes are shown, and the arrangement of the dashboard tiles. The file is not encrypted. An existing file is replaced atomically, and the row shows when the last backup was saved.
+- **Back up:** one JSON file with everything: screen time and app events, the app catalog with its icons and combinations, keyboard, mouse and screen statistics with their devices and DPI, Network history and groups, and AI usage with accounts, activity periods and bills. It also carries the dashboard's measure, how often device counts are saved, how changes are shown and what they are compared with, and the arrangement of the dashboard tiles. The file is not encrypted. An existing file is replaced atomically, and the row shows when the last backup was saved.
 - **Restore:** reads the whole file first and shows what it holds beside what is recorded now; a damaged file, another kind of file, or one from a newer version is refused there. Then it saves a complete backup of the present archive and replaces it. Settings and tiles come along unless you switch them off; a pause does not travel, so a restore never stops a recording. Versions 1–12 remain accepted. Files before version 12 have no AI usage, so the AI usage on this computer stays. Files before version 11 have no Network history, before 7 no device assignments, before 5 no key repeats, before 4 no keyboard, and before 3 no openings or switches. Agent logs that still exist are read again without double counting. **Undo** brings back the archive from before.
 - **Export app usage:** asks for the days, then exports screen-time records with `date,kind,app_id,seconds,observed` and appends `canonical_id,app_name`. App rows retain original source IDs/counters for auditability; canonical fields show approved grouping. Formula-like text is escaped. `observed=0` identifies uncertain coverage.
 - **Safety copies:** every upgrade and restore leaves a whole copy of the archive in its folder. The row shows how many there are and what they take, and deletes all but the newest.
@@ -255,6 +265,7 @@ Offscreen, over 100 openings and ten imports, the window shows complete data 64 
 - [ ] Move along the overview's bars; every row reads the same hour. Click a day in a month, then go back with the arrows.
 - [ ] Open each sheet (combine, device, DPI, network group, account, days, bill, export). Escape steps back, then closes; Save says what is missing while it is off.
 - [ ] Shrink the window to its smallest size, switch to a light theme, and turn on reduced motion. No page name is cut off, header actions keep their icon and explain themselves on hover, and nothing moves with reduced motion.
+- [ ] Set **Settings → Appearance → Compare with** to **Whole period**. Day, week, month and year name all of the period before on every page, the dashboard and DMS's overview; changes are grey below its total, red above it, and averages stay green or red. A finished period reads the same with both choices.
 - [ ] On the day after installing, check that today's screen time is compared "by this time yesterday" on Overview, Screen time and the dashboard, with the same figure on all of them. On the first day it names yesterday's full day.
 - [ ] Open a month whose predecessor was only partly recorded. It says so and shows no change; a month without any predecessor says "Not recorded".
 - [ ] Add the new tiles in dashboard edit mode; your earlier arrangement is unchanged.

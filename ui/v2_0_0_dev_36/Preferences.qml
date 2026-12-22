@@ -16,6 +16,8 @@ QtObject {
     property var excludedKeyboards: []
     // How every change badge reads: "percent" or "multiple". Kept only in DMS's store, where the badges read it themselves.
     readonly property string changeStyle: SettingsData.getPluginSetting(controller.pluginId, "changeStyle", "percent")
+    // What a period that still runs is compared with: "point", the same stretch of the one before, or "whole", all of it.
+    readonly property string compareWith: SettingsData.getPluginSetting(controller.pluginId, "compareWith", "point") === "whole" ? "whole" : "point"
     readonly property var metrics: ["screen_time", "openings", "switches"]
     // DMS files the tiles of a plugin's dashboard tab under this name.
     readonly property string tab: "plugin_" + controller.pluginId
@@ -36,6 +38,7 @@ QtObject {
     function setTracksDevices(value) { tracksDevices = value; save("keyboardTracking", value); }
     function setInterval(value) { if (fits(value)) { interval = value; save("keyboardInterval", value); } }
     function setChangeStyle(value) { if (Comparison.CHANGE_STYLES.includes(value)) save("changeStyle", value); }
+    function setCompareWith(value) { if (Comparison.COMPARED_WITH.includes(value)) save("compareWith", value); }
     // True when the list grew.
     function exclude(devices) {
         const additions = Array.isArray(devices) ? devices.filter(id => typeof id === "string" && /^[a-f0-9]{64}$/.test(id) && !excludedKeyboards.includes(id)) : [];
@@ -48,13 +51,14 @@ QtObject {
     // ===== With a backup =====
     function carried() {
         const tiles = SettingsData.dashOptions?.[tab];
-        return Object.assign({metric: metric, interval: interval, changes: changeStyle}, tiles ? {tiles: tiles} : {});
+        return Object.assign({metric: metric, interval: interval, changes: changeStyle, compare: compareWith}, tiles ? {tiles: tiles} : {});
     }
     // The helper has dropped what makes no sense, and the tile grid ignores tiles it does not know.
     function adopt(settings) {
         if (settings.metric) setMetric(settings.metric);
         if (settings.interval) setInterval(settings.interval);
         if (settings.changes) setChangeStyle(settings.changes);
+        if (settings.compare) setCompareWith(settings.compare);
         if (settings.tiles) SettingsData.set("dashOptions", Object.assign({}, SettingsData.dashOptions, {[tab]: settings.tiles}));
     }
 }

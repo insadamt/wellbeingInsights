@@ -37,6 +37,15 @@ TestCase {
         const quiet = ScreenTime.liveReport(saved, basis([[0, 0], [540, 40], [555, 50], [1440, 9000]]), [], id => id, 555);
         compare([quiet.comparison_basis.mode, quiet.total_delta.seconds], ["elapsed", 50], "before DMS reports today the saved total is compared");
     }
+    function test_live_screen_time_set_against_all_of_yesterday() {
+        const saved = {current: {start: "2026-12-22", total: 100}, previous: {total: 4000, observed_days: 1, app_usage: 3000, average: 4000}, comparison: {available: true}, comparison_basis: {mode: "whole", whole: true}, total_delta: {seconds: -3900, percent: -97.5, open: true}};
+        const basis = {counters: {active: 100, apps: {}, offset: 0, offset_apps: {}}, aliases: {editor: "e"}, identities: {e: {id: "editor", canonical_id: "e", name: "Editor"}}, previous_apps: {e: 3000}, pace: []};
+        const live = active => ScreenTime.liveReport(saved, basis, [{active: active, apps: {editor: active}}], id => id, 555);
+        const under = live(1000), over = live(5000);
+        compare([under.comparison_basis.mode, under.total_delta.percent, under.total_delta.open, under.app_usage_delta.open, under.apps[0].delta.open], ["whole", -75, true, true, true]);
+        compare(under.average_delta.open, undefined, "an average can really be lower");
+        compare([over.total_delta.percent, over.total_delta.open, over.apps[0].delta.open], [25, undefined, undefined], "past yesterday it is more");
+    }
     // The same cases as test_archive.py, so today reads the same live and saved.
     function test_a_counter_that_comes_back_short_is_not_counted_twice_live() {
         const saved = {current: {start: "2026-12-22", total: 5037}, previous: null, comparison: {available: false}, comparison_basis: {mode: "none"}, total_delta: {seconds: null, percent: null}};

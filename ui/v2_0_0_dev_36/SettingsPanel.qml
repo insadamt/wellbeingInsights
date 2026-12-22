@@ -154,7 +154,6 @@ Column {
             id: changes
             readonly property bool roomy: width > Theme.fontSizeMedium * 36
             objectName: "settingsChanges"
-            last: true
             text: root.tr("Show changes as")
             iconName: "trending_up"
             // One change of each kind, as every badge will show it.
@@ -171,6 +170,18 @@ Column {
                 options: [{value: "percent", label: changes.roomy ? root.tr("Percentage") : "%", tip: root.tr("Percentage")}, {value: "multiple", label: changes.roomy ? root.tr("Multiplier") : "×", tip: root.tr("Multiplier")}]
                 value: root.controller?.changeStyle ?? "percent"
                 onChosen: value => root.controller.setChangeStyle(value)
+            }
+        }
+        SettingRow {
+            objectName: "settingsCompareWith"
+            last: true
+            text: root.tr("Compare with")
+            iconName: "compare_arrows"
+            SegmentedControl {
+                objectName: "compareWith"
+                options: [{value: "point", label: changes.roomy ? root.tr("Same point") : root.tr("Point"), tip: root.tr("Up to the same day and hour of the period before")}, {value: "whole", label: changes.roomy ? root.tr("Whole period") : root.tr("Whole"), tip: root.tr("All of the period before. Grey until its total is reached.")}]
+                value: root.controller?.compareWith ?? "point"
+                onChosen: value => root.controller.setCompareWith(value)
             }
         }
     }

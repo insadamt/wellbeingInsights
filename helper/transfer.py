@@ -79,6 +79,8 @@ def carried_settings(value):
         result["metric"] = value["metric"]
     if value.get("changes") in ("percent", "multiple"):
         result["changes"] = value["changes"]
+    if value.get("compare") in ("point", "whole"):
+        result["compare"] = value["compare"]
     if type(value.get("interval")) is int and 1 <= value["interval"] <= 3600:
         result["interval"] = value["interval"]
     if isinstance(value.get("tiles"), dict) and len(json.dumps(value["tiles"])) <= MAX_TILES:

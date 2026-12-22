@@ -25,6 +25,7 @@ Item {
     property alias keyboardTracking: preferences.tracksDevices
     property alias keyboardInterval: preferences.interval
     readonly property alias changeStyle: preferences.changeStyle
+    readonly property alias compareWith: preferences.compareWith
     property alias excludedKeyboardDevices: preferences.excludedKeyboards
     readonly property alias independentWindow: host.window
     readonly property alias windowCreated: host.created
@@ -73,6 +74,7 @@ Item {
     onPluginServiceChanged: initialize()
     onPluginIdChanged: initialize()
     onFirstDayOfWeekChanged: if (initialized) snapshotPump.restart()
+    onCompareWithChanged: if (initialized) compareAgain()
     Component.onCompleted: { complete = true; initialize(); }
 
     // DMS sets the service while the daemon is being created; its parts can only be used once all of them exist.
@@ -96,6 +98,7 @@ Item {
     function setKeyboardInterval(value) { preferences.setInterval(value); }
     function selectMetric(value) { preferences.setMetric(value); }
     function setChangeStyle(value) { preferences.setChangeStyle(value); }
+    function setCompareWith(value) { preferences.setCompareWith(value); }
     function retryKeyboard() { keyboard.retry(); }
     function enableScreenProvider() { screens.enableProvider(); }
 
@@ -104,6 +107,8 @@ Item {
     // ============================================================
     function enqueue(request, key, revision) { helpers.enqueue({request: request, key: key, revision: revision ?? archiveRevision}); }
     function runNext() { helpers.next(); }
+    // What every report has to know: the day, the first weekday, and what a running period is compared with.
+    function frame(date) { return {today: date, first_day: firstDayOfWeek, compare: compareWith}; }
 
     // Counts and today's screen time are saved before something reads them.
     function saveFirst(task) {
@@ -131,9 +136,7 @@ Item {
         const waiters = Object.assign({}, todayWaiters);
         delete waiters[key];
         todayWaiters = waiters;
-        enqueue(Object.assign({}, selection, {
-            operation: "query", today: date, first_day: firstDayOfWeek
-        }), key);
+        enqueue(Object.assign({}, selection, {operation: "query"}, frame(date)), key);
     }
 
     function updateLocalDate(date) {
@@ -173,8 +176,7 @@ Item {
         if (todaySnapshot && todayRevision === archiveRevision) return;
         const matches = task => task?.key === "today" && task.request.today === currentDate && task.revision === archiveRevision;
         if ((busy && matches(activeTask)) || pending.some(matches)) return;
-        enqueue({operation: "query", kind: "day", anchor: currentDate, today: currentDate,
-                 first_day: firstDayOfWeek, live_basis: true}, "today", archiveRevision);
+        enqueue(Object.assign({operation: "query", kind: "day", anchor: currentDate, live_basis: true}, frame(currentDate)), "today", archiveRevision);
     }
 
     function refreshDashboard() {
@@ -184,6 +186,14 @@ Item {
                       request_token: metric + ":" + currentDate}, "activityDashboard");
     }
 
+    // Every report on its way or on show was compared the other way; the revision drops the first, the signal asks again.
+    function compareAgain() {
+        archiveRevision++;
+        todayRevision = -1;
+        refreshDashboard();
+        archiveChanged();
+    }
+
     function refreshToday() {
         updateLocalDate(localDate());
         requestToday("today");
@@ -191,10 +201,7 @@ Item {
 
     function requestAppQuery(appId, selection, key) {
         queryTokens = Object.assign({}, queryTokens, {[key]: selection.request_token});
-        enqueue(Object.assign({}, selection, {
-            operation: "app_query", app_id: appId,
-            today: localDate(), first_day: firstDayOfWeek
-        }), key);
+        enqueue(Object.assign({}, selection, {operation: "app_query", app_id: appId}, frame(localDate())), key);
     }
 
     function requestOperation(request, key) {
@@ -203,7 +210,7 @@ Item {
         if (request.operation === "keyboard_query")
             request = Object.assign({}, request, {excluded_devices: excludedKeyboardDevices, session: keyboard.session});
         queryTokens = Object.assign({}, queryTokens, {[key]: request.request_token});
-        enqueue(Object.assign({today: localDate(), first_day: firstDayOfWeek}, request), key);
+        enqueue(Object.assign(frame(localDate()), request), key);
     }
 
     // Opens on today's overview, on one app, or on a page of the app.

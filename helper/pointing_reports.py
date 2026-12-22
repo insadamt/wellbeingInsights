@@ -96,7 +96,7 @@ def query(db, request):
         previous_buttons = button_counts(before, before_end, prior_predicate)
         codes = buttons.keys() | previous_buttons.keys()
         button_delta = comparison({code: buttons.get(code, 0) for code in codes},
-                                  {code: previous_buttons.get(code, 0) for code in codes})
+                                  {code: previous_buttons.get(code, 0) for code in codes}, basis.whole)
     incomplete_distance = db.execute(f"""SELECT 1 FROM {source} WHERE {predicate}
         AND date BETWEEN ? AND ? AND distance_observed=0 LIMIT 1""", dates).fetchone()
     devices = [device for device in catalog(db, request)["devices"] if device["kind"] in ("mouse", "touchpad")]
@@ -109,7 +109,7 @@ def query(db, request):
         AND (?='' OR e.id=?) AND ?<>'touchpad' ORDER BY h.name,h.id""",
         (DEFAULT_DPI, request.get("device", ""), request.get("device", ""), request.get("device_kind") or ""))]
     return {"current": window(start, end), "metrics": current, "previous": previous,
-            "delta": comparison(current, previous), "comparison_basis": basis.payload(),
+            "delta": comparison(current, previous, basis.whole), "comparison_basis": basis.payload(),
             "trend": period_trend(db, predicate, args, kind, start, request, earliest),
             "timeline": series(values, start, end, kind),
             **patterns(db, source, METRICS[metric], predicate, args, (kind, start, end), prior, request["today"], earliest), "buttons": buttons, "button_delta": button_delta, "distance_partial": current["distance"] is not None and bool(incomplete_distance), "devices": devices, "settings": settings, "request_token": request.get("request_token")}

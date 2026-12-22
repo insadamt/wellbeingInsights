@@ -13,7 +13,7 @@ import time
 import uuid
 
 from network_schema import STALE_MS, GROUP_ICONS, safe_label, valid_id
-from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, range_sql, trend_entries, trend_windows
+from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, marked, range_sql, trend_entries, trend_windows, whole_before
 from patterns import aligned, bucket_keys, bucket_sql as chart_bucket, calendar, recorded_days, resolution, rhythm
 from periods import periods
 from store import parse_date
@@ -82,9 +82,9 @@ def runtime(db, enabled):
     return {"state": row["state"], "fresh": row["state"] != "unavailable", **json.loads(row["live"])}
 
 
-def comparison(current, previous=None):
+def comparison(current, previous, whole):
     previous = previous or {}
-    return {f"delta_{key}": delta(current[key], previous.get(key)) for key in ("rx", "tx")}
+    return {f"delta_{key}": marked(delta(current[key], previous.get(key)), whole) for key in ("rx", "tx")}
 
 
 def traffic_sums(entries):
@@ -103,26 +103,26 @@ def interface_baselines(db, basis):
         WHERE day BETWEEN ? AND ?{hour_cut(basis, "day")} GROUP BY interface_id""", (str(basis.start), str(basis.end)))}
 
 
-def network_baselines(db, prior_start, prior_end):
-    if prior_start is None:
+def network_baselines(db, basis):
+    if basis is None or basis.start is None:
         return {}
     return {row["network_id"]: dict(row) for row in db.execute("""
         SELECT s.network_id,SUM(d.rx) AS rx,SUM(d.tx) AS tx
         FROM network_session_days d JOIN network_sessions s ON d.session_id=s.id
-        WHERE d.day BETWEEN ? AND ? GROUP BY s.network_id""", (str(prior_start), str(prior_end)))}
+        WHERE d.day BETWEEN ? AND ? GROUP BY s.network_id""", (str(basis.start), str(basis.end)))}
 
 
 def interfaces(db, start, end, live, basis=None, interface_id=""):
     """(rows, number left out). Containers leave hundreds of dead virtual links behind, so only the busiest virtual
     interfaces of the period are listed, beside every physical one and the one that was asked for."""
-    previous = interface_baselines(db, basis)
+    previous, whole = interface_baselines(db, basis), basis is not None and basis.whole
     result, virtual = [], []
     for row in db.execute("""SELECT i.*,t.rx,t.tx FROM network_interfaces i LEFT JOIN
                              (SELECT interface_id,SUM(rx) AS rx,SUM(tx) AS tx FROM network_interface_hours
                               WHERE day BETWEEN ? AND ? GROUP BY interface_id) t ON i.id=t.interface_id
                              ORDER BY i.physical DESC,i.name COLLATE NOCASE,i.id""", (str(start), str(end))):
         observation = live["interfaces"].get(row["id"])
-        (result if row["physical"] or row["id"] == interface_id else virtual).append({**dict(row), **comparison(row, previous.get(row["id"])), "status": ("unknown" if not live["fresh"] else "absent" if observation is None
+        (result if row["physical"] or row["id"] == interface_id else virtual).append({**dict(row), **comparison(row, previous.get(row["id"]), whole), "status": ("unknown" if not live["fresh"] else "absent" if observation is None
                                                else "up" if observation["carrier"] else "down"),
                        "rate": observation["rate"] if observation else None})
     # The sort is stable, so equally quiet interfaces stay in name order with the existing ones first.
@@ -131,11 +131,11 @@ def interfaces(db, start, end, live, basis=None, interface_id=""):
     return result + listed, len(virtual) - len(listed)
 
 
-def connection_catalog(db, start, end, live, prior_start=None, prior_end=None):
-    previous = network_baselines(db, prior_start, prior_end)
+def connection_catalog(db, start, end, live, basis=None):
+    previous, whole = network_baselines(db, basis), basis is not None and basis.whole
     active = {item["network_id"] for item in live["interfaces"].values() if item["network_id"]}
     networks = [dict(row, connected=row["id"] in active, type="network", icon="wifi",
-                     **comparison(row, previous.get(row["id"]))) for row in db.execute("""
+                     **comparison(row, previous.get(row["id"]), whole)) for row in db.execute("""
         WITH traffic AS (
             SELECT s.network_id,SUM(d.rx) AS rx,SUM(d.tx) AS tx
             FROM network_session_days d JOIN network_sessions s ON d.session_id=s.id
@@ -153,7 +153,7 @@ def connection_catalog(db, start, end, live, prior_start=None, prior_end=None):
         baseline = traffic_sums([previous[member["id"]] for member in members if member["id"] in previous])
         groups.append({**dict(row), "members": members, "type": "group",
                        "connected": any(member["connected"] for member in members),
-                       **current, **comparison(current, baseline)})
+                       **current, **comparison(current, baseline, whole)})
     return {"groups": groups, "networks": networks, "icons": GROUP_ICONS}
 
 
@@ -218,7 +218,8 @@ def history(db, request, start, end, live, today, basis):
 
     summary = summarize(start, end)
     previous = summarize(basis.start, basis.end) if basis.start else {}
-    comparisons = {key: delta(value, previous.get(key)) if previous.get("sessions") else None
+    # The average length is the one figure here that does not add up.
+    comparisons = {key: marked(delta(value, previous.get(key)), basis.whole and key != "average_ms") if previous.get("sessions") else None
                    for key, value in summary.items()}
     page = request.get("page", 0)
     if type(page) is not int or not 0 <= page <= 1_000_000:
@@ -283,9 +284,10 @@ def build_report(db, request):
                               UNION ALL SELECT MIN(start_day) FROM network_sessions)""").fetchone()[0]
     period = periods(request, today, earliest)
     kind, start, end, _, _ = period
+    whole = whole_before(request)
     # Hourly traffic is cut at the current hour; per-connection traffic only per day.
-    hourly = comparison_basis(*period, today, current_hour(request, today), hourly=True, recorded_from=earliest)
-    daily = comparison_basis(*period, today, current_hour(request, today), hourly=False, recorded_from=earliest)
+    hourly = comparison_basis(*period, today, current_hour(request, today), hourly=True, recorded_from=earliest, whole=whole)
+    daily = comparison_basis(*period, today, current_hour(request, today), hourly=False, recorded_from=earliest, whole=whole)
     finish = min(end, today)
     live = runtime(db, request.get("include_live", True) is not False)
     result = {"view": view, "request_token": request.get("request_token"), "state": live["state"],
@@ -298,8 +300,8 @@ def build_report(db, request):
             "previous": {key: previous[key] for key in ("rx", "tx")} if previous else None,
             "comparison_basis": hourly.payload(), "trend": period_trend(db, kind, start, today, earliest),
             "live": live["speed"],
-            "delta_rx": delta(current["rx"], previous.get("rx")),
-            "delta_tx": delta(current["tx"], previous.get("tx")),
+            "delta_rx": marked(delta(current["rx"], previous.get("rx")), hourly.whole),
+            "delta_tx": marked(delta(current["tx"], previous.get("tx")), hourly.whole),
             "chart": chart(db, start, end, kind),
             "rankings": rankings(db, start, finish),
         })
@@ -317,7 +319,7 @@ def build_report(db, request):
     else:
         result["comparison_basis"] = daily.payload()
         if view == "connections":
-            result.update(connection_catalog(db, start, finish, live, daily.start, daily.end))
+            result.update(connection_catalog(db, start, finish, live, daily))
         else:
             result.update(connection_catalog(db, start, finish, live))
         if view == "history":

@@ -19,7 +19,7 @@ import json
 from ai_accounts import ALL, UNASSIGNED, account_clause, manage as manage_accounts
 import ai_pricing
 from ai_schema import PROVIDERS
-from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, range_sql, trend_entries, trend_windows
+from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, marked, range_sql, trend_entries, trend_windows, whole_before
 from patterns import aligned, bucket_keys, bucket_sql as chart_bucket, calendar, recorded_days, resolution, rhythm
 from periods import periods
 from store import metadata, parse_date
@@ -160,14 +160,13 @@ def delta(current, previous):
     return {"seconds": change, "percent": change * 100 / previous if previous else (0 if not change else None)}
 
 
-def comparisons(current, previous):
+def comparisons(current, previous, whole):
     """Change against the previous period; None when that period predates all imported history."""
     if previous is None:
         return {key: None for key in ("sessions", "prompts", "responses", "tokens")}
-    return {"sessions": delta(current["sessions"], previous["sessions"]),
-            "prompts": delta(current["prompts"], previous["prompts"]),
-            "responses": delta(current["responses"], previous["responses"]),
-            "tokens": delta(current["tokens"]["total"], previous["tokens"]["total"])}
+    pairs = {key: (current[key], previous[key]) for key in ("sessions", "prompts", "responses")}
+    pairs["tokens"] = current["tokens"]["total"], previous["tokens"]["total"]
+    return {key: marked(delta(*pair), whole) for key, pair in pairs.items()}
 
 
 # ============================================================
@@ -250,7 +249,8 @@ def glance(db, request):
     kind, start, end, before, before_end = period
     now_hour = current_hour(request, today)
     first, complete = recorded_since(db, "", start, min(end, today))
-    basis = comparison_basis(*period, today, now_hour, hourly=True, recorded_from=complete, first_record=first)
+    basis = comparison_basis(*period, today, now_hour, hourly=True, recorded_from=complete, first_record=first,
+                             whole=whole_before(request))
     base = scope(db, {})
 
     def tokens(first, last, cut=""):
@@ -309,14 +309,14 @@ def known_before(first_day, prior):
     return prior is not None and first_day is not None and first_day <= str(prior[0])
 
 
-def agents(db, request, start, end, prior):
+def agents(db, request, start, end, prior, whole):
     """Each agent's totals and change, the most used first."""
     result = []
     for provider, days in coverage(db).items():
         base = scope(db, dict(request, provider=provider))
         current = totals(db, base, start, end)
         previous = totals(db, base, *prior) if known_before(days["first_day"], prior) else None
-        result.append({"id": provider, **current, "deltas": comparisons(current, previous)})
+        result.append({"id": provider, **current, "deltas": comparisons(current, previous, whole)})
     return sorted(result, key=lambda agent: -agent["tokens"]["total"])
 
 
@@ -333,7 +333,7 @@ def agent_tracks(db, request, period, today, now_hour):
     return tracks
 
 
-def models(db, base, start, end, prior):
+def models(db, base, start, end, prior, whole):
     clause, params = where(base, start, end)
     previous = {}
     if prior:
@@ -356,7 +356,7 @@ def models(db, base, start, end, prior):
         result.append({"provider": row["provider"], "model": row["model"], "responses": row["responses"],
                        "responses_derived": row["responses_derived"], "tokens": tokens, "tokens_derived": derived,
                        "cost": {key: estimate[key] for key in ("low_micros", "high_micros", "complete")},
-                       "delta_tokens": delta(tokens["total"], before or 0) if known_before(first_days[row["provider"]], prior) else None})
+                       "delta_tokens": marked(delta(tokens["total"], before or 0), whole) if known_before(first_days[row["provider"]], prior) else None})
     result.sort(key=lambda item: (-item["tokens"]["total"], item["model"]))
     return result
 
@@ -411,7 +411,8 @@ def build(db, request):
     earliest, complete = recorded_since(db, request.get("provider", ""), start, finish)
     # The page sends the hour as `hour`; `now_hour` is the shared name.
     now_hour = current_hour({"now_hour": request.get("now_hour", request.get("hour"))}, today)
-    basis = comparison_basis(*period, today, now_hour, hourly=True, recorded_from=complete, first_record=earliest)
+    basis = comparison_basis(*period, today, now_hour, hourly=True, recorded_from=complete, first_record=earliest,
+                             whole=whole_before(request))
     # A previous window that ends before any imported history has no comparison.
     prior = ((basis.start, basis.end, hour_cut(basis, "day"))
              if basis.start and earliest and str(basis.end) >= earliest else None)
@@ -422,11 +423,11 @@ def build(db, request):
     current = totals(db, base, start, finish)
     previous = totals(db, base, *prior) if prior else None
     result.update(period={"kind": kind, "start": str(start), "end": str(end)}, current=current,
-                  deltas=comparisons(current, previous), comparison_basis=basis.payload(), has_history=recorded is not None,
+                  deltas=comparisons(current, previous, basis.whole), comparison_basis=basis.payload(), has_history=recorded is not None,
                   coverage=coverage(db), filters={key: request.get(key, "") for key in ("provider", "account", "model")})
     if view in ("overview", "model"):
         current["cost"] = cost(db, base, start, finish)
-        result["deltas"]["cost"] = cost_delta(current["cost"], cost(db, base, *prior) if prior else None)
+        result["deltas"]["cost"] = marked(cost_delta(current["cost"], cost(db, base, *prior) if prior else None), basis.whole)
     if view in ("overview", "agents", "model"):
         result["trend"] = period_trend(db, base, kind, start, today, earliest)
     if view == "model":
@@ -436,9 +437,9 @@ def build(db, request):
         result["chart"] = chart(db, base, start, end, kind, today, earliest, now_hour, priced=priced)
         result.update(chart_patterns(db, base, period, today, earliest, now_hour, len(result["chart"]), priced))
     if view in ("overview", "agents"):
-        result["agents"] = agents(db, request, start, finish, prior)
+        result["agents"] = agents(db, request, start, finish, prior, basis.whole)
     if view in ("overview", "models"):
-        result["models"] = models(db, base, start, finish, prior)
+        result["models"] = models(db, base, start, finish, prior, basis.whole)
     if view == "agents":
         result.update(status=status(db), tracks=agent_tracks(db, request, period, today, now_hour))
     return result

@@ -10,7 +10,7 @@ import datetime as dt
 from activity import SCREEN_TIME, metric_for
 from aggregates import direct as daily_aggregate
 from catalog import app_info, resolve_id, selected_identities, membership_signature
-from pacing import bucket_sql, comparison_basis, current_hour, grouped, range_sql, trend_entries, trend_windows
+from pacing import bucket_sql, comparison_basis, current_hour, grouped, marked, range_sql, trend_entries, trend_windows, whole_before
 from patterns import HOURS, aligned, bucket_keys, calendar, recorded_days, resolution, rhythm
 from periods import DAY, periods
 from snapshots import aggregate, totals_sql
@@ -36,7 +36,8 @@ def context(db, payload):
     earliest = db.execute(f"SELECT MIN(date) FROM {coverage}").fetchone()[0]
     period = periods(payload, today, min(earliest, str(today)) if earliest else earliest)
     # Wellbeing keeps daily totals only, so pacing can cut whole days but never the current hour.
-    basis = comparison_basis(*period, today, current_hour(payload, today), hourly=False, recorded_from=earliest)
+    basis = comparison_basis(*period, today, current_hour(payload, today), hourly=False, recorded_from=earliest,
+                             whole=whole_before(payload))
     return today, first_day, period, basis, earliest
 
 
@@ -142,7 +143,7 @@ def app_page(db, payload, available=None, total=None, observed=None):
     for row in rows:
         apps.append({**app_info(db, row["app_id"]), "seconds": row["seconds"], "observed": observed or metric == SCREEN_TIME,
                      "share": row["seconds"] / total * 100 if total else 0,
-                     "delta": delta(row["seconds"], row["prior"], available)})
+                     "delta": marked(delta(row["seconds"], row["prior"], available), basis.whole)})
     return {"apps": apps, "total": count, "offset": offset, "comparison_basis": basis.payload(),
             "request_token": payload.get("request_token")}
 
@@ -189,13 +190,13 @@ def query(db, payload, app_id=None):
         basis, previous["total"] = basis._replace(mode="elapsed"), by_now
     result = {"period": kind, "metric": metric, "current": current, "previous": previous, "comparison": comparison,
               "comparison_basis": basis.payload(),
-              "total_delta": delta(current["total"], previous["total"] if previous else 0, available),
+              "total_delta": marked(delta(current["total"], previous["total"] if previous else 0, available), basis.whole),
               "average_delta": delta(current["average"], previous["average"] if previous else 0, available),
               "apps": [], "apps_total": 0, "chart": chart,
               "monthly": kind == "year" or kind in ("all", "custom") and (end - start).days + 1 > 92,
               "last_sync": metadata(db).get("last_sync"), "request_token": payload.get("request_token")}
     if app_id is None and metric == SCREEN_TIME:
-        result["app_usage_delta"] = delta(current["app_usage"], previous["app_usage"] if previous else 0, available and by_now is None)
+        result["app_usage_delta"] = marked(delta(current["app_usage"], previous["app_usage"] if previous else 0, available and by_now is None), basis.whole)
     if app_id is None and not payload.get("_omit_apps"):
         page = app_page(db, payload, available, current["total"], current["observed_days"] > 0)
         result.update(apps=page["apps"], apps_total=page["total"], trend=trend(db, kind, start, today, metric, earliest))
@@ -204,12 +205,12 @@ def query(db, payload, app_id=None):
     if identity is not None and source_id is None:
         result["rank"] = app_rank(db, period, today, first_day, metric, current["total"], direct)
     if metric == SCREEN_TIME and payload.get("live_basis") and app_id is None and start == end == today:
-        result["live_basis"] = today_basis(db, str(today))
+        result["live_basis"] = today_basis(db, str(today), basis.whole)
     return result
 
 
-def today_basis(db, date):
-    """One cached baseline for live Today; no Python reads per DMS notification."""
+def today_basis(db, date, whole=False):
+    """One cached baseline for live Today; no Python reads per DMS notification. Set against all of yesterday, it has no pace."""
     yesterday = (parse_date(date) - DAY).isoformat()
     prev = db.execute("SELECT s.identity_id, SUM(a.seconds) seconds FROM daily_apps a "
                       "JOIN sources s ON a.raw_id=s.raw_id WHERE a.date=? GROUP BY s.identity_id",
@@ -222,7 +223,7 @@ def today_basis(db, date):
         identities[key] = {field: info[field] for field in ("id", "canonical_id", "name", "icon", "source_ids")}
         identities[key]["search_aliases"] = " ".join(" ".join(source_search_fields(source)) for source in info["sources"])
     return {"counters": day_counters(db, date), "previous_apps": previous_apps,
-            "aliases": aliases, "identities": identities, "pace": running_totals(db, yesterday)}
+            "aliases": aliases, "identities": identities, "pace": [] if whole else running_totals(db, yesterday)}
 
 
 def app_query(db, payload):
