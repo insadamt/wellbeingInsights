@@ -67,6 +67,11 @@ Item {
         }).map(item => item.text);
     }
 
+    // Words shortened to "…". Icons are text too, but their names never show.
+    function cut(within) {
+        return matching(within, item => item.truncated === true && item.text && !/Material/.test(item.font?.family ?? "")).map(item => item.text);
+    }
+
     // ============================================================
     // Acting
     // ============================================================

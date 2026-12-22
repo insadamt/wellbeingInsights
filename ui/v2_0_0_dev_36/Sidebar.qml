@@ -24,7 +24,7 @@ Item {
     readonly property real headingHeight: compact ? Theme.spacingL + 1 : Theme.fontSizeSmall + Theme.spacingL + Theme.spacingXS
     // The last divider takes the free height, which keeps Settings at the bottom edge.
     readonly property real restHeight: Math.max(Theme.spacingL, height - rows.reduce((sum, row) => sum + (row.page ? rowHeight : row.last ? 0 : headingHeight), 0))
-    implicitWidth: compact ? 52 : Theme.fontSizeMedium * 12.5
+    implicitWidth: compact ? 52 : Theme.fontSizeMedium * 13.2
     Accessible.role: Accessible.PageTabList
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
     function focusRow(from, step) {

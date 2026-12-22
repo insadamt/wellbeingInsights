@@ -21,8 +21,9 @@ Column {
     // Wide enough for its longest value, so "130h 22m" is never cut.
     property real valueWidth: Theme.fontSizeMedium * Math.max(4.6, Math.min(7, Math.max(0, ...rows.map(row => String(row.value ?? "").length)) * 0.68))
     readonly property real changeWidth: showsChange ? Theme.fontSizeMedium * Comparison.CHANGE_ROOM : 0
-    // The bar takes what the name can spare; a list too narrow for both keeps the name.
-    readonly property real barWidth: Math.min(width * 0.28, width - valueWidth - changeWidth - Theme.iconSizeMedium - Theme.fontSizeMedium * 6.5 - Theme.spacingM * 2)
+    readonly property real nameWidth: Theme.fontSizeMedium * Math.max(6.5, Math.min(11, Math.max(0, ...rows.map(row => String(row.label ?? "").length)) * 0.52))
+    // The bar takes what the longest name can spare; a list too narrow for both keeps the name.
+    readonly property real barWidth: Math.min(width * 0.28, width - valueWidth - changeWidth - Theme.iconSizeMedium - nameWidth - Theme.spacingM * 2)
     signal opened(var row)
 
     Repeater {

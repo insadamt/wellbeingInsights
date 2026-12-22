@@ -39,7 +39,7 @@ Column {
 
     SectionTitle {
         width: parent.width
-        title: root.tr("Where on the screen")
+        title: root.width > Theme.fontSizeMedium * 42 ? root.tr("Where on the screen") : root.tr("Where")
         Caption {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.marked >= 0 && root.width > Theme.fontSizeMedium * 40

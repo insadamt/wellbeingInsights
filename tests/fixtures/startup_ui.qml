@@ -18,6 +18,8 @@ ShellRoot {
     property bool reopened: false
     // Pages already looked at in the narrow window.
     property var walk: []
+    // Window widths still to be walked: icons only, filters below the period, and the first with a full sidebar.
+    property var widths: [430, 640, 760, 880]
     property int routes: 0
     // Changes seen on the pages of the narrow window.
     property int changes: 0
@@ -191,20 +193,21 @@ ShellRoot {
                 ui.press(Qt.Key_Tab, Qt.ControlModifier);
                 ui.equal(root.view.currentSection, "apps", "Next page");
             }],
-            ["a narrow window keeps every page inside it", () => {
-                const frame = root.window.contentItem.Window.window;
-                if (frame.width !== 430) { frame.width = 430; root.walk = []; return false; }
-                if (root.view.width > 440) return false;
-                ui.expect(root.view.compact, "The sidebar kept its labels");
+            ["narrow and medium windows keep every page inside them", () => {
+                const frame = root.window.contentItem.Window.window, wanted = root.widths[0];
+                if (frame.width !== wanted) { frame.width = wanted; root.walk = []; return false; }
+                if (Math.abs(root.view.width - wanted) > 10) return false;
+                ui.expect(wanted > 800 || root.view.compact, "The sidebar kept its labels");
                 // One page at a time, looked at a tick after its report is there: rows made for it are placed on the next frame.
                 if (!root.settled() || !root.rested) { root.rested = root.settled(); return false; }
                 root.rested = false;
                 const pages = ["overview", "insights", "apps", "keyboard", "pointing", "screens", "manageDevices", "networkOverview", "networkInterfaces", "networkConnections", "networkHistory", "aiOverview", "aiAgents", "aiModels", "aiAccounts", "settings"];
                 if (root.walk.length) {
-                    ui.equal(ui.overflowing(root.view), [], "Text outside the window on " + root.view.currentSection);
+                    ui.equal(ui.overflowing(root.view), [], "Text outside the window on " + root.view.currentSection + " at " + wanted);
                     ui.equal(root.sizes(root.view).filter(text => !text.endsWith("×")), [], "Changes in the other style on " + root.view.currentSection);
                     root.changes += root.sizes(root.view).length;
                 }
+                if (root.walk.length === pages.length && root.widths.length > 1) { root.widths = root.widths.slice(1); return false; }
                 if (root.walk.length === pages.length) {
                     ui.expect(root.changes >= 12, "Only " + root.changes + " changes were seen on all pages");
                     daemon.setChangeStyle("percent");

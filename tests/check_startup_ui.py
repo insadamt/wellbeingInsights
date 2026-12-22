@@ -239,7 +239,7 @@ db.close()
         if result.returncode or f"{name.upper()}_UI_PASS" not in log or broken:
             raise RuntimeError(f"The {name} walk exited {result.returncode}:\n{log}")
         print("PASS:", {
-            "startup": "dashboard tiles, opening on a page or app, overview scrubbing, shortcuts, search, measures, calendar, chart drill-down, every page at 430 px, minimising, closing and reopening",
+            "startup": "dashboard tiles, opening on a page or app, overview scrubbing, shortcuts, search, measures, calendar, chart drill-down, every page from 430 to 880 px, minimising, closing and reopening",
             "manage": "combining and separating apps, adding, renaming, continuing, combining, separating and deleting devices, tracking settings, export, backup, a refused file, restore with its settings and undo, safety copies, and deletion"}[name])
 
 

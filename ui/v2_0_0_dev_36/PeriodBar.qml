@@ -35,7 +35,11 @@ Item {
     signal selectionRequested(var selection)
     // The flow keeps its last height once its filter is gone, so the filter itself decides whether there is a second row.
     readonly property real filterHeight: filters !== null ? filterFlow.implicitHeight : 0
-    implicitHeight: compact ? periodRow.height + (filterHeight > 0 ? filterHeight + Theme.spacingS : 0) : Math.max(periodRow.height, filterHeight)
+    // Filters that do not fit beside the period take a second row. The button back to now counts before it shows, so
+    // stepping away from today never moves them.
+    readonly property bool wraps: compact || filterHeight > 0 && Theme.spacingM + filterLoader.implicitWidth > width
+        - (showsPeriod ? periodRow.width + (back.visible ? 0 : back.implicitWidth + periodRow.spacing) : viewsLoader.active ? viewsLoader.width : 0)
+    implicitHeight: wraps ? periodRow.height + (filterHeight > 0 ? filterHeight + Theme.spacingS : 0) : Math.max(periodRow.height, filterHeight)
     function tr(text) { return I18n.trFor(pluginId, text); }
 
     function choose(kind) {
@@ -129,6 +133,7 @@ Item {
             }
         }
         DButton {
+            id: back
             objectName: "digitalActivityToday"
             anchors.verticalCenter: parent.verticalCenter
             opacity: root.present ? 0 : 1
@@ -147,8 +152,8 @@ Item {
         id: filterFlow
         objectName: "digitalActivityToolbarFilters"
         anchors.right: parent.right
-        y: root.compact ? periodRow.height + Theme.spacingS : 0
-        width: root.compact ? parent.width : Math.min(filterLoader.implicitWidth, Math.max(0, parent.width - (root.showsPeriod ? periodRow.width : viewsLoader.active ? viewsLoader.width : 0) - Theme.spacingM))
+        y: root.wraps ? periodRow.height + Theme.spacingS : 0
+        width: root.wraps ? parent.width : Math.min(filterLoader.implicitWidth, Math.max(0, parent.width - (root.showsPeriod ? periodRow.width : viewsLoader.active ? viewsLoader.width : 0) - Theme.spacingM))
         spacing: Theme.spacingS
         Loader { id: filterLoader; sourceComponent: root.filters; active: root.filters !== null }
     }

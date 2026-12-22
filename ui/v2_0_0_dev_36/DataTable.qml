@@ -33,9 +33,11 @@ Column {
     readonly property bool hasActions: rows.some(row => !!row.action)
     readonly property real trailing: hasActions ? Theme.buttonHeightXS + Theme.spacingXS : opens ? Theme.iconSizeSmall + Theme.spacingXS : 0
     readonly property real gutter: Theme.spacingL
+    // What the names need, in text sizes: the least important column leaves before a usual name is cut. Very long names give way.
+    readonly property real nameRoom: Math.max(9, Math.min(11.5, Math.max(0, ...rows.map(row => String(row.cells[0]?.text ?? row.cells[0] ?? "").length)) * 0.52 + 2.6)) + (rows.some(row => !!row.note) ? 2 : 0)
     readonly property var shown: {
         const keep = columns.map((column, index) => index === 0);
-        let room = width - unit * 9 - trailing;
+        let room = width - unit * nameRoom - trailing;
         // A column of changes without a single one to show gives its place to the others.
         const silent = index => rows.length > 0 && rows.every(row => row.cells[index] !== null && typeof row.cells[index] === "object" && row.cells[index].delta === null);
         for (const index of columns.map((column, index) => index).slice(1).sort((a, b) => (columns[a].priority ?? 0) - (columns[b].priority ?? 0))) {

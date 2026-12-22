@@ -23,7 +23,11 @@ ShellRoot {
     }
     // A sheet that is open, sliding in or out; steps act on it only once it is `opened`. Popups are not items, so it is
     // reached through its page.
-    function open(name) { return ui.sheets(root.view).find(item => item.objectName === name && item.visible) ?? null; }
+    function open(name) {
+        const sheet = ui.sheets(root.view).find(item => item.objectName === name && item.visible) ?? null;
+        if (sheet?.opened) ui.equal(ui.cut(sheet.contentItem), [], "Cut text in " + name);
+        return sheet;
+    }
     function accept(path) {
         const dialog = ui.anywhere(root.view, item => item.browserType === "wellbeingArchive");
         if (!dialog?.opened) return false;

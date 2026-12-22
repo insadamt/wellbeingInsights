@@ -99,7 +99,7 @@ Column {
         }
         DataTable {
             width: parent.width
-            columns: [{label: root.tr("Agent")}, {label: root.tr("Logs"), width: 5}, {label: root.tr("Records"), width: 6, priority: 1}, {label: root.tr("Reconstructed"), width: 7.5, priority: 3}, {label: root.tr("Covers"), width: 12.5, priority: 2}]
+            columns: [{label: root.tr("Agent")}, {label: root.tr("Logs"), width: 4}, {label: root.tr("Records"), width: 5, priority: 1}, {label: root.tr("Reconstructed"), width: 7.5, priority: 3}, {label: root.tr("Covers"), width: 12.5, priority: 2}]
             rows: (root.status?.providers ?? []).map(source => ({id: source.id, objectName: "aiImportSource", logo: Ai.agentLogo(source.id), icon: Ai.agentIcon(source.id), note: root.problemsOf(source), noteIcon: "warning",
                 cells: [Ai.agentName(source.id), {text: Ai.count(source.files?.imported ?? 0), value: source.files?.imported ?? 0}, {text: Ai.count(source.records), value: source.records}, {text: source.derived ? Ai.count(source.derived) : "—", value: source.derived}, {text: source.first_day ? Ai.rangeLabel(source.first_day, source.last_day, "") : "—", value: source.first_day}]}))
         }

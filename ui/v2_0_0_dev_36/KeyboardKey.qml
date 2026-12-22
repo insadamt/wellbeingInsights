@@ -19,7 +19,9 @@ Rectangle {
     Behavior on color { enabled: root.visible && !DCommon.Style.reduceMotion; ColorAnimation { duration: Theme.mediumDuration } }
     StyledText {
         anchors.fill: parent
-        anchors.margins: 3
+        anchors.margins: Math.min(3, root.width * 0.06)
+        // On a small drawing a legend that does not fit says less than none; pointing at the key still names it.
+        opacity: truncated ? 0 : 1
         text: root.legend
         font.pixelSize: Math.max(9, Math.min(Theme.fontSizeSmall, root.height * 0.42))
         font.weight: Theme.fontWeightMedium
