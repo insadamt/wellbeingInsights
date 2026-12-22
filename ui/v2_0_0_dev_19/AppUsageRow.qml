@@ -29,7 +29,7 @@ T.AbstractButton {
     text: appName
     onClicked: inspectRequested(app.canonical_id ?? app.id)
     Accessible.name: appName + ", " + formattedValue + ", " + shareText
-    Accessible.description: fair && app.delta?.seconds != null ? Format.delta(app.delta, metric) : ""
+    Accessible.description: fair && app.delta?.seconds != null ? [Format.deltaTime(app.delta, metric), mark.Accessible.name].filter(text => text).join(", ") : ""
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     Rectangle {

@@ -56,13 +56,13 @@ class BackupTests(unittest.TestCase):
 
     # ===== Contents =====
     def test_settings_travel_and_unknown_ones_do_not(self):
-        self.saved(settings={"metric": "switches", "interval": 5, "tiles": TILES, "password": "secret"})
+        self.saved(settings={"metric": "switches", "interval": 5, "changes": "multiple", "tiles": TILES, "password": "secret"})
         self.assertNotIn("secret", self.file.read_text())
         result = restore(self.new, {"path": str(self.file)})
-        self.assertEqual(result["settings"], {"metric": "switches", "interval": 5, "tiles": TILES})
+        self.assertEqual(result["settings"], {"metric": "switches", "interval": 5, "changes": "multiple", "tiles": TILES})
 
     def test_settings_that_make_no_sense_are_left_out(self):
-        for wrong in ({"metric": "mood"}, {"interval": 0}, {"interval": True}, {"tiles": []}, {"tiles": {"widgets": "x" * 20000}}, None, 7):
+        for wrong in ({"metric": "mood"}, {"changes": "roman"}, {"interval": 0}, {"interval": True}, {"tiles": []}, {"tiles": {"widgets": "x" * 20000}}, None, 7):
             with self.subTest(wrong=wrong):
                 self.saved(lambda data: data.__setitem__("settings", wrong))
                 self.assertEqual(restore(self.new, {"path": str(self.file)})["settings"], {})

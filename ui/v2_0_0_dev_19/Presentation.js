@@ -18,23 +18,11 @@ function reportValue(report, key) {
     if (!report || (report.metric && report.metric !== "screen_time" && !report.current.observed_days)) return "—";
     return measurement(report.current[key], report.metric);
 }
-function delta(value, metric) {
-    if (value?.seconds === null || value?.seconds === undefined)
-        return "—";
-    const time = deltaTime(value, metric);
-    return value.percent == null ? time : time + " (" + deltaPercent(value) + ")";
-}
 function deltaTime(value, metric) {
     if (value?.seconds === null || value?.seconds === undefined)
         return "—";
     const sign = value.seconds > 0 ? "+" : value.seconds < 0 ? "−" : "";
     return sign + measurement(value.seconds, metric);
-}
-function deltaPercent(value) {
-    if (value?.percent == null) return "—";
-    const rounded = Math.abs(value.percent).toFixed(1);
-    const sign = Number(rounded) === 0 ? "" : value.percent < 0 ? "−" : "+";
-    return sign + rounded + "%";
 }
 function shifted(selection, direction) { return Shared.shifted(selection, direction); }
 

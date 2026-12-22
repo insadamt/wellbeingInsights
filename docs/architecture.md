@@ -40,6 +40,8 @@ All presentation ships in one directory, `ui/v2_0_0_dev_19`. DMS reloads plugin 
 
 **Questions and answers.** `ReportQuery` asks again when its request changes, keeps the last answer on screen until the new one arrives, and drops answers to older questions by token. `answered` holds the request the shown report belongs to; headings, legends and comparisons read the period from it and never from the control, so a figure cannot stand under the name of a period that has not arrived. Where today's live screen time replaces a report's total, it brings its own comparison with it, so a part of today is never set against a whole yesterday. The daemon keeps the last answer per slot in `answers`, so a page opened again starts with it and refreshes in place; emptying `results` invalidates them. Sources that change every second are paced per page.
 
+**Changes** are one component, `Change.qml`, on every surface. It reads the chosen style from DMS's own settings store (`SettingsData.getPluginSetting`), which notifies its readers, so no page, tile or card has to hand it down. `Comparison.js` writes both styles, `Comparison.CHANGE_ROOM` is the width that holds the longest of them.
+
 **Charts** are plain rectangles. A bar keeps its identity by position, so a new period reshapes the bars; the previous period is an outline where it was higher and a cut line where it was lower. Null draws nothing and a measured zero keeps a sliver.
 
 **Lists.** Applications and the catalog use indexed helper pages, never an unbounded model. `AppPageCache` keeps three pages of 50 rows with generation guards. Virtualised delegates do not fetch while pooled or hidden. Today's list applies the same search to its live projection without starting the helper.

@@ -3,6 +3,7 @@
 // Depends on the plugin service and on DMS's settings.
 import QtQuick
 import qs.Common
+import "Comparison.js" as Comparison
 
 QtObject {
     id: root
@@ -13,6 +14,8 @@ QtObject {
     // Seconds between two saves of device counts.
     property int interval: 60
     property var excludedKeyboards: []
+    // How every change badge reads: "percent" or "multiple". Kept only in DMS's store, where the badges read it themselves.
+    readonly property string changeStyle: SettingsData.getPluginSetting(controller.pluginId, "changeStyle", "percent")
     readonly property var metrics: ["screen_time", "openings", "switches"]
     // DMS files the tiles of a plugin's dashboard tab under this name.
     readonly property string tab: "plugin_" + controller.pluginId
@@ -32,6 +35,7 @@ QtObject {
     function setMetric(value) { if (value !== metric && metrics.includes(value)) { metric = value; save("metric", value); } }
     function setTracksDevices(value) { tracksDevices = value; save("keyboardTracking", value); }
     function setInterval(value) { if (fits(value)) { interval = value; save("keyboardInterval", value); } }
+    function setChangeStyle(value) { if (Comparison.CHANGE_STYLES.includes(value)) save("changeStyle", value); }
     // True when the list grew.
     function exclude(devices) {
         const additions = Array.isArray(devices) ? devices.filter(id => typeof id === "string" && /^[a-f0-9]{64}$/.test(id) && !excludedKeyboards.includes(id)) : [];
@@ -44,12 +48,13 @@ QtObject {
     // ===== With a backup =====
     function carried() {
         const tiles = SettingsData.dashOptions?.[tab];
-        return Object.assign({metric: metric, interval: interval}, tiles ? {tiles: tiles} : {});
+        return Object.assign({metric: metric, interval: interval, changes: changeStyle}, tiles ? {tiles: tiles} : {});
     }
     // The helper has dropped what makes no sense, and the tile grid ignores tiles it does not know.
     function adopt(settings) {
         if (settings.metric) setMetric(settings.metric);
         if (settings.interval) setInterval(settings.interval);
+        if (settings.changes) setChangeStyle(settings.changes);
         if (settings.tiles) SettingsData.set("dashOptions", Object.assign({}, SettingsData.dashOptions, {[tab]: settings.tiles}));
     }
 }

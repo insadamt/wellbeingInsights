@@ -70,12 +70,22 @@ Item {
     // ============================================================
     // Acting
     // ============================================================
+    // Scrolls a page until an item below or above its window can be reached, as a person would.
+    function reveal(item) {
+        for (let above = item.parent; above; above = above.parent) {
+            if (typeof above.contentY !== "number" || typeof above.contentHeight !== "number" || !above.contentItem) continue;
+            const top = item.mapToItem(above.contentItem, 0, 0).y, bottom = top + item.height;
+            if (top < above.contentY || bottom > above.contentY + above.height)
+                above.contentY = Math.max(0, Math.min(above.contentHeight - above.height, top - above.height / 2));
+        }
+    }
     function click(target) {
         const item = typeof target === "string" ? named(target) : target;
         if (!item) throw new Error("Nothing to click: " + target);
         if (!item.enabled) throw new Error("Disabled: " + (item.objectName || item));
         // Rows move on the next frame after a change; the click must land where they will be.
         for (let above = item.parent; above; above = above.parent) if (typeof above.forceLayout === "function") above.forceLayout();
+        reveal(item);
         events.mouseClick(item, item.width / 2, item.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
     }
     function hover(item, x, y) { events.mouseMove(item, x, y, 0, Qt.NoButton, Qt.NoModifier); }

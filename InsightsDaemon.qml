@@ -24,6 +24,7 @@ Item {
     property alias metric: preferences.metric
     property alias keyboardTracking: preferences.tracksDevices
     property alias keyboardInterval: preferences.interval
+    readonly property alias changeStyle: preferences.changeStyle
     property alias excludedKeyboardDevices: preferences.excludedKeyboards
     readonly property alias independentWindow: host.window
     readonly property alias windowCreated: host.created
@@ -94,6 +95,7 @@ Item {
     }
     function setKeyboardInterval(value) { preferences.setInterval(value); }
     function selectMetric(value) { preferences.setMetric(value); }
+    function setChangeStyle(value) { preferences.setChangeStyle(value); }
     function retryKeyboard() { keyboard.retry(); }
     function enableScreenProvider() { screens.enableProvider(); }
 

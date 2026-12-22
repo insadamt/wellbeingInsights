@@ -83,14 +83,31 @@ function shownName(tr, selection, today, firstDay) {
     return {day: tr("Today"), week: tr("This week"), month: tr("This month"), year: tr("This year")}[selection.kind];
 }
 
-// Short size of a change; the arrow beside it already says which way. Large growth reads better as a multiple,
-// and past 99× the earlier figure was next to nothing, so the exact multiple says nothing either.
-function changeSize(delta, locale) {
+// =============================================================================
+// Size of a change
+// =============================================================================
+
+// "percent" says how much more or less there is (45%), "multiple" how many times as much (1.45×, 0.55×).
+const CHANGE_STYLES = ["percent", "multiple"];
+// Text sizes that hold the longest of either style with its arrow.
+const CHANGE_ROOM = 5;
+
+// Too small to be seen in the chosen style, where it would read 0.0% or 1.00×.
+function unchanged(delta, style) { return Math.abs(delta.percent) < (style === "multiple" ? 0.5 : 0.05); }
+
+// The arrow beside it already says which way. Past the largest figure of a style the earlier one was next to nothing, so a
+// longer number would say no more.
+function changeSize(delta, locale, style) {
     if (delta?.percent === null || delta?.percent === undefined) return "";
+    const number = (value, digits) => Number(value).toLocaleString(locale, "f", digits);
+    if (style === "multiple") {
+        const times = 1 + delta.percent / 100;
+        if (times > 99) return "> " + number(99, 0) + "×";
+        if (times > 0 && times < 0.005) return "< " + number(0.01, 2) + "×";
+        return number(times, times === 0 || times >= 9.95 ? 0 : times < 1.995 ? 2 : 1) + "×";
+    }
     const size = Math.abs(delta.percent);
-    if (delta.percent > 9800) return "> " + Number(99).toLocaleString(locale, "f", 0) + "×";
-    if (delta.percent >= 400) return Number(1 + delta.percent / 100).toLocaleString(locale, "f", delta.percent >= 900 ? 0 : 1) + "×";
-    return Number(size).toLocaleString(locale, "f", size >= 9.95 ? 0 : 1) + "%";
+    return size > 9999 ? "> " + number(9999, 0) + "%" : number(size, size >= 9.95 ? 0 : 1) + "%";
 }
 
 // =============================================================================

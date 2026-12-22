@@ -5,6 +5,7 @@
 - Rebuilt the window: one sidebar with every page and one period shared by all of them, replacing tabs, section rail and per-page toolbars. Keys for periods and pages, and a page that follows the keyboard focus.
 - New **Overview**: screen time, key presses, clicks, network data and AI tokens on one time axis, read together at any hour, day or month.
 - Every chart draws the period before behind its bars. Years end with a map of every day, longer periods with the usual hours of the week. Years are always monthly.
+- New setting **Show changes as**: every change badge in the app, on the dashboard and on DMS's overview reads as a percentage (45%) or as a multiplier (1.45×, 0.55×), instead of a mix of both.
 - Comparisons use green for less and red for more on every page, AI included. A period that is still running is compared with the same stretch of the one before; screen time too, from the day after the update. A period that was recorded only in part, or not at all, is named as such instead of showing a percentage.
 - Wi-Fi sessions that a restart or a short loss of signal had cut into pieces are shown as one session when the break is two minutes or less.
 - Forms and confirmations are side sheets that say what is missing. Dates are chosen in one click. Adding a bill repeats the last one from the day after it ended.
@@ -21,14 +22,14 @@
 - Overview reuses its last report for up to a minute while nothing new has been recorded, so reopening it or coming back starts no helper.
 - Screen time is no longer counted twice when DMS stops without saving its last minute, as in a crash or a suspend. Days that earlier versions had counted twice are put right with the first full import, wherever DMS's own history proves it.
 - Moving an archive to another computer, and back, counts every computer's screen time once. Before, a day on which the new computer was used longer lost the old one's time, and coming back doubled every day of the last three months.
-- Restore shows what a backup holds beside what is recorded now before it replaces anything, and says why a file cannot be used. A backup also carries the dashboard's measure and tiles and how often counts are saved, and Settings shows when the last one was made. A lost icon file no longer makes a backup unusable.
+- Restore shows what a backup holds beside what is recorded now before it replaces anything, and says why a file cannot be used. A backup also carries the dashboard's measure and tiles, how often counts are saved and how changes are shown, and Settings shows when the last one was made. A lost icon file no longer makes a backup unusable.
 - A restore can be undone from its row. Settings also shows the safety copies that updates and restores leave behind, and deletes the older ones.
 - The first day on a computer offers to restore a backup.
 - Adding a device can go on with a saved one's history, already chosen when the name fits, and offers the next new device right away. A mouse keeps its DPI under a new identity.
 - Restoring a large archive is about a third faster, and no longer stops after thirty seconds on a slow computer.
 - “Recorded since” in Settings is the first day anything was recorded, not the first empty day DMS lists.
 - Tables show their header while they load, so rows no longer jump down.
-- App icons that would vanish into the theme get a contrasting plate. Growth from almost nothing reads “> 99×”. Dates under the small trend chart no longer run into each other.
+- App icons that would vanish into the theme get a contrasting plate. Dates under the small trend chart no longer run into each other.
 - Right-to-left languages mirror the whole interface; light themes, reduced motion and windows down to 420 pixels are covered.
 - Added AI Activity for Codex and Claude Code on this device: sessions, prompts, responses, tokens and models by period, agent and account, read from the agents' local logs without changing them. Reconstructed history and unreported values are marked; prompts and replies are never stored.
 - Added manual AI accounts with dated activity periods and bills. Unassigned activity stays unassigned, and deleting an account keeps its usage.

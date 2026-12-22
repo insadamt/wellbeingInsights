@@ -18,7 +18,7 @@ def check(fixture, pass_marker, timeout):
         for name in ("InsightsDaemon.qml", "Format.js"):
             shutil.copy2(root / name, temp / "plugin" / name)
         (temp / "plugin/ui/v2_0_0_dev_19").mkdir(parents=True)
-        for name in ("TodayCache.js", "ScreenTime.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml", "HelperQueue.qml", "ScreenTimeSync.qml", "WindowHost.qml", "Preferences.qml", "KeyboardCollector.qml", "ScreenCollector.qml", "NetworkCollector.qml", "AiCollector.qml"):
+        for name in ("TodayCache.js", "ScreenTime.js", "Comparison.js", "Presentation.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml", "HelperQueue.qml", "ScreenTimeSync.qml", "WindowHost.qml", "Preferences.qml", "KeyboardCollector.qml", "ScreenCollector.qml", "NetworkCollector.qml", "AiCollector.qml"):
             shutil.copy2(root / "ui/v2_0_0_dev_19" / name, temp / "plugin/ui/v2_0_0_dev_19" / name)
         shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_19/InsightsWindow.qml")
         (temp / "plugin/ui/v2_0_0_dev_19/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')

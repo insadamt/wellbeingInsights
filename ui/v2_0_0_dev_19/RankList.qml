@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Templates as T
 import qs.Common
 import qs.DCommon.Widgets
+import "Comparison.js" as Comparison
 import "Ink.js" as Ink
 
 Column {
@@ -19,7 +20,7 @@ Column {
     property real rowHeight: Theme.fontSizeMedium * 2.5
     // Wide enough for its longest value, so "130h 22m" is never cut.
     property real valueWidth: Theme.fontSizeMedium * Math.max(4.6, Math.min(7, Math.max(0, ...rows.map(row => String(row.value ?? "").length)) * 0.68))
-    readonly property real changeWidth: showsChange ? Theme.fontSizeMedium * 4.2 : 0
+    readonly property real changeWidth: showsChange ? Theme.fontSizeMedium * Comparison.CHANGE_ROOM : 0
     // The bar takes what the name can spare; a list too narrow for both keeps the name.
     readonly property real barWidth: Math.min(width * 0.28, width - valueWidth - changeWidth - Theme.iconSizeMedium - Theme.fontSizeMedium * 6.5 - Theme.spacingM * 2)
     signal opened(var row)

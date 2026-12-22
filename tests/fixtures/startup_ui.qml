@@ -19,6 +19,10 @@ ShellRoot {
     // Pages already looked at in the narrow window.
     property var walk: []
     property int routes: 0
+    // Changes seen on the pages of the narrow window.
+    property int changes: 0
+    // Every change on screen that has a size; "same" and "new" read alike in both styles.
+    function sizes(within) { return ui.all("digitalActivityChange", within).map(badge => badge.label).filter(text => !["", "same", "new"].includes(text)); }
     function lines() { return ui.named("wellbeingOverview"); }
     // Whether the report shown was already there at the last tick.
     property bool rested: false
@@ -30,7 +34,7 @@ ShellRoot {
         property string savedMetric: "screen_time"
         signal pluginDataChanged(string pluginId)
         function loadPluginData(id, key, fallback) { return key === "metric" ? savedMetric : fallback; }
-        function savePluginData(id, key, value) { if (key === "metric") savedMetric = value; }
+        function savePluginData(id, key, value) { if (key === "metric") savedMetric = value; SettingsData.setPluginSetting(id, key, value); }
         function setGlobalVar(id, name, value) { controller = value; }
         function getGlobalVar(id, name, fallback) { return controller ?? fallback; }
         function loadPluginState(id, key, fallback) { throw new Error("The period must not be restored"); }
@@ -70,6 +74,15 @@ ShellRoot {
                 ui.equal([openings.value, switches.value, keys.value, clicks.value], ["3", "3", "6", "123"], "Tile figures");
                 ui.equal(ui.named("wellbeingTrackWidget_ai", dashboard).value, "—", "A source without records is not zero");
                 ui.expect(ui.named("wellbeingComparisonWidget", dashboard), "Comparison tile missing");
+            }],
+            ["every change on the dashboard and the card follows the chosen style at once", () => {
+                const shown = () => [dashboard, card].map(place => root.sizes(place)), before = shown();
+                if (before.some(place => place.length === 0)) return false;
+                ui.expect(before.every(place => place.every(text => text.endsWith("%"))), "Percentages: " + JSON.stringify(before));
+                daemon.setChangeStyle("multiple");
+                const after = shown();
+                ui.equal(after.map(place => place.length), before.map(place => place.length), "Badges");
+                ui.expect(after.every(place => place.every(text => text.endsWith("×"))), "Multipliers: " + JSON.stringify(after));
             }],
             ["top apps follow their own options", () => {
                 const top = ui.named("wellbeingTopAppsWidget", dashboard);
@@ -187,8 +200,17 @@ ShellRoot {
                 if (!root.settled() || !root.rested) { root.rested = root.settled(); return false; }
                 root.rested = false;
                 const pages = ["overview", "insights", "apps", "keyboard", "pointing", "screens", "manageDevices", "networkOverview", "networkInterfaces", "networkConnections", "networkHistory", "aiOverview", "aiAgents", "aiModels", "aiAccounts", "settings"];
-                if (root.walk.length) ui.equal(ui.overflowing(root.view), [], "Text outside the window on " + root.view.currentSection);
-                if (root.walk.length === pages.length) { frame.width = 1090; return true; }
+                if (root.walk.length) {
+                    ui.equal(ui.overflowing(root.view), [], "Text outside the window on " + root.view.currentSection);
+                    ui.equal(root.sizes(root.view).filter(text => !text.endsWith("×")), [], "Changes in the other style on " + root.view.currentSection);
+                    root.changes += root.sizes(root.view).length;
+                }
+                if (root.walk.length === pages.length) {
+                    ui.expect(root.changes >= 12, "Only " + root.changes + " changes were seen on all pages");
+                    daemon.setChangeStyle("percent");
+                    frame.width = 1090;
+                    return true;
+                }
                 root.view.navigate(pages[root.walk.length]);
                 ui.equal(root.view.currentSection, pages[root.walk.length], "Page");
                 root.walk = root.walk.concat(root.view.currentSection);

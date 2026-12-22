@@ -37,7 +37,7 @@ DListView {
     readonly property var buckets: period === "day" ? [] : Dates.chartBuckets(report)
     readonly property var trend: (report?.trend ?? []).map(entry => ({start: entry.start, end: entry.end, observed: entry.observed, value: entry.values?.[metric] ?? entry.values?.total ?? 0}))
     readonly property var columnWidths: ({
-        value: Theme.fontSizeMedium * 5, share: Theme.fontSizeMedium * 3.6, change: Theme.fontSizeMedium * 4.6,
+        value: Theme.fontSizeMedium * 5, share: Theme.fontSizeMedium * 3.6, change: Theme.fontSizeMedium * Comparison.CHANGE_ROOM,
         bar: width * 0.26, showsBar: width > Theme.fontSizeMedium * 40, showsChange: fair && !runningDay && width > Theme.fontSizeMedium * 28
     })
     signal appRequested(string appId)

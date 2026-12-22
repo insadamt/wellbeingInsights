@@ -47,12 +47,12 @@ TestCase {
         compare(total(short, {active: 5100, apps: {editor: 4000, browser: 1100}}), 5100, "until the count has caught up");
         compare(total({active: 100, apps: {editor: 100}}), 5137, "a new count adds up");
     }
-    function test_fullPeriodDelta() {
-        compare(Format.delta({seconds: -2700, percent: -75}), "−45m (−75.0%)");
-        compare(Format.delta({seconds: 600, percent: null}), "+10m");
-        compare(Format.delta({seconds: 3300, percent: 8.5}), "+55m (+8.5%)");
-        compare(Format.delta({seconds: -28, percent: null}), "−28s");
-        compare(Format.delta({seconds: null, percent: null}), "—");
+    function test_the_exact_difference_behind_a_change() {
+        compare(Format.deltaTime({seconds: -2700, percent: -75}), "−45m");
+        compare(Format.deltaTime({seconds: 3300, percent: 8.5}), "+55m");
+        compare(Format.deltaTime({seconds: -28, percent: null}), "−28s");
+        compare(Format.deltaTime({seconds: 12, percent: 50}, "switches"), "+12");
+        compare(Format.deltaTime({seconds: null, percent: null}), "—");
     }
 
     function test_calendarNavigation() {

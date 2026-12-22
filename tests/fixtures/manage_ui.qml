@@ -36,7 +36,8 @@ ShellRoot {
         property var controller: null
         signal pluginDataChanged(string pluginId)
         function loadPluginData(id, key, fallback) { return fallback; }
-        function savePluginData(id, key, value) {}
+        // The badges read their style from DMS's store, which is where the real service puts every setting.
+        function savePluginData(id, key, value) { SettingsData.setPluginSetting(id, key, value); }
         function setGlobalVar(id, name, value) { controller = value; }
         function getGlobalVar(id, name, fallback) { return controller ?? fallback; }
     }
@@ -217,6 +218,12 @@ ShellRoot {
                 ui.choose("keyboardRefreshInterval", "30");
                 ui.equal(daemon.keyboardInterval, 30, "Interval");
             }],
+            ["changes read as the chosen style at once", () => {
+                const row = ui.named("settingsChanges"), labels = () => ui.all("digitalActivityChange", row).map(badge => badge.label);
+                ui.equal(labels(), ["45%", "20%"], "Percentages");
+                ui.named("changeStyle", row).chosen("multiple");
+                ui.equal([daemon.changeStyle, labels()], ["multiple", ["1.45×", "0.80×"]], "Multipliers");
+            }],
             ["the archive names its size and age", () => ui.shows("since ") ? undefined : false],
             ["export asks for its days, then writes the file", () => {
                 if (ui.shows("Saved: ", ui.named("digitalActivitySettings"))) return true;
@@ -261,12 +268,13 @@ ShellRoot {
                 ui.expect(!form.loses, "The button warns although nothing is lost");
                 // Changed after the backup was saved; the restore must bring them back.
                 daemon.setKeyboardInterval(5);
+                daemon.setChangeStyle("percent");
                 SettingsData.set("dashOptions", {media: {animatedArt: false}});
                 ui.click("archiveConfirm");
             }],
             ["the restore brings back the settings and leaves DMS's own alone", () => {
                 if (!ui.texts(ui.named("digitalActivitySettings")).includes("Restored")) return false;
-                ui.equal(daemon.keyboardInterval, 30, "Interval");
+                ui.equal([daemon.keyboardInterval, daemon.changeStyle], [30, "multiple"], "Interval and style of changes");
                 ui.equal([SettingsData.dashOptions[root.tiles]?.widgets[0].id, SettingsData.dashOptions[root.tiles]?.panelRows, SettingsData.dashOptions.media.animatedArt], ["topApps", 4, false], "Tiles");
             }],
             ["undo offers the archive from before the restore, and leaving it changes nothing", () => {

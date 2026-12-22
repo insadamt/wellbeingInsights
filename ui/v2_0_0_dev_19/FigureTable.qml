@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import "Comparison.js" as Comparison
 import "Ink.js" as Ink
 
 Grid {
@@ -43,7 +44,7 @@ Grid {
                 id: change
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: root.fair ? Theme.fontSizeMedium * 4.2 : 0
+                width: root.fair ? Theme.fontSizeMedium * Comparison.CHANGE_ROOM : 0
                 height: mark.height
                 Change { id: mark; anchors.right: parent.right; visible: known && root.fair; delta: line.figure.delta ?? null; exact: line.figure.exact ?? "" }
             }

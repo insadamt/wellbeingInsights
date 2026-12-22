@@ -145,6 +145,36 @@ Column {
         }
     }
 
+    // ===== Appearance =====
+    Column {
+        width: parent.width
+        spacing: Theme.spacingXS
+        SectionTitle { width: parent.width; title: root.tr("Appearance") }
+        SettingRow {
+            id: changes
+            readonly property bool roomy: width > Theme.fontSizeMedium * 36
+            objectName: "settingsChanges"
+            last: true
+            text: root.tr("Show changes as")
+            iconName: "trending_up"
+            // One change of each kind, as every badge will show it.
+            Row {
+                visible: changes.roomy
+                anchors.verticalCenter: parent.verticalCenter
+                rightPadding: Theme.spacingM
+                spacing: Theme.spacingM
+                Change { focusPolicy: Qt.NoFocus; delta: ({seconds: 1, percent: 45}) }
+                Change { focusPolicy: Qt.NoFocus; delta: ({seconds: -1, percent: -20}) }
+            }
+            SegmentedControl {
+                objectName: "changeStyle"
+                options: [{value: "percent", label: changes.roomy ? root.tr("Percentage") : "%", tip: root.tr("Percentage")}, {value: "multiple", label: changes.roomy ? root.tr("Multiplier") : "×", tip: root.tr("Multiplier")}]
+                value: root.controller?.changeStyle ?? "percent"
+                onChosen: value => root.controller.setChangeStyle(value)
+            }
+        }
+    }
+
     // ===== Archive =====
     Column {
         width: parent.width

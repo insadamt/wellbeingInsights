@@ -54,14 +54,22 @@ TestCase {
         compare(Comparison.ghostName(tr, {kind: "week", anchor: "2026-11-05"}, today, 1), "Week before");
         compare(Comparison.ghostName(tr, {kind: "all"}, today, 1), "");
     }
-    function test_large_growth_reads_as_a_multiple() {
-        const locale = Qt.locale("en_US");
-        compare(Comparison.changeSize({percent: 41.6}, locale), "42%");
-        compare(Comparison.changeSize({percent: -4.25}, locale), "4.3%");
-        compare(Comparison.changeSize({percent: 470}, locale), "5.7×");
-        compare(Comparison.changeSize({percent: 9800}, locale), "99×");
-        compare(Comparison.changeSize({percent: 94100}, locale), "> 99×");
-        compare(Comparison.changeSize({percent: null}, locale), "");
+    function test_a_change_reads_as_a_percentage() {
+        const locale = Qt.locale("en_US"), size = percent => Comparison.changeSize({percent: percent}, locale, "percent");
+        compare([size(41.6), size(-4.25), size(9.96), size(-100), size(463.4), size(1240)], ["42%", "4.3%", "10%", "100%", "463%", "1,240%"]);
+        compare([size(9999), size(94100)], ["9,999%", "> 9,999%"], "past this the earlier figure was next to nothing");
+        compare(Comparison.changeSize({percent: 41.6}, locale), "42%", "a percentage unless something else was chosen");
+        compare([size(null), Comparison.changeSize(null, locale, "percent")], ["", ""]);
+        compare([Comparison.unchanged({percent: 0.04}, "percent"), Comparison.unchanged({percent: -0.05}, "percent")], [true, false]);
+    }
+    function test_a_change_reads_as_a_multiplier() {
+        const locale = Qt.locale("en_US"), size = percent => Comparison.changeSize({percent: percent}, locale, "multiple");
+        compare([size(8), size(45), size(99.4), size(99.6), size(463.4), size(894), size(896), size(1240)], ["1.08×", "1.45×", "1.99×", "2.0×", "5.6×", "9.9×", "10×", "13×"]);
+        compare([size(-20), size(-45), size(-99.5), size(-99.6), size(-100)], ["0.80×", "0.55×", "0.01×", "< 0.01×", "0×"], "what is left of the earlier figure");
+        compare([size(9800), size(94100)], ["99×", "> 99×"]);
+        compare(size(null), "");
+        compare([Comparison.unchanged({percent: 0.4}, "multiple"), Comparison.unchanged({percent: -0.5}, "multiple")], [true, false], "nothing reads 1.00×");
+        compare(Comparison.changeSize({percent: 45}, Qt.locale("de_DE"), "multiple"), "1,45×");
     }
 
     function test_iconThatWouldVanish() {
