@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
+import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
 
 Item {
@@ -46,6 +47,31 @@ Item {
         color: Theme.withAlpha(Theme.surfaceText, 0.075)
         Accessible.role: Accessible.PageTabList
 
+        Rectangle {
+            id: indicator
+            objectName: "digitalActivityTabIndicator"
+            readonly property int selected: root.areas.findIndex(entry => entry.area === root.area)
+            readonly property Item tab: selected >= 0 && buttons.count > selected ? buttons.itemAt(selected) : null
+            visible: !!tab
+            x: segments.x + (tab?.x ?? 0)
+            y: segments.y
+            width: tab?.width ?? 0
+            height: root.segmentHeight
+            radius: Math.max(0, tabs.radius - Theme.spacingXS)
+            color: Theme.withAlpha(Theme.primary, 0.16)
+            border.width: Theme.outlineWidth
+            border.color: Theme.withAlpha(Theme.primary, 0.28)
+            readonly property bool canSlide: visible && !DCommon.Style.reduceMotion
+            Behavior on x {
+                enabled: indicator.canSlide
+                NumberAnimation { duration: Theme.mediumDuration; easing.type: Easing.OutCubic }
+            }
+            Behavior on width {
+                enabled: indicator.canSlide
+                NumberAnimation { duration: Theme.mediumDuration; easing.type: Easing.OutCubic }
+            }
+        }
+
         Row {
             id: segments
             anchors.fill: parent
@@ -70,9 +96,9 @@ Item {
                     radius: Math.max(0, tabs.radius - Theme.spacingXS)
                     iconName: modelData.icon
                     text: root.iconOnly ? "" : modelData.label.text
-                    variant: selected ? "tonal" : "text"
-                    backgroundColor: selected ? Theme.withAlpha(Theme.surfaceText, 0.14) : "transparent"
-                    textColor: selected ? Theme.surfaceText : Theme.withAlpha(Theme.surfaceText, 0.62)
+                    variant: "text"
+                    backgroundColor: "transparent"
+                    textColor: selected ? Theme.primary : Theme.withAlpha(Theme.surfaceText, 0.62)
                     tooltipText: root.iconOnly ? modelData.label.text : ""
                     Accessible.role: Accessible.PageTab
                     Accessible.name: modelData.label.text

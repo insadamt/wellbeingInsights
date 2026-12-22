@@ -64,7 +64,7 @@ Column {
                 .concat(root.period === "all" ? [] : [{label: root.tr("Change"), width: 5.5, priority: 2}])
                 .concat([{label: root.tr("Responses"), width: 6.5, priority: 1}, {label: root.tr("Share"), width: 4.5, priority: 3}])
             rows: root.detail ? [] : root.ranked.map(entry => Object.assign({}, entry, {
-                objectName: "aiModelRow", icon: Ai.agentIcon(entry.provider),
+                objectName: "aiModelRow", logo: entry.provider === "codex" ? "assets/codex.png" : entry.provider === "claude" ? "assets/claude.svg" : "", icon: Ai.agentIcon(entry.provider),
                 flag: entry.responses_derived ? {icon: "calculate", tip: root.tr("Includes calculated from older logs")} : undefined,
                 tones: root.period === "all" || !(entry.delta_tokens?.seconds) ? {} : {2: entry.delta_tokens.seconds < 0 ? "decrease" : "increase"},
                 cells: [entry.model, Ai.tokens(entry.tokens.total)]

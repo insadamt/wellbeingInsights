@@ -180,8 +180,18 @@ Column {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     spacing: Theme.spacingS
+                    Image {
+                        visible: (line.modelData.logo ?? "") !== ""
+                        source: line.modelData.logo ?? ""
+                        Layout.preferredWidth: Theme.iconSizeSmall
+                        Layout.preferredHeight: Theme.iconSizeSmall
+                        fillMode: Image.PreserveAspectFit
+                        sourceSize.width: 64
+                        sourceSize.height: 64
+                        Accessible.ignored: true
+                    }
                     DIcon {
-                        visible: (line.modelData.icon ?? "") !== ""
+                        visible: (line.modelData.logo ?? "") === "" && (line.modelData.icon ?? "") !== ""
                         name: line.modelData.icon ?? ""
                         size: Theme.iconSizeSmall
                         color: line.modelData.muted ? Theme.withAlpha(Theme.surfaceText, 0.62) : Theme.surfaceText

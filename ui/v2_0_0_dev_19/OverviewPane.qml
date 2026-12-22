@@ -60,12 +60,6 @@ DListView {
         spacing: Theme.spacingM
         bottomPadding: root.count > 0 ? Theme.spacingS : 0
         opacity: transition.contentOpacity
-        Row {
-            visible: root.searching
-            spacing: Theme.spacingS
-            DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && root.searching }
-            StyledText { text: root.filtering ? I18n.trFor("wellbeingInsights", "Searching…") : I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.withAlpha(Theme.surfaceText, 0.62) }
-        }
         InsightsSummary { width: parent.width; report: root.shown; period: root.selectionKind; selectedMetric: root.metric; loading: root.loading }
         Loader {
             readonly property bool hasChart: root.selectionKind !== "day" && !!root.shown && root.shown.period !== "day"
@@ -95,7 +89,18 @@ DListView {
                 anchors.verticalCenter: listHeaderBar.wideBar ? parent.verticalCenter : undefined
                 anchors.top: listHeaderBar.wideBar ? undefined : parent.top
                 spacing: Theme.spacingS
-                DIcon { name: "apps"; size: Theme.iconSizeMedium; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter }
+                Item {
+                    width: Theme.iconSizeMedium
+                    height: width
+                    anchors.verticalCenter: parent.verticalCenter
+                    DIcon { visible: !root.searching; name: "apps"; size: parent.width; color: Theme.primary }
+                    DSpinner {
+                        anchors.fill: parent
+                        running: root.live && root.searching
+                        visible: running
+                        Accessible.name: root.filtering ? I18n.trFor("wellbeingInsights", "Searching…") : I18n.trFor("wellbeingInsights", "Loading statistics…")
+                    }
+                }
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.filtering ? I18n.trFor("wellbeingInsights", "Matching apps") : I18n.trFor("wellbeingInsights", root.shown?.metric && root.shown.metric !== "screen_time" ? "Apps" : "App usage")
@@ -103,7 +108,7 @@ DListView {
                     font.weight: Theme.fontWeightMedium
                 }
                 Rectangle {
-                    visible: cache.total > 0
+                    visible: !root.searching && cache.total > 0
                     anchors.verticalCenter: parent.verticalCenter
                     width: countText.implicitWidth + Theme.spacingS * 2
                     height: countText.implicitHeight + 4
@@ -130,16 +135,41 @@ DListView {
                 Component.onCompleted: searchViewport.slot = fieldSlot
             }
         }
-        StyledText {
+        Column {
             width: parent.width
             visible: !root.searching && (cache.searchFailed || cache.total === 0)
-            text: cache.searchFailed ? I18n.trFor("wellbeingInsights", "Search failed. Press Enter to retry.")
-                : root.filtering ? I18n.trFor("wellbeingInsights", "No matching apps in this period")
-                : root.shown?.metric && root.shown.metric !== "screen_time"
-                ? I18n.trFor("wellbeingInsights", root.shown.current.observed_days ? "No activity recorded" : "No tracking data for this period")
-                : I18n.trFor("wellbeingInsights", "No app usage recorded")
-            color: Theme.withAlpha(Theme.surfaceText, 0.62)
-            wrapMode: Text.WordWrap
+            spacing: Theme.spacingS
+            topPadding: Theme.spacingM
+            DIcon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                name: cache.searchFailed ? "error_outline" : root.filtering ? "search_off" : "query_stats"
+                size: Theme.iconSizeLarge
+                color: cache.searchFailed ? Theme.error : Theme.surfaceVariantText
+            }
+            StyledText {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: cache.searchFailed ? I18n.trFor("wellbeingInsights", "Search failed. Press Enter to retry.")
+                    : root.filtering ? I18n.trFor("wellbeingInsights", "No matching apps in this period")
+                    : root.shown?.metric && root.shown.metric !== "screen_time"
+                    ? I18n.trFor("wellbeingInsights", root.shown.current.observed_days ? "No activity recorded" : "No tracking data for this period")
+                    : I18n.trFor("wellbeingInsights", "No app usage recorded")
+                color: Theme.surfaceVariantText
+                wrapMode: Text.WordWrap
+            }
+            DButton {
+                anchors.horizontalCenter: parent.horizontalCenter
+                objectName: "wellbeingSearchRecovery"
+                visible: root.filtering
+                text: cache.searchFailed ? I18n.trFor("wellbeingInsights", "Retry") : I18n.trFor("wellbeingInsights", "Clear search")
+                variant: "tonal"
+                buttonHeight: Theme.buttonHeightXS
+                onClicked: {
+                    root.focusSearch();
+                    if (cache.searchFailed) cache.reset();
+                    else root.searchField.clear();
+                }
+            }
         }
     }
     // A ListView can focus its current delegate when the search model changes. Keep the editor

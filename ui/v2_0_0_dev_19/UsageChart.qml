@@ -63,6 +63,30 @@ DCard {
     onFillColorChanged: repaint()
     onLiveChanged: { if (!live) { highlightedIndex = -1; targetPoint = null; animateMovement = false; } else repaint(); }
 
+    // Reveal the cached surface once per time range, without repainting on each frame.
+    readonly property string rangeKey: live && recordedPoints > 0
+        ? [period, metric, buckets[0].date, buckets[buckets.length - 1].date].join("/") : ""
+    property real revealProgress: 1
+    readonly property bool canReveal: rangeKey !== "" && !DCommon.Style.reduceMotion
+    function finishReveal() {
+        reveal.stop();
+        revealProgress = 1;
+    }
+    onRangeKeyChanged: {
+        finishReveal();
+        if (canReveal) reveal.restart();
+    }
+    onCanRevealChanged: if (!canReveal) finishReveal()
+    NumberAnimation {
+        id: reveal
+        target: root
+        property: "revealProgress"
+        from: 0
+        to: 1
+        duration: Theme.mediumDuration + Theme.shortDuration
+        easing.type: Easing.OutCubic
+    }
+
     Behavior on animatedX {
         enabled: root.animateMovement && root.live && !DCommon.Style.reduceMotion
         NumberAnimation { duration: Theme.shortDuration + Theme.shorterDuration; easing.type: Easing.OutCubic }
@@ -84,6 +108,7 @@ DCard {
     function measurement(value) { return measurementFormatter ? measurementFormatter(value) : Format.measurement(value, metric); }
     function repaint() { if (live && canvas) canvas.requestPaint(); }
     function inspectAt(x) {
+        finishReveal();
         const point = Curve.inspect(lines, x, curves);
         animateMovement = !!targetPoint && !!point && targetPoint.group === point.group;
         targetPoint = point;
@@ -181,10 +206,17 @@ DCard {
                             color: Theme.withAlpha(Theme.outline, index === 2 ? 0.3 : 0.16)
                         }
                     }
+                    Item {
+                        id: revealMask
+                        x: plot.contentX
+                        width: plot.width * root.revealProgress
+                        height: root.plotHeight
+                        clip: root.revealProgress < 1
+                    }
                     Canvas {
                         id: canvas
+                        parent: revealMask
                         objectName: "wellbeingChartSurface"
-                        x: plot.contentX
                         width: Math.max(1, plot.width) * root.renderScale
                         height: root.plotHeight * root.renderScale
                         scale: 1 / root.renderScale

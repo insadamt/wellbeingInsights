@@ -46,7 +46,7 @@ Column {
                     agent.tokens_derived?.total ? Ai.tokens(agent.tokens_derived.total) + " " + root.tr("tokens") : ""].filter(part => part);
                 const first = root.report?.coverage?.[agent.id]?.first_day ?? "";
                 return {
-                    objectName: "aiAgentCard", provider: agent.id, icon: Ai.agentIcon(agent.id), muted: agent.tokens.total === 0,
+                    objectName: "aiAgentCard", provider: agent.id, logo: agent.id === "codex" ? "assets/codex.png" : agent.id === "claude" ? "assets/claude.svg" : "", icon: Ai.agentIcon(agent.id), muted: agent.tokens.total === 0,
                     flag: agent.id === "claude" ? {icon: "info", objectName: "aiClaudeLimits",
                               tip: root.tr("Claude Code logs omit background requests, and interrupted replies keep only their partial output.")
                                    + (calculated.length ? "\n" + root.tr("Calculated from older logs") + ": " + calculated.join(" · ") : "")}
@@ -156,7 +156,7 @@ Column {
                         diagnostics.malformed_lines ? root.tr("Damaged lines") + " " + Ai.count(diagnostics.malformed_lines) : ""
                     ].filter(part => part);
                     return {
-                        objectName: "aiImportSource", icon: Ai.agentIcon(source.id),
+                        objectName: "aiImportSource", logo: source.id === "codex" ? "assets/codex.png" : source.id === "claude" ? "assets/claude.svg" : "", icon: Ai.agentIcon(source.id),
                         flag: notes.length ? {icon: "warning", tip: notes.join("\n")} : undefined,
                         cells: [Ai.agentName(source.id), Ai.count(files.imported ?? 0), Ai.count(source.records),
                                 source.derived ? Ai.count(source.derived) : "—",

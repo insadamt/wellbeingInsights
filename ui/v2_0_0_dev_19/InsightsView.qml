@@ -170,6 +170,7 @@ DashTabComponent {
     function clearApp() { activeAppId = ""; detailSourceId = ""; detailReport = null; }
     function closeApp() {
         detailsOpen = false;
+        overviewMotion.enter();
         detailToken = "";
         detailLoading = false;
         if (overview.currentItem) overview.currentItem.forceActiveFocus();
@@ -387,7 +388,7 @@ DashTabComponent {
                     visible: !root.detailsOpen
                     onAppRequested: appId => root.openApp(appId)
                     transform: Translate { x: overviewMotion.offset }
-                    PageMotion { id: overviewMotion; target: overview; shown: root.live && root.currentSection === "insights" && !root.detailsOpen; direction: -1 }
+                    PageMotion { id: overviewMotion; target: overview; shown: root.live && root.currentSection === "insights" && !root.detailsOpen; automatic: false; direction: -1 }
                     onPeriodRequested: next => root.select(next)
                 }
                 Loader {

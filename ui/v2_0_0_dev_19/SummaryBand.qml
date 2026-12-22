@@ -37,9 +37,9 @@ DCard {
     objectName: "digitalActivitySummaryBand"
     pad: Theme.spacingL
     radius: Theme.cornerRadius
-    color: Theme.surfaceContainerHigh
+    color: Qt.tint(Theme.surfaceContainerHigh, Theme.withAlpha(Theme.primary, 0.075))
     border.width: Theme.outlineWidth
-    border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
+    border.color: Theme.withAlpha(Theme.primary, 0.24)
     implicitHeight: content.implicitHeight + pad * 2
     Accessible.role: Accessible.Grouping
     Accessible.name: leadLabel + ", " + leadValue + (comparisonText ? ", " + comparisonText : "")
@@ -75,7 +75,7 @@ DCard {
                             anchors.verticalCenter: parent.verticalCenter
                             name: root.leadIcon
                             size: Theme.iconSizeSmall
-                            color: Theme.withAlpha(Theme.surfaceText, 0.62)
+                            color: Theme.primary
                         }
                         StyledText {
                             anchors.verticalCenter: parent.verticalCenter
@@ -100,7 +100,7 @@ DCard {
                     text: root.loading && root.leadValue === "—" ? "…" : root.leadValue
                     font.pixelSize: Theme.fontSizeDisplay * 1.25
                     font.weight: Theme.fontWeightMedium
-                    color: Theme.surfaceText
+                    color: Theme.primary
                     minimumPixelSize: Theme.fontSizeXLarge
                     fontSizeMode: Text.HorizontalFit
                     elide: Text.ElideRight

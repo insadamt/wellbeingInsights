@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
+import qs.DCommon.Common as DCommon
 import qs.Services
 import qs.DCommon.Widgets
 import "Presentation.js" as Format
@@ -25,6 +26,9 @@ DListItem {
         + (omitComparison || app.delta?.seconds == null ? "" : ". " + Format.delta(app.delta, metric))
     height: body.implicitHeight + Theme.spacingS * 2 + Theme.spacingXS * 2
     surfaceColor: Theme.withAlpha(Theme.surfaceText, 0.055)
+
+    readonly property bool engaged: enabled && (isHovered || activeFocus)
+    readonly property bool animateFeedback: visible && !DCommon.Style.reduceMotion
 
     component ChangePill: DeltaBadge {
         plain: true
@@ -87,10 +91,11 @@ DListItem {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(0, parent.width - shareLabel.width - Theme.spacingS)
-                    height: Math.max(3, Theme.outlineWidth * 3)
+                    height: Math.max(5, Theme.outlineWidth * 4)
                     radius: height / 2
                     color: Theme.withAlpha(Theme.outline, 0.24)
                     Rectangle {
+                        anchors.right: I18n.isRtl ? parent.right : undefined
                         width: parent.width * root.shareRatio
                         height: parent.height
                         radius: parent.radius
@@ -114,7 +119,14 @@ DListItem {
             anchors.verticalCenter: parent.verticalCenter
             name: I18n.isRtl ? "chevron_left" : "chevron_right"
             size: Theme.iconSizeSmall
-            color: root.supportingContentColor
+            color: root.engaged ? root.contentColor : root.supportingContentColor
+            transform: Translate {
+                x: root.engaged ? (I18n.isRtl ? -1 : 1) * Theme.spacingXS : 0
+                Behavior on x {
+                    enabled: root.animateFeedback
+                    NumberAnimation { duration: Theme.shortDuration; easing.type: Easing.OutCubic }
+                }
+            }
         }
     }
 }
