@@ -28,7 +28,8 @@ FocusScope {
     // {page, from, label} while a page was opened from another one and Back should return there.
     property var trail: null
     readonly property bool compact: width < Theme.fontSizeMedium * 58
-    readonly property Page page: { hosts.count; const host = hostAt(currentSection); return host?.item as Page ?? null; }
+    // Follows `built` because a repeater announces its count before its items can be found.
+    readonly property Page page: { hosts.built; return hostAt(currentSection)?.item as Page ?? null; }
     readonly property bool returning: trail !== null && trail.page === currentSection
     readonly property string backDestination: returning ? trail.label : page?.backLabel ?? ""
     readonly property real headerHeight: Theme.buttonHeightXS + Theme.windowInset * 2
@@ -233,6 +234,8 @@ FocusScope {
             anchors.bottom: parent.bottom
             Repeater {
                 id: hosts
+                property int built: 0
+                onItemAdded: built++
                 model: [
                     {name: "overview", type: overviewPage}, {name: "insights", type: screenTimePage}, {name: "apps", type: appsPage},
                     {name: "keyboard", type: keyboardPage}, {name: "pointing", type: pointingPage}, {name: "screens", type: screensPage},

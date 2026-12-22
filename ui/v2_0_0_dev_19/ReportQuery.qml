@@ -1,5 +1,6 @@
 // One guarded report request. Changing the request asks again; the last answer stays on screen until the new one
-// arrives, and an answer to an older question is dropped. Depends on the daemon's request functions and results.
+// arrives, and an answer to an older question is dropped. A page opened again starts with the answer its question got
+// last time, so it never starts empty. Depends on the daemon's request functions, results and answers.
 import QtQuick
 
 Item {
@@ -21,6 +22,7 @@ Item {
     property string token: ""
     property int serial: 0
     property bool queued: false
+    property string asked: ""
     readonly property string question: request ? JSON.stringify(request) : ""
 
     onQuestionChanged: Qt.callLater(ask)
@@ -29,12 +31,19 @@ Item {
 
     function ask() {
         if (!live || !controller || !request) return;
+        recall();
         token = key + ":" + Date.now() + ":" + (++serial);
+        asked = question;
         loading = true;
         const next = Object.assign({}, request, {request_token: token});
         if (entry === "query") controller.requestQuery(next, key);
         else if (entry === "app") controller.requestAppQuery(request.app_id, next, key);
         else controller.requestOperation(next, key);
+    }
+    // Emptying the archive empties the daemon's results, and with them every answer kept here.
+    function recall() {
+        const last = controller.answers?.[key];
+        if (report === null && last?.question === question && controller.results?.[key] === last.report) report = last.report;
     }
     // Background refresh; the pace keeps a busy source from starting a helper every second.
     function refresh() {
@@ -61,6 +70,7 @@ Item {
             root.error = "";
             root.loading = false;
             root.report = next;
+            if (root.controller.answers) root.controller.answers[root.key] = {question: root.asked, report: next};
         }
         function onActionFailed(operation, message, failed) {
             if (failed !== "" && failed === root.token) { root.loading = false; root.error = message; }

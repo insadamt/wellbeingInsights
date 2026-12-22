@@ -1,0 +1,236 @@
+// Everything that changes saved data, through its sheets: combining and separating apps, adding, renaming, combining
+// and deleting devices, tracking settings, export, backup, restore and deletion. Works on the throwaway archive that
+// check_startup_ui.py seeds. Depends on UiSteps.qml.
+import QtQuick
+import Quickshell
+import qs.Common
+import qs.DCommon.Common
+import "Plugin" as Plugin
+
+ShellRoot {
+    id: root
+    readonly property var view: ui.matching(daemon.independentWindow?.contentItem ?? null, item => typeof item.queryKey === "string")[0] ?? null
+    readonly property var page: view?.page ?? null
+    readonly property string folder: Quickshell.env("XDG_STATE_HOME")
+    property string mouse: ""
+    function settled() { return !daemon.busy && daemon.pending.length === 0; }
+    function devices(kind) { return root.page.catalog.devices.filter(device => device.kind === kind); }
+    // While the list is rebuilt its old rows are still there for a moment, so a row counts once it is the only one.
+    function row(name) {
+        const rows = ui.all("digitalActivitySavedDevice");
+        return settled() && rows.length === page.catalog.devices.length ? rows.find(item => item.device.name === name) ?? null : null;
+    }
+    // A sheet that is open, sliding in or out; steps act on it only once it is `opened`. Popups are not items, so it is
+    // reached through its page.
+    function open(name) { return ui.sheets(root.view).find(item => item.objectName === name && item.visible) ?? null; }
+    function accept(path) {
+        const dialog = ui.anywhere(root.view, item => item.browserType === "wellbeingArchive");
+        if (!dialog?.opened) return false;
+        dialog.accepted([path]);
+        return true;
+    }
+
+    QtObject {
+        id: service
+        property var controller: null
+        signal pluginDataChanged(string pluginId)
+        function loadPluginData(id, key, fallback) { return fallback; }
+        function savePluginData(id, key, value) {}
+        function setGlobalVar(id, name, value) { controller = value; }
+        function getGlobalVar(id, name, fallback) { return controller ?? fallback; }
+    }
+    Plugin.InsightsDaemon { id: daemon; pluginId: "wellbeingInsights"; pluginService: service }
+    Component.onCompleted: { Style.theme = Theme; Style.settings = SettingsData; daemon.openWindow("", "apps"); }
+
+    UiSteps {
+        id: ui
+        check: "MANAGE_UI"
+        scope: root.view?.Window.window?.contentItem ?? null
+        onFinished: passed => Qt.exit(passed ? 0 : 1)
+        steps: [
+            // ===== Apps =====
+            ["the catalog lists every app with its use", () => {
+                // The probable duplicate is announced on its own view.
+                if (root.view?.currentSection !== "apps" || !ui.shows("160 apps") || !ui.shows("Duplicates 1")) return false;
+                ui.expect(ui.shows("20s"), "Total time is missing");
+            }],
+            ["selecting apps needs two, and Escape leaves the selection", () => {
+                if (!root.page.selecting) { ui.click("wellbeingStartSelection"); return false; }
+                const rows = ui.matching(ui.named("wellbeingAppManager"), item => item.selecting === true && item.app !== undefined);
+                if (rows.length < 2) return false;
+                if (root.page.chosen.length === 0) { ui.click(rows[0]); ui.expect(!ui.named("wellbeingReviewSelection").enabled, "One app can already be combined"); ui.click(rows[1]); }
+                ui.expect(ui.named("wellbeingReviewSelection").enabled, "Two apps cannot be combined");
+                ui.press(Qt.Key_Escape);
+                ui.equal([root.page.selecting, root.page.chosen.length], [false, 0], "Selection after Escape");
+            }],
+            ["a suggested pair opens the combining sheet with its result", () => {
+                if (root.page.view !== "duplicates") { root.page.view = "duplicates"; return false; }
+                const button = ui.named("wellbeingReviewSuggestion"), form = root.open("wellbeingCombineSheet");
+                if (!form) { if (button && root.settled()) ui.click(button); return false; }
+                if (!form.opened) return false;
+                if (form.apps.length !== 2) return false;
+                ui.equal(ui.named("wellbeingMergeName").text, "Test Editor", "Suggested name");
+                ui.equal(form.icons.length, 2, "Icons to choose from");
+                ui.expect(ui.shows("40s"), "The combined total is missing: " + ui.texts(ui.named("wellbeingMergeName").parent));
+                form.iconId = form.icons[1].canonical_id;
+                ui.named("wellbeingMergeName").text = "My tools";
+                ui.click("wellbeingConfirmMerge");
+            }],
+            ["the pair counts as one app afterwards", () => {
+                if (root.page.groups.length !== 1 || !root.settled()) return false;
+                ui.expect(!root.open("wellbeingCombineSheet"), "The sheet stayed open");
+                ui.equal([root.page.groups[0].app.name, root.page.groups[0].members.length], ["My tools", 2], "Combined app");
+                ui.equal(root.page.pairs.length, 0, "Suggestions left");
+                root.page.view = "combined";
+            }],
+            ["a combined app is renamed in its sheet", () => {
+                const form = root.open("wellbeingGroupEditor");
+                if (root.page.groups[0]?.app.name === "Editors") return !form && root.settled();
+                if (!form) { if (ui.named("wellbeingMergedGroup")) ui.once("open group", () => ui.click("wellbeingMergedGroup")); return false; }
+                if (!form.opened) return false;
+                ui.once("rename app", () => {
+                    ui.expect(!ui.named("wellbeingSaveGroup").enabled, "Save is on although nothing changed");
+                    ui.named("wellbeingGroupName").text = "Editors";
+                    ui.click("wellbeingSaveGroup");
+                });
+                return false;
+            }],
+            ["Escape steps back out of a nested step before it closes the sheet", () => {
+                const form = root.open("wellbeingGroupEditor");
+                if (!form) { ui.click("wellbeingMergedGroup"); return false; }
+                if (!form.opened) return false;
+                form.leaving = form.group.members[1];
+                ui.press(Qt.Key_Escape);
+                ui.expect(form.visible && form.leaving === null, "Escape did not return to the group");
+                form.leaving = form.group.members[1];
+                ui.click("wellbeingSaveGroup");
+            }],
+            ["separating a member restores both apps", () => {
+                if (root.page.groups.length !== 0 || !root.settled()) return false;
+                root.page.view = "all";
+                return ui.shows("160 apps");
+            }],
+            // ===== Devices =====
+            ["saved devices are grouped, and new hardware is announced", () => {
+                if (root.view.currentSection !== "manageDevices") { ui.click("digitalActivityPage_manageDevices"); return false; }
+                if (!root.page.catalog.devices.length) return false;
+                ui.equal(["keyboard", "mouse", "touchpad"].map(kind => root.devices(kind).length), [1, 1, 1], "Saved devices");
+                ui.expect(ui.shows("2 new"), "Detected hardware is not announced: " + ui.named("digitalActivityAddDevice").text);
+                root.mouse = root.devices("mouse")[0].id;
+            }],
+            ["a detected device is added under its own name", () => {
+                const form = root.open("digitalActivityDeviceSheet");
+                if (root.devices("mouse").length === 2) return !form;
+                if (!form) { ui.once("open add", () => ui.click("digitalActivityAddDevice")); return false; }
+                if (!form.opened) return false;
+                ui.once("add device", () => {
+                    ui.expect(!ui.named("digitalActivityDeviceConfirm").enabled, "Add is on before a device is chosen");
+                    ui.click(ui.all("digitalActivityDetection").find(item => item.text === "Spare receiver"));
+                    ui.named("digitalActivityDeviceName").text = "Travel mouse";
+                    ui.click("digitalActivityDeviceConfirm");
+                });
+                return false;
+            }],
+            ["a rename is saved with Enter", () => {
+                if (root.devices("mouse").some(device => device.name === "Desk mouse")) return !root.open("digitalActivityDeviceSheet");
+                const form = root.open("digitalActivityDeviceSheet");
+                if (!form) { if (root.row("Fixture USB mouse")) ui.once("open mouse", () => ui.click(root.row("Fixture USB mouse"))); return false; }
+                if (!form.opened) return false;
+                ui.once("rename device", () => {
+                    ui.named("digitalActivityDeviceName").text = "";
+                    ui.type(ui.named("digitalActivityDeviceName"), "Desk mouse");
+                    ui.press(Qt.Key_Return);
+                });
+                return false;
+            }],
+            ["two devices become one with two pieces of hardware", () => {
+                const form = root.open("digitalActivityDeviceSheet"), saved = root.page.catalog.devices.find(device => device.id === root.mouse || device.name === "Desk mouse");
+                if (root.devices("mouse").length === 1) { ui.equal(saved.identities.length, 2, "Linked hardware"); return form?.step === "edit"; }
+                if (!form) { if (root.row("Desk mouse")) ui.once("open desk mouse", () => ui.click(root.row("Desk mouse"))); return false; }
+                if (!form.opened) return false;
+                if (form.step === "edit") { ui.once("ask to combine", () => ui.click("digitalActivityDeviceMerge")); return false; }
+                ui.once("combine devices", () => { ui.click("digitalActivityMergeCandidate"); ui.click("digitalActivityDeviceConfirm"); });
+                return false;
+            }],
+            ["and separate again", () => {
+                const form = root.open("digitalActivityDeviceSheet");
+                if (root.devices("mouse").length === 2) { form?.close(); return true; }
+                ui.once("separate device", () => {
+                    form.hardwareId = form.device.identities.find(item => item.name === "Spare receiver").id;
+                    form.show("separate");
+                    ui.named("digitalActivityDeviceName").text = "Travel mouse";
+                    ui.click("digitalActivityDeviceConfirm");
+                });
+                return false;
+            }],
+            ["deleting asks first and can be left", () => {
+                const form = root.open("digitalActivityDeviceSheet");
+                if (root.devices("mouse").length === 1) return !form;
+                if (!form) { if (root.row("Travel mouse")) ui.once("open travel mouse", () => ui.click(root.row("Travel mouse"))); return false; }
+                if (!form.opened) return false;
+                ui.once("delete device", () => {
+                    ui.click("digitalActivityDeviceDelete");
+                    ui.expect(form.step === "delete" && form.device.name === "Travel mouse" && ui.shows("“Travel mouse”"), "The question does not name the device");
+                    ui.press(Qt.Key_Escape);
+                    ui.equal(form.step, "edit", "Step after Escape");
+                    ui.click("digitalActivityDeviceDelete");
+                    ui.click("digitalActivityDeviceConfirm");
+                });
+                return false;
+            }],
+            ["a device's activity opens with a way back to it", () => {
+                if (root.view.currentSection === "manageDevices") { if (root.row("Desk mouse")) ui.once("open activity", () => ui.click(ui.named("digitalActivityDeviceActivity", root.row("Desk mouse")))); return false; }
+                if (!root.page?.report?.metrics || root.page.report.metrics.clicks !== 108) return false;
+                ui.equal(root.view.backDestination, "Back to device", "Back target");
+                ui.expect(ui.named("digitalActivityMouseIllustration") && !ui.named("digitalActivityTrackpadIllustration"), "The drawing does not fit the device");
+                ui.press(Qt.Key_Escape);
+                ui.equal(root.view.currentSection, "manageDevices", "Page after Escape");
+            }],
+            // ===== Settings =====
+            ["settings switch tracking and its interval at once", () => {
+                if (root.view.currentSection !== "settings") { ui.click("digitalActivityPage_settings"); return false; }
+                const toggle = ui.named("deviceTrackingToggle");
+                if (!toggle || !root.settled()) return false;
+                toggle.toggled(false);
+                ui.equal(daemon.keyboardTracking, false, "Tracking after switching off");
+                ui.expect(ui.shows("Paused", ui.named("activityTrackingRow")), "The pause is not named");
+                toggle.toggled(true);
+                ui.choose("keyboardRefreshInterval", "30");
+                ui.equal(daemon.keyboardInterval, 30, "Interval");
+            }],
+            ["the archive names its size and age", () => ui.shows("since ") ? undefined : false],
+            ["export asks for its days, then writes the file", () => {
+                if (ui.shows("Saved: ", ui.named("digitalActivitySettings"))) return true;
+                const form = root.open("archiveExportSheet");
+                if (root.accept(root.folder + "/usage.csv")) return false;
+                if (!form && !ui.named("archiveExport").enabled) return false;
+                if (!form) { ui.click("archiveExport"); return false; }
+                if (!form.opened) return false;
+                if (form.selection.kind !== "day") { ui.click(ui.matching(ui.named("archiveExportPeriod"), item => item.modelData?.value === "day")[0]); return false; }
+                ui.click("archiveExportCsv");
+                return false;
+            }],
+            ["a backup is saved and can be restored after a question", () => {
+                const question = root.open("archiveConfirmation"), text = ui.texts(ui.named("digitalActivitySettings"));
+                if (text.some(line => line.startsWith("Restored."))) return true;
+                if (question) { ui.expect(ui.shows("backup.json"), "The question does not name the file"); ui.click("archiveConfirm"); return false; }
+                if (root.accept(root.folder + "/backup.json") || !root.settled()) return false;
+                ui.click(text.filter(line => line.startsWith("Saved: ")).length === 2 ? "archiveRestoreBackup" : "archiveSaveBackup");
+                return false;
+            }],
+            ["deleting everything needs its own confirmation", () => {
+                const question = root.open("archiveConfirmation");
+                if (ui.shows("Everything was deleted")) return root.settled();
+                if (!root.settled()) return false;
+                if (!question) { ui.named("archiveDelete").clicked(); return false; }
+                ui.expect(ui.shows("Save a backup first"), "No way to save first");
+                ui.click("archiveConfirm");
+                return false;
+            }],
+            ["the emptied archive leaves calm pages behind", () => {
+                root.view.navigate("manageDevices");
+                return ui.named("digitalActivityNoDevices") ? undefined : false;
+            }]
+        ]
+    }
+}

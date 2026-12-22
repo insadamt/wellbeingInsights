@@ -70,7 +70,7 @@ Card {
             Caption {
                 required property int index
                 x: bars.centerOf(index) - width / 2
-                anchors.bottom: parent.bottom
+                y: labels.height - height
                 text: Format.parseDate(root.days[index]?.date ?? "")?.toLocaleDateString(Qt.locale(), bars.slot < Theme.fontSizeMedium * 2.4 ? "d" : "ddd") ?? ""
                 color: Theme.withAlpha(root.contentColor, index === root.marked || index === root.days.length - 1 ? 1 : Ink.secondary)
             }

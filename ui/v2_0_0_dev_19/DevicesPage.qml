@@ -43,7 +43,7 @@ Page {
         function onDeviceSessionChanged() { query.refresh(); }
         function onArchiveChanged() { query.refresh(); }
     }
-    DeviceSheet { id: sheet; controller: root.controller; catalog: root.catalog }
+    DeviceSheet { id: sheet; controller: root.controller; catalog: root.catalog; onSaved: query.ask() }
 
     DFlickable {
         id: scroll

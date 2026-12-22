@@ -155,14 +155,14 @@ Column {
         topPadding: Theme.spacingS
         columns: width >= Theme.fontSizeMedium * 40 ? 2 : 1
         columnSpacing: Theme.spacingXL * 2
-        flow: Grid.TopToBottom
-        rows: Math.ceil(root.topKeys.length / columns)
+        readonly property int lines: Math.ceil(root.topKeys.length / columns)
         Repeater {
             model: root.topKeys.length
             Item {
                 id: line
                 required property int index
-                readonly property var key: root.topKeys[index] ?? ({code: 0, legend: "", count: 0})
+                // The order runs down the first column, then down the second.
+                readonly property var key: root.topKeys[index % ranking.columns * ranking.lines + Math.floor(index / ranking.columns)] ?? ({code: 0, legend: "", count: 0})
                 width: (ranking.width - (ranking.columns - 1) * ranking.columnSpacing) / ranking.columns
                 height: Theme.fontSizeMedium * 2.3
                 HoverHandler { onHoveredChanged: root.markedCode = hovered ? line.key.code : 0 }

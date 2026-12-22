@@ -1,4 +1,9 @@
-"""Check real startup/navigation offscreen; depends on qs and DMS/shared-widget source trees, never the live shell."""
+"""Walk through the app offscreen: startup, pages and period (startup_ui.qml), then everything that changes data (manage_ui.qml).
+
+Why: these are the paths a person takes, driven by real clicks and keys against the real daemon and helper.
+Every run works on its own seeded archive in a temporary folder, never on the live shell or its data.
+Depends on qs and the DMS and shared-widget source trees.
+"""
 import argparse
 import datetime as dt
 import json
@@ -82,7 +87,7 @@ def prepare_imports(root, plugin, dms, common):
     for name in ("DMSService.qml", "IdleService.qml", "SessionService.qml", "CompositorService.qml"):
         shutil.copy2(plugin / "tests/fixtures/qs/Services" / name, root / "Services" / name)
     shutil.copy2(plugin / "tests/fixtures/startup_ui.qml", root / "shell.qml")
-    shutil.copy2(plugin / "tests/fixtures/DeviceSetupChecks.js", root / "DeviceSetupChecks.js")
+    shutil.copy2(plugin / "tests/fixtures/UiSteps.qml", root / "UiSteps.qml")
     # Bind the isolated QML run to the fixture inventory without opening the host collector.
     write_file(root, "Plugin/helper/keyboard_client.py", """import json
 import sys
@@ -105,13 +110,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dms-source", type=Path, required=True, help="DMS quickshell source directory")
     parser.add_argument("--common-source", type=Path, required=True, help="Shared-widget source containing Common and DCommon")
+    parser.add_argument("--only", choices=("startup", "manage"), help="run one of the two walks")
     args = parser.parse_args()
+    for name in (args.only,) if args.only else ("startup", "manage"):
+        walk(args, name)
+
+
+def walk(args, name):
     plugin = Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(prefix="wellbeing-startup-") as folder:
         root = Path(folder)
         prepare_imports(root, plugin, args.dms_source, args.common_source)
-        for name in ("state", "cache", "config", "runtime"):
-            (root / name).mkdir(mode=0o700)
+        shutil.copyfile(plugin / f"tests/fixtures/{name}_ui.qml", root / "shell.qml")
+        for folder in ("state", "cache", "config", "runtime"):
+            (root / folder).mkdir(mode=0o700)
         screen = root / "screen.json"
         screen.write_text(json.dumps({"screens": [{"name": "fixture", "width": 1600, "height": 1000}]}))
         env = {**os.environ, "QT_QPA_PLATFORM": f"offscreen:configfile={screen}", "QSG_RHI_BACKEND": "software",
@@ -208,15 +220,19 @@ db.close()
                        text=True, capture_output=True, check=True)
         try:
             result = subprocess.run(["qs", "--no-color", "-p", str(root)], env=env,
-                                    text=True, capture_output=True, timeout=36)
+                                    text=True, capture_output=True, timeout=75)
         except subprocess.TimeoutExpired as error:
             logs = ((error.stdout or b"") + (error.stderr or b"")).decode(errors="replace")
-            raise RuntimeError(f"Startup UI check timed out:\n{logs}") from error
+            raise RuntimeError(f"The {name} walk timed out:\n{logs}") from error
         log = result.stdout + result.stderr
         plugin_logs = "\n".join(line for line in log.splitlines() if "@Plugin/" in line or "@shell.qml" in line)
-        if result.returncode or "STARTUP_UI_PASS" not in log or any(term in plugin_logs for term in ("TypeError", "ReferenceError", "Binding loop", "Cannot anchor", "Unable to assign", "Cannot assign")):
-            raise RuntimeError(f"Startup UI check exited {result.returncode}:\n{log}")
-        print("PASS: header shortcut, responsive period segments, full-page app inspection, catalog state, group editing and individual separation, independent export period, picker routing and backup feedback, Today/calendar, bounded caches/charts, reduced motion, window release, metric persistence/routing, and wide and narrow device and settings flows, title-bar Back, and merging")
+        broken = [line for line in plugin_logs.splitlines() if any(term in line for term in (
+            "TypeError", "ReferenceError", "Binding loop", "Cannot anchor", "Unable to assign", "Cannot assign"))]
+        if result.returncode or f"{name.upper()}_UI_PASS" not in log or broken:
+            raise RuntimeError(f"The {name} walk exited {result.returncode}:\n{log}")
+        print("PASS:", {
+            "startup": "dashboard tiles, opening on a page or app, overview scrubbing, shortcuts, search, measures, calendar, chart drill-down, every page at 430 px, minimising, closing and reopening",
+            "manage": "combining and separating apps, adding, renaming, combining, separating and deleting devices, tracking settings, export, backup, restore and deletion"}[name])
 
 
 if __name__ == "__main__":

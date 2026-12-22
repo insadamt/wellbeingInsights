@@ -1,4 +1,4 @@
-"""Run the Pointing Devices and Screens UI in an isolated native DMS widget fixture."""
+"""Exercise the keyboard, pointing and screen pages in an isolated Digital Activity window and the real archive helper."""
 
 import argparse
 import datetime as dt
@@ -38,7 +38,7 @@ def main():
                   and any(term in line for term in ("FAIL", "TypeError", "ReferenceError", "Binding loop", "Cannot assign"))]
         if result.returncode or "PERIPHERAL_UI_PASS" not in log or errors:
             raise RuntimeError(f"Offscreen shell exited {result.returncode}\n{log[-9000:]}")
-        print("PASS: Screens navigation, metric and device selectors, screen heatmap, and filtered Pointing Devices")
+        print("PASS: screen figures and map, paused notice, every mouse button, DPI correction, missing keys")
 
 
 SEED = """from main import execute

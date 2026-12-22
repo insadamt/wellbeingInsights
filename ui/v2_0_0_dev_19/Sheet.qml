@@ -37,7 +37,8 @@ Controls.Popup {
     height: parent?.height ?? 0
     x: I18n.isRtl ? 0 : (parent?.width ?? 0) - width
     closePolicy: busy || nested ? Controls.Popup.NoAutoClose : Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
-    onOpened: (firstField ?? scroll).forceActiveFocus()
+    // Keys belong to the sheet from the moment it starts to slide in: Escape must not reach the page behind it.
+    onAboutToShow: Qt.callLater(() => { if (root.visible) (root.firstField ?? scroll).forceActiveFocus(); })
     function submit() { if (primaryEnabled && !busy) accepted(); }
     function dismiss() { if (busy) return; if (nested) returned(); else close(); }
 

@@ -41,13 +41,13 @@ ShellRoot {
     function inspect() {
         if(root.stage!==2)return;
         if(!root.view) {root.surface=daemon.independentWindow;root.view=locate(root.surface?.contentItem);}
-        if(root.view?.live && root.view.report && !root.view.overviewLoading && root.ready<0)root.ready=Date.now()-root.started;
+        if(root.view?.live && root.view.page?.report && root.ready<0)root.ready=Date.now()-root.started;
     }
     Connections {
         target:daemon
         function onBusyChanged() {if(daemon.busy){const op=daemon.activeTask.request.operation;root.helperCounts[op]=(root.helperCounts[op] || 0)+1;}}
     }
-    Connections {target:root.view;ignoreUnknownSignals:true;function onReportChanged(){root.inspect();}function onOverviewLoadingChanged(){root.inspect();}}
+    Connections {target:root.view?.page ?? null;ignoreUnknownSignals:true;function onReportChanged(){root.inspect();}}
     Connections {
         target:root.surface?.contentItem?.Window.window ?? null
         function onFrameSwapped() {

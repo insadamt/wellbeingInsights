@@ -25,6 +25,8 @@ Sheet {
     readonly property var detection: catalog.detections.find(item => item.id === hardwareId) ?? null
     readonly property var alike: device ? catalog.devices.filter(item => item.id !== deviceId && item.kind === device.kind) : []
     readonly property string collectorState: controller?.keyboardState ?? "unavailable"
+    // A change was saved; the list behind should show it without waiting for its next background refresh.
+    signal saved()
     readonly property bool changed: device !== null && (nameField.text.trim() !== device.name || kind !== device.kind)
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
     function connection(identity) { return identity.connector || (identity.transport === "unknown" ? tr("Built in or unknown connection") : tr(Labels.transport(identity.transport))); }
@@ -77,6 +79,7 @@ Sheet {
         function onActionCompleted(operation, result, key) {
             if (key !== root.pending) return;
             root.pending = "";
+            root.saved();
             // Combining or separating leaves the device open; everything else is finished.
             if (["device_merge", "device_separate"].includes(operation)) { root.deviceId = result.selection; root.show("edit"); }
             else root.close();

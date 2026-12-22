@@ -51,6 +51,8 @@ Item {
     property int todayRevision: -1
     property var todayWaiters: ({})
     property var queryTokens: ({})
+    // The question behind each published report, so a reopened page can show its last answer while it asks again.
+    property var answers: ({})
     property string metric: "screen_time"
     readonly property var todaySnapshot: TodayCache.snapshot(results.today, currentDate)
     readonly property var dashboardSnapshot: metric === "screen_time" ? todaySnapshot

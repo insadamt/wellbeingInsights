@@ -66,7 +66,7 @@ def main():
                                                     "Cannot assign", "Unable to assign", "Unexpected token", "Recursive rearrange"))]
         if result.returncode or "NETWORK_UI_PASS" not in log or errors:
             raise RuntimeError(f"Network UI check exited {result.returncode}\n{log[-10000:]}")
-        print("PASS: Network navigation, period selection, virtual interface rows, group editor, scoped history and return to Wellbeing")
+        print("PASS: totals without the VPN, chart directions, interfaces, sorting, search, groups, sessions by group and by network")
 
 
 if __name__ == "__main__":
