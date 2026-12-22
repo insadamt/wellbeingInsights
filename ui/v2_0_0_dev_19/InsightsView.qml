@@ -123,6 +123,8 @@ FocusScope {
     Shortcut { sequences: ["Alt+Left"]; enabled: root.live && root.backDestination !== ""; onActivated: root.goBack() }
     Shortcut { sequences: [StandardKey.Find]; enabled: root.live; onActivated: root.page?.focusSearch() }
 
+    FocusFollower { scope: stage }
+
     // ============================================================
     // Frame
     // ============================================================

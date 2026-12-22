@@ -66,22 +66,15 @@ T.AbstractButton {
         textFormat: Text.PlainText
         wrapMode: Text.NoWrap
     }
-    Rectangle {
+    ShareBar {
         id: track
         visible: root.columns.showsBar
         anchors.right: value.left
         anchors.verticalCenter: parent.verticalCenter
         width: root.columns.bar
-        height: 4
-        radius: 2
-        color: Theme.withAlpha(Theme.surfaceText, Ink.raised)
-        Rectangle {
-            x: I18n.isRtl ? parent.width - width : 0
-            width: Math.max(root.shareRatio > 0 ? 2 : 0, parent.width * root.shareRatio)
-            height: parent.height
-            radius: 2
-            color: Theme.withAlpha(Theme.surfaceText, 0.88)
-        }
+        // Rows are reused while scrolling; a bar moving from another app's size would only distract.
+        animated: false
+        level: root.shareRatio
     }
     StyledText {
         id: value

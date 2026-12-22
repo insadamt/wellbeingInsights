@@ -4,7 +4,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import qs.Common
-import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
 import "Ink.js" as Ink
 import "Presentation.js" as Dates
@@ -141,7 +140,7 @@ Item {
             text: root.selection.kind === "day" || root.selection.kind === "custom" ? root.tr("Today") : root.tr("Current")
             tooltipText: root.tr("Back to now") + "  T"
             onClicked: root.goToPresent()
-            Behavior on opacity { enabled: !DCommon.Style.reduceMotion; NumberAnimation { duration: Theme.shortDuration } }
+            Behavior on opacity { Fade {} }
         }
     }
     Flow {
@@ -172,13 +171,11 @@ Item {
         onOpened: pickerLoader.item?.forceActiveFocus()
         onClosed: { pickerLoader.active = false; dateButton.forceActiveFocus(); }
         enter: Transition {
-            enabled: !DCommon.Style.reduceMotion
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.shortDuration }
+            Fade { from: 0; to: 1 }
             Settle { property: "scale"; from: 0.96; to: 1; quick: true }
         }
         exit: Transition {
-            enabled: !DCommon.Style.reduceMotion
-            NumberAnimation { property: "opacity"; to: 0; duration: Theme.shorterDuration }
+            Fade { to: 0; quick: true }
         }
         transformOrigin: Controls.Popup.Top
         background: Rectangle {

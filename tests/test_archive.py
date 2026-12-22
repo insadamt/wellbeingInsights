@@ -241,6 +241,23 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.report()["current"]["total"], 600)
         self.assertEqual(list(Path(self.folder.name).glob("before-restore-*")), [])
 
+    def test_status_names_the_archive_its_size_and_its_first_day(self):
+        previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = self.folder.name
+        try:
+            empty = execute(self.db, {"operation": "status", "request_token": "one"})
+            self.assertEqual((empty["request_token"], empty["since"]), ("one", None))
+            self.import_day(date="2026-11-14")
+            self.import_day()
+            status = execute(self.db, {"operation": "status"})
+            self.assertEqual(status["since"], "2026-11-14")
+            self.assertTrue(status["path"].startswith(self.folder.name))
+        finally:
+            if previous is None:
+                del os.environ["XDG_STATE_HOME"]
+            else:
+                os.environ["XDG_STATE_HOME"] = previous
+
     def test_export_range_and_formula_escaping(self):
         self.import_day(date="2026-11-14")
         self.import_day(apps={"=formula": 600})

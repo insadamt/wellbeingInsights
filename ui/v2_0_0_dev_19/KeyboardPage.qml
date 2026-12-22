@@ -16,8 +16,10 @@ Page {
     property string measure: "presses"
     property string deviceId: ""
     readonly property var report: query.report
+    // Period of the figures on screen; the chosen one until something has arrived.
+    readonly property var shownPeriod: query.answered ?? selection
     readonly property var current: report?.current ?? null
-    readonly property string period: selection.kind
+    readonly property string period: shownPeriod.kind
     readonly property string status: controller?.keyboardState ?? "unavailable"
     readonly property bool measured: (current?.observed_days ?? 0) > 0
     readonly property var points: report?.timeline ?? []
@@ -92,7 +94,7 @@ Page {
             Headline {
                 objectName: "digitalActivityKeyboardSummary"
                 width: parent.width
-                label: Comparison.heading(text => root.tr(text), root.measureLabel, root.selection, root.today, root.firstDay, Qt.locale())
+                label: Comparison.heading(text => root.tr(text), root.measureLabel, root.shownPeriod, root.today, root.firstDay, Qt.locale())
                 value: Measure.format(root.current?.total)
                 number: root.current?.total ?? 0
                 loading: root.report === null
@@ -117,7 +119,7 @@ Page {
                 width: parent.width
                 visible: root.report !== null
                 title: root.period === "day" ? root.tr("By hour") : root.tr("History")
-                selection: root.selection
+                selection: root.shownPeriod
                 today: root.today
                 firstDay: root.firstDay
                 scrollHost: scroll

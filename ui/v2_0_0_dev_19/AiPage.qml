@@ -17,6 +17,8 @@ Page {
     property string accountId: ""
     readonly property string view: section === "aiAgents" ? "agents" : section === "aiModels" ? model ? "model" : "models" : section === "aiAccounts" ? "accounts" : "overview"
     readonly property var report: query.report?.view === view ? query.report : null
+    // Period of the figures on screen; the chosen one until something has arrived.
+    readonly property var shownPeriod: query.answered ?? selection
     readonly property var listing: accounts.report
     readonly property var openAccount: section === "aiAccounts" ? listing?.accounts.find(item => item.id === accountId) ?? null : null
     readonly property bool importing: controller?.aiImporting ?? false
@@ -129,7 +131,7 @@ Page {
                 active: root.view === "overview" && !root.empty
                 visible: active
                 sourceComponent: AiOverview {
-                    report: root.report; selection: root.selection; today: root.today; firstDay: root.firstDay; scrollHost: scroll
+                    report: root.report; selection: root.shownPeriod; today: root.today; firstDay: root.firstDay; scrollHost: scroll
                     onAgentRequested: provider => root.narrow(provider, root.account)
                     onPeriodRequested: next => root.selectionRequested(next)
                 }
@@ -139,7 +141,7 @@ Page {
                 active: root.view === "agents" && !root.empty
                 visible: active
                 sourceComponent: AiAgents {
-                    report: root.report; selection: root.selection; today: root.today; firstDay: root.firstDay; scrollHost: scroll; provider: root.provider; importing: root.importing
+                    report: root.report; selection: root.shownPeriod; today: root.today; firstDay: root.firstDay; scrollHost: scroll; provider: root.provider; importing: root.importing
                     onProviderRequested: provider => root.narrow(provider, root.account)
                     onScanRequested: root.controller?.refreshAi()
                     onPeriodRequested: next => root.selectionRequested(next)
@@ -150,7 +152,7 @@ Page {
                 active: root.section === "aiModels" && !root.empty
                 visible: active
                 sourceComponent: AiModels {
-                    report: root.report; detail: root.view === "model"; selection: root.selection; today: root.today; firstDay: root.firstDay; scrollHost: scroll
+                    report: root.report; detail: root.view === "model"; selection: root.shownPeriod; today: root.today; firstDay: root.firstDay; scrollHost: scroll
                     onModelRequested: entry => { root.model = {provider: entry.provider, model: entry.model}; scroll.contentY = 0; }
                     onPeriodRequested: next => root.selectionRequested(next)
                 }

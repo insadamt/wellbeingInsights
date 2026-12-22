@@ -146,9 +146,13 @@ ShellRoot {
                 ui.equal(root.view.selection.kind, "day", "Period after Escape");
             }],
             ["a month draws its chart, and a bar opens its day", () => {
-                if (root.view.selection.kind === "day") ui.click("digitalActivityPeriod_month");
+                if (root.view.selection.kind === "day") {
+                    ui.click("digitalActivityPeriod_month");
+                    ui.equal(ui.named("wellbeingOverviewSummary").label, "Screen time today", "Heading over figures that are still today's");
+                }
                 const chart = ui.named("wellbeingUsageChart");
                 if (!chart || root.lines()?.report?.period !== "month") return false;
+                ui.equal(ui.named("wellbeingOverviewSummary").label, "Screen time this month", "Heading over the month's figures");
                 chart.activated(chart.keys.indexOf(root.today));
                 ui.equal(root.view.selection, {kind: "day", anchor: root.today}, "Period of the bar");
             }],

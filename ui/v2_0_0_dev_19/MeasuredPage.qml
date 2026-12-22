@@ -25,8 +25,10 @@ Page {
     property Component details: null
     property Component setup: null
     readonly property var report: query.report
+    // Period of the figures on screen; the chosen one until something has arrived.
+    readonly property var shownPeriod: query.answered ?? selection
     readonly property var metrics: report?.metrics ?? ({})
-    readonly property string period: selection.kind
+    readonly property string period: shownPeriod.kind
     readonly property bool fair: Comparison.hasPercent(report?.comparison_basis, period)
     readonly property var points: report?.timeline ?? []
     readonly property var charting: measureOf(measure)
@@ -87,7 +89,7 @@ Page {
                 objectName: "digitalActivityPeripheralSummary"
                 width: parent.width
                 readonly property var leading: root.figure(root.lead)
-                label: Comparison.heading(text => root.tr(text), leading.label, root.selection, root.today, root.firstDay, Qt.locale())
+                label: Comparison.heading(text => root.tr(text), leading.label, root.shownPeriod, root.today, root.firstDay, Qt.locale())
                 note: leading.note
                 value: leading.value
                 number: root.metrics[root.lead] ?? 0
@@ -104,7 +106,7 @@ Page {
                 width: parent.width
                 visible: root.report !== null
                 title: root.period === "day" ? root.tr("By hour") : root.tr("History")
-                selection: root.selection
+                selection: root.shownPeriod
                 today: root.today
                 firstDay: root.firstDay
                 scrollHost: scroll

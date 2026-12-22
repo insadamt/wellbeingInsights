@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tests.ai_parity import archive_summary
 from tests.test_ai_import import ImportFixture
 import ai_import
-from ai_reports import query
+from ai_reports import ROLLUP, query, roll_up
 
 TODAY = "2026-12-05"
 
@@ -102,6 +102,32 @@ class AiReports(ImportFixture):
         self.assertEqual(codex["diagnostics"]["excluded:remote_host"], 1)
         self.assertEqual(codex["first_day"], "2026-12-01")
         self.assertTrue(status["last_import"])
+
+    def test_working_copy_changes_no_figure(self):
+        """The compact copy a report reads must give what the records themselves give, for every group and gap."""
+        columns = """SUM(input),SUM(cache_read),SUM(cache_write),SUM(output),SUM(input IS NULL),SUM(cache_write IS NULL),
+                     COUNT(DISTINCT CASE WHEN session_kind='main' THEN session_key END)"""
+        keys = "day,hour,provider,kind,derived,model"
+        roll_up(self.db, "2026-01-01", TODAY)
+        records = [tuple(row) for row in self.db.execute(f"SELECT {keys},COUNT(*),{columns} FROM ai_records GROUP BY {keys} ORDER BY {keys}")]
+        weighed = columns.replace("SUM(input IS NULL)", "SUM(n*(input IS NULL))").replace("SUM(cache_write IS NULL)", "SUM(n*(cache_write IS NULL))")
+        copied = [tuple(row) for row in self.db.execute(f"SELECT {keys},SUM(n),{weighed} FROM {ROLLUP} GROUP BY {keys} ORDER BY {keys}")]
+        self.assertEqual(copied, records)
+        self.assertGreater(len(records), 10)
+
+    def test_models_carry_their_cost_and_add_up(self):
+        report = self.report(kind="all")
+        priced = [model["cost"]["low_micros"] for model in report["models"] if model["cost"]["low_micros"] is not None]
+        self.assertEqual(sum(priced), report["current"]["cost"]["low_micros"])
+        unpriced = next(model for model in report["models"] if model["model"] == "gpt-test")
+        self.assertIsNone(unpriced["cost"]["low_micros"], "a model without a published rate has no cost, not $0")
+
+    def test_agents_and_one_model_show_their_last_periods(self):
+        for request in ({"view": "agents"}, {"view": "model", "provider": "claude", "model": "claude-sonnet-4-6"}):
+            trend = self.report(kind="week", anchor="2026-12-04", first_day=1, **request)["trend"]
+            self.assertEqual(len(trend), 7)
+            self.assertEqual(trend[-1]["start"], "2026-11-30")
+            self.assertFalse(trend[0]["observed"], "weeks before the first record are unknown, not empty")
 
     def test_empty_archive_reports_no_history(self):
         with self.db:

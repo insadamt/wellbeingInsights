@@ -72,24 +72,14 @@ Column {
                 textFormat: Text.PlainText
                 wrapMode: Text.NoWrap
             }
-            Rectangle {
+            ShareBar {
                 id: track
                 visible: root.barWidth > Theme.fontSizeMedium * 2.5 && line.row.share !== undefined
                 anchors.right: figure.left
                 anchors.rightMargin: Theme.spacingS
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(0, root.barWidth)
-                height: 4
-                radius: 2
-                color: Theme.withAlpha(Theme.surfaceText, Ink.raised)
-                Rectangle {
-                    anchors.left: parent.left
-                    width: parent.width * Math.max(0, Math.min(1, line.row.share ?? 0))
-                    height: parent.height
-                    radius: 2
-                    color: Theme.withAlpha(Theme.surfaceText, 0.88)
-                    Behavior on width { Settle {} }
-                }
+                level: line.row.share ?? 0
             }
             StyledText {
                 id: figure

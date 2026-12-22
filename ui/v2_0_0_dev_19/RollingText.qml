@@ -19,6 +19,9 @@ Item {
     property bool tabular: pixelSize < Theme.fontSizeXXLarge
     property bool falling: false
     property real lastValue: 0
+    // Changing the count rebuilds every cell and nothing would roll, so it only grows, with room for longer values.
+    property int cells: 0
+    onTextChanged: if (text.length > cells) cells = text.length + 2
     readonly property real fit: width > 0 && glyphs.implicitWidth > width ? width / glyphs.implicitWidth : 1
     implicitWidth: glyphs.implicitWidth
     implicitHeight: measure.implicitHeight
@@ -55,11 +58,11 @@ Item {
         scale: root.fit
         y: (root.height - height * root.fit) / 2
         Repeater {
-            model: root.text.length
+            model: root.cells
             Item {
                 id: cell
                 required property int index
-                readonly property string glyph: root.text.charAt(root.text.length - 1 - index)
+                readonly property string glyph: index < root.text.length ? root.text.charAt(root.text.length - 1 - index) : ""
                 property string shown: glyph
                 property string leaving: ""
                 property real progress: 1

@@ -12,7 +12,9 @@ Page {
     objectName: "digitalActivityOverview"
     signal appRequested(string appId)
     readonly property var report: query.report
-    readonly property var liveToday: selection.kind === "day" && selection.anchor === today ? controller?.todaySnapshot ?? null : null
+    // Period of the figures on screen; the chosen one until something has arrived.
+    readonly property var shownPeriod: query.answered ?? selection
+    readonly property var liveToday: shownPeriod.kind === "day" && shownPeriod.anchor === today ? controller?.todaySnapshot ?? null : null
     readonly property bool narrow: width < Theme.fontSizeMedium * 44
     readonly property var apps: liveToday ? liveToday.apps.filter(app => app.seconds > 0).slice(0, 6) : (report?.apps ?? []).filter(app => app.seconds > 0)
     readonly property real busiestModel: Math.max(1, ...(report?.models ?? []).map(model => model.tokens ?? 0))
@@ -37,7 +39,7 @@ Page {
                 width: parent.width
                 report: root.report
                 liveToday: root.liveToday
-                selection: root.selection
+                selection: root.shownPeriod
                 today: root.today
                 firstDay: root.firstDay
                 narrow: root.narrow

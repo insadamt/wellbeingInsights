@@ -3,7 +3,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
 import "Buckets.js" as Buckets
 import "Ink.js" as Ink
@@ -149,7 +148,7 @@ Item {
             color: Theme.surfaceContainerHigh
             border.width: Theme.outlineWidth
             border.color: Theme.withAlpha(Theme.surfaceText, Ink.strongLine)
-            Behavior on opacity { enabled: !DCommon.Style.reduceMotion; NumberAnimation { duration: Theme.shorterDuration } }
+            Behavior on opacity { Fade { quick: true } }
             Behavior on x { enabled: callout.opacity === 1; Settle { quick: true } }
             Column {
                 id: calloutBody

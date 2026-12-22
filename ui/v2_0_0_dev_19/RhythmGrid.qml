@@ -3,6 +3,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
+import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
 import "Ink.js" as Ink
 import "Mirror.js" as Mirror
@@ -66,7 +67,7 @@ Item {
                     color: Theme.withAlpha(Theme.surfaceText, amount === null ? 0.025 : amount === 0 ? 0.05 : 0.1 + 0.85 * Math.pow(amount / root.peak, 0.75))
                     border.width: marked ? 2 : 0
                     border.color: Theme.primary
-                    Behavior on color { ColorAnimation { duration: Theme.mediumDuration } }
+                    Behavior on color { enabled: !DCommon.Style.reduceMotion; ColorAnimation { duration: Theme.mediumDuration } }
                 }
             }
             StyledText {

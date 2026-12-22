@@ -18,6 +18,8 @@ Page {
     property int listPage: 0
     property var searchField: null
     readonly property var report: query.report?.view === view ? query.report : null
+    // Period of the figures on screen; the chosen one until something has arrived.
+    readonly property var shownPeriod: query.answered ?? selection
     readonly property var scopes: [{value: "global", label: tr("All networks"), icon: "public"}]
         .concat((query.report?.groups ?? []).map(group => ({value: "group:" + group.id, label: group.name, icon: group.icon})))
         .concat((query.report?.networks ?? []).map(network => ({value: "network:" + network.id, label: network.name, icon: "wifi"})))
@@ -103,7 +105,7 @@ Page {
                 active: root.view === "overview"
                 visible: active
                 sourceComponent: NetworkOverview {
-                    report: root.report; selection: root.selection; today: root.today; firstDay: root.firstDay; scrollHost: scroll
+                    report: root.report; selection: root.shownPeriod; today: root.today; firstDay: root.firstDay; scrollHost: scroll
                     onHistoryRequested: (type, identifier) => root.follow(type, identifier)
                     onAllRequested: root.pageRequested("networkConnections")
                     onPeriodRequested: next => root.selectionRequested(next)
@@ -114,7 +116,7 @@ Page {
                 active: root.view === "interfaces"
                 visible: active
                 sourceComponent: NetworkInterfaces {
-                    report: root.report; openId: root.interfaceId; selection: root.selection; today: root.today; firstDay: root.firstDay; scrollHost: scroll
+                    report: root.report; openId: root.interfaceId; selection: root.shownPeriod; today: root.today; firstDay: root.firstDay; scrollHost: scroll
                     onInterfaceRequested: identifier => { root.interfaceId = identifier; scroll.contentY = 0; }
                     onPeriodRequested: next => root.selectionRequested(next)
                 }
@@ -124,7 +126,7 @@ Page {
                 active: root.view === "connections"
                 visible: active
                 sourceComponent: NetworkConnections {
-                    report: root.report; selection: root.selection; search: root.search
+                    report: root.report; selection: root.shownPeriod; search: root.search
                     onHistoryRequested: (type, identifier) => root.follow(type, identifier)
                     onEditRequested: group => sheet.edit(group)
                     onSearchCleared: root.searchField?.clear()
@@ -135,7 +137,7 @@ Page {
                 active: root.view === "history"
                 visible: active
                 sourceComponent: NetworkHistory {
-                    report: root.report; selection: root.selection; today: root.today; firstDay: root.firstDay
+                    report: root.report; selection: root.shownPeriod; today: root.today; firstDay: root.firstDay
                     onPageRequested: page => { root.listPage = page; scroll.contentY = 0; }
                 }
             }

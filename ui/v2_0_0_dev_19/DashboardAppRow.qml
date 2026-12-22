@@ -26,15 +26,16 @@ T.AbstractButton {
     ArchivedAppIcon { id: icon; app: root.app; iconSize: Theme.iconSize; anchors.left: parent.left; anchors.leftMargin: Theme.spacingS; anchors.verticalCenter: parent.verticalCenter }
     StyledText { horizontalAlignment: Text.AlignLeft; anchors.left: icon.right; anchors.leftMargin: Theme.spacingS + 2; anchors.right: value.left; anchors.rightMargin: Theme.spacingS; anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: -2; text: root.text; textFormat: Text.PlainText; wrapMode: Text.NoWrap }
     StyledText { id: value; anchors.right: parent.right; anchors.rightMargin: Theme.spacingS; anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: -2; text: Format.measurement(root.app.observed === false ? null : root.app.seconds, root.metric); font.features: ({tnum: 1}); wrapMode: Text.NoWrap }
-    Rectangle {
+    ShareBar {
         anchors.left: icon.right
         anchors.leftMargin: Theme.spacingS + 2
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.spacingS
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 4
-        width: (parent.width - icon.x - icon.width - Theme.spacingS * 2 - 2) * Math.max(0, Math.min(1, (root.app.seconds ?? 0) / root.most))
         height: 2
-        radius: 1
-        color: Theme.withAlpha(Theme.surfaceText, root.hovered ? 0.8 : 0.42)
-        Behavior on width { Settle {} }
+        tracked: false
+        strength: root.hovered ? 0.8 : 0.42
+        level: (root.app.seconds ?? 0) / root.most
     }
 }

@@ -71,8 +71,9 @@ Item {
         Flow {
             width: parent.width
             spacing: Theme.spacingXS + 2
-            // Decided from the data: children of a hidden parent report themselves hidden and would keep it that way.
-            visible: !root.loading && (root.comparison !== "" || root.fair && root.delta?.percent != null)
+            // Keeps its line without a comparison too, so the page below does not jump between periods.
+            visible: !root.loading
+            height: Math.max(implicitHeight, comparisonText.implicitHeight)
             Change { id: change; visible: known && root.fair; delta: root.delta; exact: root.exact; pixelSize: Theme.fontSizeSmall + 1 }
             Caption { id: comparisonText; objectName: "digitalActivitySummaryComparison"; visible: text !== ""; text: root.comparison; font.pixelSize: Theme.fontSizeSmall + 1 }
         }

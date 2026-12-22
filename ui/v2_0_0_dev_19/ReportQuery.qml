@@ -17,12 +17,15 @@ Item {
     // Shortest time between background refreshes, for sources that change every second.
     property int pace: 0
     property var report: null
+    // The request `report` answers. Headings and legends read the period from here, so a figure never stands under the
+    // name of a period that was chosen but has not arrived yet.
+    property var answered: null
     property bool loading: false
     property string error: ""
     property string token: ""
     property int serial: 0
     property bool queued: false
-    property string asked: ""
+    property var asked: null
     readonly property string question: request ? JSON.stringify(request) : ""
 
     onQuestionChanged: Qt.callLater(ask)
@@ -33,7 +36,7 @@ Item {
         if (!live || !controller || !request) return;
         recall();
         token = key + ":" + Date.now() + ":" + (++serial);
-        asked = question;
+        asked = {question: question, request: request};
         loading = true;
         const next = Object.assign({}, request, {request_token: token});
         if (entry === "query") controller.requestQuery(next, key);
@@ -43,7 +46,9 @@ Item {
     // Emptying the archive empties the daemon's results, and with them every answer kept here.
     function recall() {
         const last = controller.answers?.[key];
-        if (report === null && last?.question === question && controller.results?.[key] === last.report) report = last.report;
+        if (report !== null || last?.question !== question || controller.results?.[key] !== last.report) return;
+        answered = request;
+        report = last.report;
     }
     // Background refresh; the pace keeps a busy source from starting a helper every second.
     function refresh() {
@@ -54,7 +59,7 @@ Item {
     }
     // Takes an answer that came another way, such as the list a saved change returns, and drops any older one on its way.
     function accept(result) { token = ""; loading = false; error = ""; report = result; }
-    function clear() { report = null; token = ""; loading = false; error = ""; }
+    function clear() { report = null; answered = null; token = ""; loading = false; error = ""; }
 
     Timer {
         id: pacing
@@ -69,8 +74,9 @@ Item {
             if (!root.token || next?.request_token !== root.token || next === root.report) return;
             root.error = "";
             root.loading = false;
+            root.answered = root.asked.request;
             root.report = next;
-            if (root.controller.answers) root.controller.answers[root.key] = {question: root.asked, report: next};
+            if (root.controller.answers) root.controller.answers[root.key] = {question: root.asked.question, report: next};
         }
         function onActionFailed(operation, message, failed) {
             if (failed !== "" && failed === root.token) { root.loading = false; root.error = message; }

@@ -135,7 +135,7 @@ Page {
         loading: overview.loading
         error: overview.error
         metric: root.metric
-        selection: root.selection
+        selection: overview.answered ?? root.selection
         today: root.today
         firstDay: root.firstDay
         searchText: root.search
@@ -152,7 +152,7 @@ Page {
         report: root.detailReport
         loading: detail.loading
         sourceId: root.sourceId
-        selection: root.selection
+        selection: detail.answered ?? root.selection
         today: root.today
         firstDay: root.firstDay
         onPeriodRequested: next => root.selectionRequested(next)

@@ -232,17 +232,14 @@ Column {
                 }
                 InfoHint { id: hint; objectName: line.row.noteName ?? ""; visible: (line.row.note ?? "") !== ""; anchors.verticalCenter: parent.verticalCenter; note: line.row.note ?? ""; iconName: line.row.noteIcon ?? "info" }
             }
-            Rectangle {
+            ShareBar {
                 id: track
                 // The bar is a reading aid; it goes before any name is cut.
                 visible: line.row.bar !== undefined && lead.free > root.unit * 20
                 anchors.right: figures.left
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(root.unit * 13, lead.free * 0.36)
-                height: 4
-                radius: 2
-                color: Theme.withAlpha(Theme.surfaceText, Ink.raised)
-                Rectangle { anchors.left: parent.left; width: parent.width * Math.max(0, Math.min(1, line.row.bar ?? 0)); height: 4; radius: 2; color: Theme.withAlpha(Theme.surfaceText, 0.88); Behavior on width { Settle {} } }
+                level: line.row.bar ?? 0
             }
             DIcon { visible: root.opens && !root.hasActions; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; name: I18n.isRtl ? "chevron_left" : "chevron_right"; size: Theme.iconSizeSmall; color: Theme.withAlpha(Theme.surfaceText, line.lit ? 1 : Ink.tertiary) }
             DActionButton { objectName: line.row.action?.objectName ?? ""; visible: !!line.row.action; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; iconName: line.row.action?.icon ?? ""; iconSize: Theme.iconSizeSmall + 2; iconColor: Theme.withAlpha(Theme.surfaceText, line.lit || hovered ? 1 : Ink.secondary); tooltipText: line.row.action?.tip ?? ""; onClicked: root.actionClicked(line.row) }

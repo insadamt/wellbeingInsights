@@ -176,17 +176,14 @@ Column {
                     color: Theme.withAlpha(Theme.surfaceText, root.markedCode === line.key.code ? 0.2 : Ink.raised)
                     StyledText { id: legend; anchors.centerIn: parent; text: line.key.legend; font.pixelSize: Theme.fontSizeSmall; font.weight: Theme.fontWeightMedium; wrapMode: Text.NoWrap }
                 }
-                Rectangle {
+                ShareBar {
                     id: track
                     anchors.left: parent.left
                     anchors.leftMargin: Theme.fontSizeMedium * 7
                     anchors.right: count.left
                     anchors.rightMargin: Theme.spacingM
                     anchors.verticalCenter: parent.verticalCenter
-                    height: 4
-                    radius: 2
-                    color: Theme.withAlpha(Theme.surfaceText, Ink.raised)
-                    Rectangle { anchors.left: parent.left; width: parent.width * line.key.count / root.peak; height: 4; radius: 2; color: Theme.withAlpha(Theme.surfaceText, 0.88); Behavior on width { enabled: !DCommon.Style.reduceMotion; Settle {} } }
+                    level: line.key.count / root.peak
                 }
                 StyledText {
                     id: count

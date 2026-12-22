@@ -40,8 +40,7 @@ Card {
                 height: name.implicitHeight + 6
                 Caption { id: name; text: line.modelData.label; color: Theme.withAlpha(root.contentColor, Ink.secondary); font.pixelSize: Theme.fontSizeSmall + 1 }
                 StyledText { anchors.right: parent.right; anchors.baseline: name.baseline; text: Format.measurement(line.modelData.value, root.metric); color: root.contentColor; font.weight: Theme.fontWeightMedium; font.features: ({tnum: 1}); wrapMode: Text.NoWrap }
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 3; radius: 1.5; color: Theme.withAlpha(root.contentColor, Ink.raised) }
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width * (line.modelData.value ?? 0) / Math.max(1, root.now, root.before); height: 3; radius: 1.5; color: Theme.withAlpha(root.contentColor, line.modelData.ink); Behavior on width { Settle {} } }
+                ShareBar { anchors.bottom: parent.bottom; width: parent.width; height: 3; ink: root.contentColor; strength: line.modelData.ink; level: (line.modelData.value ?? 0) / Math.max(1, root.now, root.before) }
             }
         }
     }

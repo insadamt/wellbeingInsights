@@ -4,7 +4,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import qs.Common
-import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
 import "Ink.js" as Ink
 import "Tone.js" as Tone
@@ -44,16 +43,14 @@ Controls.Popup {
 
     Controls.Overlay.modal: Rectangle {
         color: Theme.withAlpha(Theme.scrimColor, 0.6)
-        Behavior on opacity { NumberAnimation { duration: Theme.shortDuration } }
+        Behavior on opacity { Fade {} }
     }
     enter: Transition {
-        enabled: !DCommon.Style.reduceMotion
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.shortDuration }
+        Fade { from: 0; to: 1 }
         Settle { property: "x"; from: root.x + (I18n.isRtl ? -48 : 48); to: root.x }
     }
     exit: Transition {
-        enabled: !DCommon.Style.reduceMotion
-        NumberAnimation { property: "opacity"; to: 0; duration: Theme.shorterDuration }
+        Fade { to: 0; quick: true }
     }
     background: Rectangle {
         color: Theme.surfaceContainerHigh
@@ -121,19 +118,7 @@ Controls.Popup {
                 width: scroll.width - Theme.spacingXL * 2
                 spacing: Theme.spacingL
             }
-            // Tabbing through a long form brings each field into view.
-            Connections {
-                target: root.contentItem.Window.window
-                enabled: root.opened
-                function onActiveFocusItemChanged() {
-                    let ancestor = target?.activeFocusItem;
-                    const focused = ancestor;
-                    while (ancestor && ancestor !== form) ancestor = ancestor.parent;
-                    if (!ancestor) return;
-                    const top = focused.mapToItem(scroll.contentItem, 0, 0).y;
-                    scroll.revealRange(top, top + focused.height);
-                }
-            }
+            FocusFollower { scope: scroll }
         }
         Item {
             id: foot
