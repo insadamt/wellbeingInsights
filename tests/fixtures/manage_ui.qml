@@ -120,9 +120,12 @@ ShellRoot {
                 ui.expect(ui.shows("2 new"), "Detected hardware is not announced: " + ui.named("digitalActivityAddDevice").text);
                 root.mouse = root.devices("mouse")[0].id;
             }],
-            ["a detected device is added under its own name", () => {
+            ["a detected device is added under its own name, and the next one is offered", () => {
                 const form = root.open("digitalActivityDeviceSheet");
-                if (root.devices("mouse").length === 2) return !form;
+                if (root.devices("mouse").length === 2) {
+                    if (form && ui.once("leave the next one", () => { ui.equal([form.detection.name, form.cancelText], ["Pending Bluetooth mouse", "Done"], "Next device"); form.close(); })) return false;
+                    return !form;
+                }
                 if (!form) { ui.once("open add", () => ui.click("digitalActivityAddDevice")); return false; }
                 if (!form.opened) return false;
                 ui.once("add device", () => {
@@ -161,6 +164,20 @@ ShellRoot {
                     form.hardwareId = form.device.identities.find(item => item.name === "Spare receiver").id;
                     form.show("separate");
                     ui.named("digitalActivityDeviceName").text = "Travel mouse";
+                    ui.click("digitalActivityDeviceConfirm");
+                });
+                return false;
+            }],
+            ["new hardware can go on with the history of a saved device", () => {
+                const form = root.open("digitalActivityDeviceSheet"), desk = root.devices("mouse").find(device => device.name === "Desk mouse");
+                if (desk.identities.length === 2) return !form;
+                if (!form) { if (root.settled()) ui.once("open add again", () => ui.click("digitalActivityAddDevice")); return false; }
+                if (!form.opened) return false;
+                ui.once("continue device", () => {
+                    ui.click(ui.all("digitalActivityDetection").find(item => item.text === "Pending Bluetooth mouse"));
+                    ui.expect(ui.named("digitalActivityNewDevice").chosen && ui.named("digitalActivityDeviceName"), "Another name was taken for the same device");
+                    ui.click(ui.all("digitalActivityKnownDevice").find(item => item.text === "Desk mouse"));
+                    ui.expect(!ui.named("digitalActivityDeviceName"), "A saved device is asked for its name again");
                     ui.click("digitalActivityDeviceConfirm");
                 });
                 return false;

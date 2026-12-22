@@ -8,7 +8,11 @@ function transportIcon(value) { return ({usb: "usb", bluetooth: "bluetooth"})[va
 function transports(device) {
     return [...new Set((device?.identities ?? []).map(identity => identity.transport))];
 }
-
+// Whether new hardware is probably this saved device: the same kind under the same printed name, and not here otherwise.
+function continues(device, hardware) {
+    const linked = device.identities ?? [];
+    return device.kind === hardware.kind && linked.some(identity => identity.name === hardware.name) && !linked.some(identity => identity.status === "connected");
+}
 
 function matches(device, query, translate) {
     const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);

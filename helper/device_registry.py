@@ -131,7 +131,7 @@ def reviewed_device(db, identifier, signature):
 
 def add_device(db, request):
     hardware = opaque(request["hardware"])
-    row = db.execute("""SELECT kind FROM device_hardware
+    row = db.execute("""SELECT kind,name FROM device_hardware
         WHERE id=? AND device IS NULL AND present=1 AND legacy=0""", (hardware,)).fetchone()
     if row and row["kind"] == "screen":
         observer = db.execute("SELECT 1 FROM screen_receipt WHERE slot=1 AND available=1 AND session=?",
@@ -141,9 +141,23 @@ def add_device(db, request):
                               (request.get("session"),)).fetchone()
     if not row or not observer:
         raise ValueError("Device is no longer available to add")
+    if request.get("device"):
+        owner = reviewed_device(db, request["device"], request["membership"])
+        # The hardware gets an entry of its own behind the saved one, so the two can be separated again.
+        own = create_entity(db, row["name"], chosen_kind({"kind": owner["kind"]}, row["kind"]))
+        db.execute("UPDATE device_hardware SET device=?,original_device=? WHERE id=?", (owner["id"], own, hardware))
+        carry_dpi(db, owner["id"])
+        return owner["id"]
     identifier = create_entity(db, request["name"], chosen_kind(request, row["kind"]))
     db.execute("UPDATE device_hardware SET device=?,original_device=? WHERE id=?", (identifier, identifier, hardware))
     return identifier
+
+
+def carry_dpi(db, device):
+    """The same mouse under another identity keeps its DPI, as long as its name stands for one setting."""
+    db.execute("""INSERT INTO pointing_dpi(hardware,dpi) SELECT m.id,MIN(p.dpi) FROM device_hardware m
+        JOIN device_hardware same ON same.device=m.device AND same.name=m.name JOIN pointing_dpi p ON p.hardware=same.id
+        WHERE m.device=? AND m.id NOT IN (SELECT hardware FROM pointing_dpi) GROUP BY m.id HAVING COUNT(DISTINCT p.dpi)=1""", (device,))
 
 
 def merge_devices(db, request):
@@ -156,6 +170,7 @@ def merge_devices(db, request):
         raise ValueError("Choose different devices of the same type")
     db.execute("UPDATE device_entities SET name=? WHERE id=?", (name(request["name"], device_name="device"), primary["id"]))
     db.executemany("UPDATE device_hardware SET device=? WHERE device=?", ((primary["id"], row["id"]) for row in devices[1:]))
+    carry_dpi(db, primary["id"])
     return primary["id"]
 
 

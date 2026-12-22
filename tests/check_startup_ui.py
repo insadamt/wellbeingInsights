@@ -237,7 +237,7 @@ db.close()
             raise RuntimeError(f"The {name} walk exited {result.returncode}:\n{log}")
         print("PASS:", {
             "startup": "dashboard tiles, opening on a page or app, overview scrubbing, shortcuts, search, measures, calendar, chart drill-down, every page at 430 px, minimising, closing and reopening",
-            "manage": "combining and separating apps, adding, renaming, combining, separating and deleting devices, tracking settings, export, backup, restore and deletion"}[name])
+            "manage": "combining and separating apps, adding, renaming, continuing, combining, separating and deleting devices, tracking settings, export, backup, a refused file, restore with its settings, and deletion"}[name])
 
 
 if __name__ == "__main__":

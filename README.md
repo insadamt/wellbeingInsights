@@ -127,7 +127,7 @@ See the [technical report and manual checklist](docs/keyboard-v2-validation.md) 
 
 ## Device setup and connections
 
-Open **Manage devices → Add device** to add detected hardware; the button says how many new devices there are. The collector groups Linux interfaces before suggesting a device type. USB devices and 2.4 GHz receivers use their USB vendor and product IDs across ports. Bluetooth uses its vendor and product IDs when available, with its address as a fallback. Identical fingerprints appear once. Different connection identities stay separate unless you merge their saved devices.
+Open **Manage devices → Add device** to add detected hardware; the button says how many new devices there are, and the sheet goes on to the next one. Hardware that belongs to a saved device, over another connection or on another computer, can go on with that device's history. The collector groups Linux interfaces before suggesting a device type. USB devices and 2.4 GHz receivers use their USB vendor and product IDs across ports. Bluetooth uses its vendor and product IDs when available, with its address as a fallback. Identical fingerprints appear once. Different connection identities stay separate unless you merge their saved devices.
 
 Choose a name and type when adding a device. A click on a saved device opens a sheet to rename it, change its type, combine, separate or delete it. The chosen type controls which activity page shows the device, and switching back to Keyboard makes its earlier key counts visible again. Saved devices can merge with devices of the same type or be separated by linked identity. The Keyboard, Mouse & touchpad and Screens reports open from the chart icon of a saved device. History stays associated with hardware when you merge or separate devices. Unmatched older history appears as an Unknown identity on its saved device.
 
@@ -198,7 +198,7 @@ The available actions are:
 
 1. Install the same version of the plugin there. A file from a newer version is refused.
 2. **Settings → Back up** on the old computer, copy the file, then **Restore a backup** on the new one. It is offered on the first day; do it before the computer is used, because a restore replaces what is recorded.
-3. **Settings → Device collector → Install**, then **Manage devices → Add device**. Keyboards and mice get new identities on every computer; combine each with its earlier entry to keep one history.
+3. **Settings → Device collector → Install**, then **Manage devices → Add device**. Keyboards and mice get a new identity on every computer; under **Same device as** the saved one is already chosen when its name fits, and goes on with its history and DPI.
 
 Screen time of both computers is added up, day by day, also when you move back: each computer's own total counts once. Other records are replaced by those of the backup, so two computers cannot be merged this way.
 

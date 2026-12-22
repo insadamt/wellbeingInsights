@@ -307,3 +307,55 @@ class DeviceRegistryTests(unittest.TestCase):
         self.request("restore", confirm=True, path=str(path))
         self.assertEqual(self.saved(self.SAVED)["identities"][0]["transport"], "unknown")
         self.assertEqual(self.total(self.SAVED), 5)
+
+    def test_new_hardware_continues_a_saved_device(self):
+        """On another computer, or over another connection, a device has a new identity and keeps its history."""
+        self.observe(1, [self.detection(self.USB)])
+        saved = self.add(self.USB, "Desk keyboard")
+        self.record((self.USB, 5))
+        self.observe(2, [self.detection(self.RADIO)])
+        found = self.catalog()["detections"][0]
+        result = self.request("device_add", hardware=found["id"], session=self.SESSION, name=found["name"], device=saved,
+                              membership=self.saved(saved)["membership"])
+        self.assertEqual((result["selection"], result["approved"]), (saved, [self.RADIO]))
+        self.request("keyboard_record", session=self.SESSION, sequence=2, devices=[{"id": self.RADIO, "name": "Keyboard", "hours": [
+            {"date": self.TODAY, "hour": 13, "utc_offset": 0, "counts": {"30": 7}}]}])
+        self.assertEqual(self.total(saved), 12)
+        self.assertEqual([device["name"] for device in self.catalog()["devices"]], ["Desk keyboard"])
+        # Separating gives the new hardware an entry of its own, with what it recorded.
+        rest = self.request("device_separate", device=saved, membership=self.saved(saved)["membership"], hardware=self.RADIO, name="Travel keyboard")["selection"]
+        travel = next(device["id"] for device in self.catalog()["devices"] if device["name"] == "Travel keyboard")
+        self.assertEqual((self.total(rest), self.total(travel)), (5, 7))
+
+    def test_continuing_a_device_is_checked_like_any_other_change(self):
+        self.observe(1, [self.detection(self.USB)])
+        saved = self.add(self.USB, "Desk keyboard")
+        self.observe(2, [self.detection(self.USB), self.detection(self.RADIO)])
+        for wrong in ({"device": saved, "membership": "outdated"}, {"device": self.SAVED, "membership": ""}):
+            with self.subTest(wrong), self.assertRaisesRegex(ValueError, "Review it again"):
+                self.request("device_add", hardware=self.RADIO, session=self.SESSION, name="Keyboard", **wrong)
+        with self.db as db:
+            db.execute("UPDATE device_entities SET kind='screen' WHERE id=?", (saved,))
+        with self.assertRaisesRegex(ValueError, "different activity"):
+            self.request("device_add", hardware=self.RADIO, session=self.SESSION, name="Keyboard", device=saved, membership=self.saved(saved)["membership"])
+        self.assertEqual(len(self.catalog()["detections"]), 1)
+
+    def test_the_same_mouse_keeps_its_dpi_under_a_new_identity(self):
+        def mouse(identity, label="Same printed name"):
+            return {**self.detection(identity, kind="mouse"), "name": label, "pointing_sources": [identity]}
+
+        def dpi():
+            return dict(self.db.execute("SELECT hardware,dpi FROM pointing_dpi"))
+        self.observe(1, [mouse(self.USB)])
+        saved = self.add(self.USB, "Desk mouse")
+        self.request("pointing_dpi", hardware=self.USB, dpi=1600)
+        self.observe(2, [mouse(self.RADIO), mouse(self.OLD, "Another mouse")])
+        for identity in (self.RADIO, self.OLD):
+            self.request("device_add", hardware=identity, session=self.SESSION, name="Mouse", device=saved, membership=self.saved(saved)["membership"])
+        self.assertEqual(dpi(), {self.USB: 1600, self.RADIO: 1600})
+        # Two settings under one name leave open which one the next should get.
+        self.request("pointing_dpi", hardware=self.RADIO, dpi=800)
+        self.observe(3, [mouse(self.OTHER_OLD)])
+        later = self.add(self.OTHER_OLD, "Spare")
+        self.request("device_merge", name="Desk mouse", members=self.members(saved, later))
+        self.assertNotIn(self.OTHER_OLD, dpi())
