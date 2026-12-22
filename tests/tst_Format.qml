@@ -6,12 +6,15 @@ import "../ui/v2_0_0_dev_19/Presentation.js" as Format
 TestCase {
     name: "WellbeingFormat"
 
-    function test_syncTimestampHasLocalDateAndTime() {
-        compare(Format.syncLabel("", Qt.locale("en_US")), "—");
-        compare(Format.syncLabel("invalid", Qt.locale("en_US")), "—");
-        const label = Format.syncLabel("2026-11-16T12:34:56+00:00", Qt.locale("en_US"));
-        verify(label.includes("2026"));
-        verify(label.includes(":"));
+    function test_time_since_reads_as_people_say_it() {
+        const now = new Date(2026, 11, 22, 14, 30), english = Qt.locale("en_US"), tr = text => text;
+        compare(Format.since("", now, tr, english), "");
+        compare(Format.since("invalid", now, tr, english), "");
+        compare(Format.since(new Date(2026, 11, 22, 14, 29, 30).toISOString(), now, tr, english), "just now");
+        compare(Format.since(new Date(2026, 11, 22, 14, 5).toISOString(), now, tr, english), "25 min ago");
+        compare(Format.since(new Date(2026, 11, 22, 11, 0).toISOString(), now, tr, english), "3h ago");
+        compare(Format.since(new Date(2026, 11, 21, 9, 5).toISOString(), now, tr, english), "yesterday 09:05");
+        compare(Format.since(new Date(2026, 9, 3, 9, 5).toISOString(), now, tr, english), "3 Oct");
     }
     function test_fullPeriodDelta() {
         compare(Format.delta({seconds: -2700, percent: -75}), "−45m (−75.0%)");
@@ -48,16 +51,6 @@ TestCase {
         compare(Format.periodLabel({start: "2026-11-01", end: "2026-11-30"}, "month", Qt.locale("en_US")), "November 2026");
         compare(Format.periodLabel({start: "2026-11-01", end: "2026-11-30"}, "month", Qt.locale("fr_FR")), "novembre 2026");
         compare(Format.periodLabel({start: "2026-01-01", end: "2026-12-31"}, "year", Qt.locale("en_US")), "2026");
-    }
-
-    function test_chartFitsMonthButScrollsLongHistory() {
-        const month = Format.chartGeometry(31, 320, false, 48, 8);
-        fuzzyCompare(month.width, 320, 0.001);
-        verify(month.bar > 0 && month.bar < month.slot);
-        const longRange = Format.chartGeometry(120, 320, true, 48, 8);
-        compare(longRange.width, 5760);
-        compare(Format.bucketSelection({date: "2026-11"}).anchor, "2026-11-01");
-        compare(Format.bucketSelection({date: "2026-11-15"}).kind, "day");
     }
 
     function test_fullCalendarChartPreservesUsage() {

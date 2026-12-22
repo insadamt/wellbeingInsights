@@ -1,69 +1,65 @@
-// Presents compositor-derived screen usage and per-panel heatmaps independently of pointing input.
+// How long displays were used, which one, and where on it. The chart's measure also ranks the screens below it.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import "Measure.js" as Measure
 
-PeripheralReport {
+MeasuredPage {
     id: root
     objectName: "digitalActivityScreens"
     operation: "screen_query"
-    title: tr("Screens")
-    titleIcon: "monitor"
-    groupedSummary: true
-    summaryTitle: tr("Screen activity")
-    allDevices: tr("All screens")
-    metric: "active"
-    readonly property string status: controller?.screenState ?? "unsupported"
-    property string distributionMetric: "active"
+    source: "screens"
+    status: controller?.screenState ?? "unsupported"
     property string heatmapScreen: ""
-    readonly property var statusLabels: ({
-        disabled: "Device tracking is paused",
-        unavailable: "Screen provider unavailable",
-        unsupported: "Screen tracking requires Hyprland",
-        archive_error: "Screen activity could not be saved"
-    })
-    message: statusLabels[status] ? tr(statusLabels[status]) : ""
-    queryOptions: ({distribution: distributionMetric, heatmap_screen: heatmapScreen})
-    onDeviceIdChanged: heatmapScreen = ""
-
-    summary: [
-        {id: "active", label: "Active usage", unit: "time", icon: "timer"},
-        {id: "connected", label: "Connected time", unit: "time", icon: "cable"},
-        {id: "on", label: "Screen-on time", unit: "time", icon: "light_mode"},
-        {id: "focused", label: "Focused time", unit: "time", icon: "center_focus_strong"},
-        {id: "cursor", label: "Active cursor time", unit: "time", icon: "ads_click"},
-        {id: "pixels", label: "Virtual cursor distance", unit: "px", icon: "moving"},
-        {id: "metres", label: "Estimated panel distance", unit: "m", icon: "straighten"},
-        {id: "clicks", label: "Localized clicks", icon: "touch_app"},
-        {id: "cursor_switches", label: "Cursor switches", icon: "swap_horiz"},
-        {id: "focus_switches", label: "Focus switches", icon: "flip_to_front"}
+    extraRequest: ({distribution: measure, heatmap_screen: heatmapScreen})
+    readonly property var distribution: (report?.distribution ?? []).slice().sort((a, b) => (b.value ?? -1) - (a.value ?? -1))
+    readonly property real distributed: Math.max(1e-9, distribution.reduce((sum, row) => sum + (row.value ?? 0), 0))
+    lead: "active"
+    beside: ["on", "focused", "clicks", "focus_switches"]
+    measures: [
+        {id: "active", label: "Active use", unit: "time", note: "Time with keyboard, mouse or touchpad input on a screen."},
+        {id: "on", label: "Screen on", unit: "time", note: "Added up over all screens."},
+        {id: "focused", label: "Focused", unit: "time", note: "Time a screen held the focused window."},
+        {id: "clicks", label: "Clicks"},
+        {id: "focus_switches", label: "Focus switches"},
+        {id: "connected", label: "Connected", unit: "time"},
+        {id: "cursor", label: "Cursor moving", unit: "time"},
+        {id: "cursor_switches", label: "Cursor crossed screens"},
+        {id: "pixels", label: "Cursor travel", unit: "px"},
+        {id: "metres", label: "Cursor travel on the panel", unit: "m", note: "Estimated from the panel's physical size."}
     ]
-
-    setup: Component { ScreenProviderSetup { state: root.status; controller: root.controller } }
-
+    onDeviceIdChanged: heatmapScreen = ""
+    filters: Component {
+        FilterMenu {
+            menuName: "screen_queryDevice"
+            label: root.tr("Screen")
+            visible: options.length > 2
+            options: [{value: "", label: root.tr("All screens")}].concat((root.report?.devices ?? []).map(device => ({value: device.id, label: device.name})))
+            value: root.deviceId
+            onChosen: value => root.deviceId = value
+        }
+    }
     details: Component {
         Column {
-            spacing: Theme.spacingM
-            ScreenDistribution {
+            spacing: Theme.spacingXL
+            Column {
+                objectName: "digitalActivityScreenDistribution"
                 width: parent.width
-                rows: root.report?.distribution ?? []
-                metrics: root.summary
-                selected: root.distributionMetric
-                formatValue: value => root.format(value, root.summary.find(item => item.id === root.distributionMetric)?.unit)
-                onMetricRequested: id => root.distributionMetric = id
+                spacing: Theme.spacingS
+                visible: root.distribution.length > 1
+                SectionTitle { width: parent.width; title: root.tr("%1 by screen").arg(root.tr(root.charting.label)) }
+                RankList {
+                    width: parent.width
+                    rows: root.distribution.map(row => ({id: row.id, label: ((root.report?.screens ?? []).find(screen => screen.id === row.id)?.label ?? row.name) + (row.connector ? " · " + row.connector : ""), icon: "monitor", value: Measure.format(row.value, root.charting.unit), share: (row.value ?? 0) / root.distributed}))
+                }
             }
             ScreenHeatmap {
                 width: parent.width
                 screens: root.report?.screens ?? []
                 screenId: root.report?.heatmap_screen ?? ""
-                gridValues: root.report?.grid ?? ({})
+                grid: root.report?.grid ?? ({})
                 onScreenRequested: id => root.heatmapScreen = id
-                formatValue: (value, unit) => root.format(value, unit)
-            }
-            ScreenSpecifications {
-                width: parent.width
-                screens: (root.report?.screens ?? []).filter(screen => screen.id !== root.report?.heatmap_screen)
             }
         }
     }

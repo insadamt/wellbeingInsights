@@ -10,14 +10,6 @@ function duration(seconds) {
     return Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
 }
 
-function delta(value) {
-    if (!value || value.seconds === null || value.seconds === undefined)
-        return "—";
-    const sign = value.seconds > 0 ? "+" : value.seconds < 0 ? "−" : "";
-    const percent = value.percent === null ? "—" : (value.percent > 0 ? "+" : "") + value.percent.toFixed(1) + "%";
-    return sign + duration(value.seconds) + " (" + percent + ")";
-}
-
 function shifted(selection, direction) {
     const result = Object.assign({}, selection);
     if (result.kind === "custom") {

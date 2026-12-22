@@ -45,6 +45,7 @@ Item {
     property bool windowCreated: false
     property bool windowRequested: false
     property string pendingAppId: ""
+    property string pendingPage: ""
     property bool startupSettled: false
     property int archiveRevision: 0
     property int todayRevision: -1
@@ -430,12 +431,14 @@ Item {
         enqueue(Object.assign({today: localDate(), first_day: firstDayOfWeek}, request), key);
     }
 
-    function openWindow(appId) {
+    // Opens on today's overview, on one app, or on a page of the app.
+    function openWindow(appId, page) {
         pendingAppId = appId || "";
+        pendingPage = page || "";
         PopoutService.closeDankDash();
         if (independentWindow) {
             windowRequested = false;
-            independentWindow.showWindow(pendingAppId);
+            independentWindow.showWindow(pendingAppId, pendingPage);
         } else {
             windowRequested = true;
             windowCreated = true;
@@ -458,7 +461,7 @@ Item {
             root.independentWindow.pluginService = root.pluginService;
             if (root.windowRequested) {
                 root.windowRequested = false;
-                root.independentWindow.showWindow(root.pendingAppId);
+                root.independentWindow.showWindow(root.pendingAppId, root.pendingPage);
             }
         }
     }
@@ -473,6 +476,7 @@ Item {
         target: "wellbeing-insights"
         function open(): string { root.openWindow(); return "Digital Activity window opened"; }
         function openApp(appId: string): string { root.openWindow(appId); return "App statistics requested"; }
+        function openPage(page: string): string { root.openWindow("", page); return "Page requested"; }
         function close(): string { root.closeWindow(); return "Digital Activity window closed"; }
         function toggle(): string {
             if (root.windowRequested || root.independentWindow?.visible) return close();
@@ -579,7 +583,7 @@ Item {
         }
         if (activeTask.key === "ingest" || activeTask.key === "status")
             if (result.last_sync) lastSync = result.last_sync;
-        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups", "keyboard_query", "pointing_catalog", "pointing_query", "screen_query", "device_catalog", "network_query", "ai_query", "ai_accounts"].includes(activeTask.request.operation)) {
+        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups", "keyboard_query", "pointing_catalog", "pointing_query", "screen_query", "overview_query", "device_catalog", "network_query", "ai_query", "ai_accounts", "status"].includes(activeTask.request.operation)) {
             if (result.last_sync) lastSync = result.last_sync;
             if (activeTask.key === "today") {
                 startupSettled = true;

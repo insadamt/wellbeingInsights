@@ -1,132 +1,126 @@
-// Breakdown row: identity and result on one line, the share bar spanning beneath; the change stays quiet beside the value.
+// One app in the usage list: icon, name, share bar, time, share and change in fixed columns.
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Templates as T
 import qs.Common
-import qs.DCommon.Common as DCommon
-import qs.Services
 import qs.DCommon.Widgets
+import qs.Services
+import "Ink.js" as Ink
 import "Presentation.js" as Format
+import "Sources.js" as Sources
 
-DListItem {
+T.AbstractButton {
     id: root
     property var app: ({id: "", seconds: 0, share: 0, delta: null})
-    property int rank: 0
     property string metric: "screen_time"
-    property var comparison: null
-    property string period: "day"
-    property bool omitComparison: false
-    readonly property string appName: app.name ?? WellbeingService.appName(app.id)
+    // Hidden until the comparison is like for like.
+    property bool fair: true
+    // Column widths come from the list, so its header and every row share them.
+    property var columns: ({value: 72, share: 52, change: 64, bar: 200, showsChange: true, showsBar: true})
+    property bool last: false
+    readonly property string appName: Sources.title(app) || WellbeingService.appName(app.id)
     readonly property string formattedValue: Format.measurement(app.observed === false ? null : app.seconds, metric)
     readonly property real shareRatio: Math.min(1, Math.max(0, (app.share ?? 0) / 100))
-    readonly property string shareText: app.observed === false ? "—" : (app.share ?? 0).toLocaleString(Qt.locale(), "f", 1) + "%"
+    readonly property string shareText: app.observed === false ? "—" : (app.share ?? 0).toLocaleString(Qt.locale(), "f", (app.share ?? 0) >= 10 ? 0 : 1) + "%"
     signal inspectRequested(string appId)
+    height: Theme.fontSizeMedium * 3.15
+    hoverEnabled: true
+    focusPolicy: Qt.StrongFocus
+    text: appName
     onClicked: inspectRequested(app.canonical_id ?? app.id)
     Accessible.name: appName + ", " + formattedValue + ", " + shareText
-    Accessible.description: I18n.trFor("wellbeingInsights", "View statistics")
-        + (omitComparison || app.delta?.seconds == null ? "" : ". " + Format.delta(app.delta, metric))
-    height: body.implicitHeight + Theme.spacingS * 2 + Theme.spacingXS * 2
-    surfaceColor: Theme.withAlpha(Theme.surfaceText, 0.055)
+    Accessible.description: fair && app.delta?.seconds != null ? Format.delta(app.delta, metric) : ""
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
 
-    readonly property bool engaged: enabled && (isHovered || activeFocus)
-    readonly property bool animateFeedback: visible && !DCommon.Style.reduceMotion
-
-    component ChangePill: DeltaBadge {
-        plain: true
-        metric: root.metric
-        delta: root.app.delta
-        comparison: root.comparison
-        period: root.period
-        visible: !root.omitComparison && root.app.delta?.seconds != null
+    Rectangle {
+        x: -Theme.spacingS
+        width: parent.width + Theme.spacingS * 2
+        height: parent.height
+        radius: Theme.cornerRadius / 2
+        color: Theme.withAlpha(Theme.surfaceText, root.down ? 0.1 : root.hovered || root.visualFocus ? Ink.hover : 0)
+        Behavior on color { ColorAnimation { duration: Theme.shorterDuration } }
+        FocusRing { visible: root.visualFocus }
     }
-
-    Row {
-        id: body
-        x: Theme.spacingM
-        width: parent.width - Theme.spacingM * 2
+    Rectangle {
+        visible: !root.last
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: Theme.outlineWidth
+        color: Theme.withAlpha(Theme.surfaceText, Ink.line * 0.7)
+    }
+    ArchivedAppIcon {
+        id: icon
+        anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Theme.spacingM
-        layoutDirection: I18n.isRtl ? Qt.RightToLeft : Qt.LeftToRight
-        ArchivedAppIcon {
-            app: root.app
-            iconSize: Theme.iconSizeLarge
-            anchors.verticalCenter: parent.verticalCenter
+        app: root.app
+        iconSize: Theme.iconSize
+    }
+    StyledText {
+        horizontalAlignment: Text.AlignLeft
+        anchors.left: icon.right
+        anchors.leftMargin: Theme.spacingM
+        anchors.right: track.visible ? track.left : value.left
+        anchors.rightMargin: Theme.spacingM
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.appName
+        textFormat: Text.PlainText
+        wrapMode: Text.NoWrap
+    }
+    Rectangle {
+        id: track
+        visible: root.columns.showsBar
+        anchors.right: value.left
+        anchors.verticalCenter: parent.verticalCenter
+        width: root.columns.bar
+        height: 4
+        radius: 2
+        color: Theme.withAlpha(Theme.surfaceText, Ink.raised)
+        Rectangle {
+            x: I18n.isRtl ? parent.width - width : 0
+            width: Math.max(root.shareRatio > 0 ? 2 : 0, parent.width * root.shareRatio)
+            height: parent.height
+            radius: 2
+            color: Theme.withAlpha(Theme.surfaceText, 0.88)
         }
-        Column {
-            width: Math.max(0, body.width - Theme.iconSizeLarge - chevron.width - body.spacing * 2)
-            spacing: Theme.spacingXS
-            anchors.verticalCenter: parent.verticalCenter
-            Item {
-                width: parent.width
-                height: Math.max(nameText.implicitHeight, result.implicitHeight)
-                StyledText {
-                    id: nameText
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(0, parent.width - result.width - Theme.spacingM)
-                    text: root.appName
-                    color: root.contentColor
-                    font.weight: Theme.fontWeightMedium
-                    elide: Text.ElideRight
-                }
-                Row {
-                    id: result
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Theme.spacingS
-                    layoutDirection: I18n.isRtl ? Qt.RightToLeft : Qt.LeftToRight
-                    ChangePill { anchors.verticalCenter: parent.verticalCenter; width: Math.min(singleLineWidth, root.width * 0.3) }
-                    StyledText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.formattedValue
-                        color: root.contentColor
-                        font.weight: Theme.fontWeightMedium
-                        font.pixelSize: Theme.fontSizeMedium + 1
-                    }
-                }
-            }
-            Item {
-                width: parent.width
-                height: shareLabel.implicitHeight
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(0, parent.width - shareLabel.width - Theme.spacingS)
-                    height: Math.max(5, Theme.outlineWidth * 4)
-                    radius: height / 2
-                    color: Theme.withAlpha(Theme.outline, 0.24)
-                    Rectangle {
-                        anchors.right: I18n.isRtl ? parent.right : undefined
-                        width: parent.width * root.shareRatio
-                        height: parent.height
-                        radius: parent.radius
-                        color: Theme.primary
-                    }
-                }
-                StyledText {
-                    id: shareLabel
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Theme.fontSizeMedium * 3.2
-                    horizontalAlignment: I18n.isRtl ? Qt.AlignLeft : Qt.AlignRight
-                    text: root.shareText
-                    color: root.supportingContentColor
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-            }
-        }
-        DIcon {
-            id: chevron
-            anchors.verticalCenter: parent.verticalCenter
-            name: I18n.isRtl ? "chevron_left" : "chevron_right"
-            size: Theme.iconSizeSmall
-            color: root.engaged ? root.contentColor : root.supportingContentColor
-            transform: Translate {
-                x: root.engaged ? (I18n.isRtl ? -1 : 1) * Theme.spacingXS : 0
-                Behavior on x {
-                    enabled: root.animateFeedback
-                    NumberAnimation { duration: Theme.shortDuration; easing.type: Easing.OutCubic }
-                }
-            }
-        }
+    }
+    StyledText {
+        id: value
+        anchors.right: share.left
+        anchors.verticalCenter: parent.verticalCenter
+        width: root.columns.value
+        horizontalAlignment: Text.AlignRight
+        text: root.formattedValue
+        font.weight: Theme.fontWeightMedium
+        font.features: ({tnum: 1})
+        wrapMode: Text.NoWrap
+    }
+    Caption {
+        id: share
+        anchors.right: change.left
+        anchors.verticalCenter: parent.verticalCenter
+        width: root.columns.share
+        horizontalAlignment: Text.AlignRight
+        text: root.shareText
+        font.pixelSize: Theme.fontSizeSmall + 1
+        font.features: ({tnum: 1})
+    }
+    Item {
+        id: change
+        anchors.right: chevron.left
+        anchors.rightMargin: Theme.spacingS
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.columns.showsChange
+        width: visible ? root.columns.change : 0
+        height: mark.height
+        Change { id: mark; anchors.right: parent.right; visible: known && root.fair; delta: root.app.delta; exact: Format.deltaTime(root.app.delta, root.metric); focusPolicy: Qt.NoFocus }
+    }
+    DIcon {
+        id: chevron
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        name: I18n.isRtl ? "chevron_left" : "chevron_right"
+        size: Theme.iconSizeSmall
+        color: Theme.withAlpha(Theme.surfaceText, root.hovered || root.visualFocus ? 1 : Ink.tertiary)
+        transform: Translate { x: root.hovered ? I18n.isRtl ? -2 : 2 : 0; Behavior on x { Settle { quick: true } } }
     }
 }

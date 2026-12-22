@@ -1,39 +1,49 @@
-// Edits membership without changing the underlying Wi-Fi identities or sessions.
+// Sheet that counts several Wi-Fi networks as one place, such as the 2.4 and 5 GHz names of the same router.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import "Tone.js" as Tone
 
-Column {
+Sheet {
     id: root
+    objectName: "digitalActivityNetworkGroupSheet"
+    property var controller: null
     property var group: null
     property var networks: []
     property var icons: []
-    property bool busy: false
-    property string error: ""
-    property var members: group?.members.map(network => network.id) ?? []
-    property string icon: group?.icon ?? "wifi"
-    readonly property bool valid: !busy && nameField.text.trim() !== "" && members.length >= 2
-    signal accepted(var draft)
-    signal cancelled()
-    signal removeRequested(string groupId)
-    spacing: Theme.spacingS
-
-    function focusName() { nameField.forceActiveFocus(); }
-    function save() {
-        if (valid) accepted({group_id: group?.id ?? "", name: nameField.text.trim(), icon: icon, members: members});
+    property var members: []
+    property string icon: "wifi"
+    property string pending: ""
+    property bool removing: false
+    readonly property var names: ({wifi: "Wi-Fi", home: "Home", work: "Work", school: "School", public: "Public", travel_explore: "Travel", folder: "Other"})
+    readonly property var available: networks.filter(network => !network.group_id || network.group_id === group?.id)
+    signal finished()
+    function tr(text) { return I18n.trFor("wellbeingInsights", text); }
+    function edit(next) {
+        group = next;
+        nameField.text = next?.name ?? "";
+        icon = next?.icon ?? "wifi";
+        members = (next?.members ?? []).map(member => member.id);
+        pending = "";
+        error = "";
+        open();
+    }
+    title: group ? tr("Edit group") : tr("New group")
+    primaryName: "digitalActivityNetworkGroupSave"
+    primaryEnabled: nameField.text.trim() !== "" && members.length > 1
+    hint: nameField.text.trim() === "" ? tr("Enter a name") : tr("Choose at least two networks")
+    busy: pending !== ""
+    firstField: nameField
+    onAccepted: { error = ""; pending = controller.runAction("network_group_save", "", false, {group_id: group?.id ?? "", name: nameField.text.trim(), icon: icon, members: members}); }
+    Connections {
+        target: root.controller
+        ignoreUnknownSignals: true
+        function onActionCompleted(operation, result, key) { if (key === root.pending) { root.pending = ""; root.close(); root.finished(); } }
+        function onActionFailed(operation, message, key) { if (key === root.pending) { root.pending = ""; root.error = message; } }
     }
 
-    DTextField {
-        id: nameField
-        objectName: "digitalActivityNetworkGroupName"
-        width: parent.width
-        labelText: I18n.trFor("wellbeingInsights", "Group name")
-        text: root.group?.name ?? ""
-        maximumLength: 80
-        enabled: !root.busy
-        onAccepted: root.save()
-    }
+    Field { id: nameField; objectName: "digitalActivityNetworkGroupName"; labelText: root.tr("Name"); maximumLength: 80; onAccepted: root.submit() }
     Flow {
         width: parent.width
         spacing: Theme.spacingXS
@@ -41,67 +51,43 @@ Column {
             model: root.icons
             DActionButton {
                 required property string modelData
-                readonly property var names: ({
-                    wifi: "Wi-Fi", home: "Home", work: "Work", school: "School", public: "Public",
-                    travel_explore: "Travel", folder: "Folder"
-                })
+                buttonSize: Theme.buttonHeightS
                 iconName: modelData
-                tooltipText: I18n.trFor("wellbeingInsights", names[modelData])
-                backgroundColor: root.icon === modelData ? Theme.secondaryContainer : "transparent"
+                iconFilled: root.icon === modelData
+                iconColor: root.icon === modelData ? Theme.onPrimary : Theme.surfaceText
+                backgroundColor: root.icon === modelData ? Theme.primary : "transparent"
+                tooltipText: root.tr(root.names[modelData] ?? "Other")
                 Accessible.name: tooltipText
                 Accessible.selected: root.icon === modelData
-                enabled: !root.busy
                 onClicked: root.icon = modelData
             }
         }
     }
-    Repeater {
-        model: root.networks.filter(network => !network.group_id || network.group_id === root.group?.id)
-        NetworkRow {
-            objectName: "digitalActivityNetworkGroupMember"
-            required property var modelData
-            width: parent.width
-            label: modelData.name
-            actionable: !root.busy
-            checkable: true
-            selected: root.members.includes(modelData.id)
-            onClicked: root.members = selected ? root.members.filter(id => id !== modelData.id)
-                : root.members.concat(modelData.id)
+    Column {
+        width: parent.width
+        spacing: Theme.spacingXS
+        SectionTitle { width: parent.width; title: root.tr("Networks"); count: root.members.length ? String(root.members.length) : "" }
+        Repeater {
+            model: root.available
+            ChoiceRow {
+                required property var modelData
+                objectName: "digitalActivityNetworkGroupMember"
+                mode: "many"
+                iconName: "wifi"
+                text: modelData.name
+                chosen: root.members.includes(modelData.id)
+                onClicked: root.members = chosen ? root.members.filter(id => id !== modelData.id) : root.members.concat(modelData.id)
+            }
         }
     }
-    StyledText {
-        width: parent.width
-        visible: root.error !== ""
-        text: root.error
-        textFormat: Text.PlainText
-        color: Theme.error
-        wrapMode: Text.WordWrap
-    }
-    Flow {
-        width: parent.width
-        spacing: Theme.spacingS
-        DButton {
-            objectName: "digitalActivityNetworkGroupSave"
-            text: I18n.trFor("wellbeingInsights", "Save group")
-            variant: "filled"
-            buttonHeight: Theme.buttonHeightXS
-            enabled: root.valid
-            onClicked: root.save()
-        }
-        DButton {
-            text: I18n.trFor("wellbeingInsights", "Cancel")
-            variant: "text"
-            buttonHeight: Theme.buttonHeightXS
-            enabled: !root.busy
-            onClicked: root.cancelled()
-        }
-        DButton {
-            visible: root.group !== null
-            text: I18n.trFor("wellbeingInsights", "Ungroup")
-            variant: "text"
-            buttonHeight: Theme.buttonHeightXS
-            enabled: !root.busy
-            onClicked: root.removeRequested(root.group.id)
-        }
+    DButton {
+        objectName: "digitalActivityNetworkUngroup"
+        visible: root.group !== null
+        variant: "text"
+        textColor: Tone.increase(Theme)
+        iconName: "link_off"
+        text: root.tr("Ungroup")
+        enabled: !root.busy
+        onClicked: { root.error = ""; root.pending = root.controller.runAction("network_group_remove", "", false, {group_id: root.group.id}); }
     }
 }

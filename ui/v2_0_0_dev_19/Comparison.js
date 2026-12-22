@@ -17,12 +17,6 @@ function hasPercent(basis, period) {
     return value === "elapsed" || value === "full";
 }
 
-function previousValue(current, delta) {
-    const change = delta?.seconds ?? delta?.value;
-    if (change === null || change === undefined || current === null || current === undefined) return null;
-    return current - change;
-}
-
 // One sentence naming what the number is compared with, e.g. "vs 1,240 by this time yesterday".
 function phrase(tr, basis, period, previousText) {
     if (!previousText) return "";
@@ -39,6 +33,54 @@ function phrase(tr, basis, period, previousText) {
         month: tr("vs %1 the previous month"), year: tr("vs %1 the previous year")}[period]
         ?? tr("vs %1 the previous period");
     return full.arg(previousText);
+}
+
+// =============================================================================
+// Naming the shown period
+// =============================================================================
+
+// How far the selection lies behind the present: 0 is the current period, 1 the one before, otherwise 2.
+function distance(selection, today, firstDay) {
+    const shown = Dates.selectionBounds(selection, today, firstDay);
+    let present = {kind: selection.kind, anchor: today};
+    for (let step = 0; step < 2; step++) {
+        if (Dates.selectionBounds(present, today, firstDay)?.start === shown?.start) return step;
+        present = Dates.shifted(present, -1);
+    }
+    return 2;
+}
+
+// "Key presses today", "Key presses in November 2026": what the big number counts and when.
+function heading(tr, label, selection, today, firstDay, locale) {
+    if (selection.kind === "all") return tr("%1 of all time").arg(label);
+    const dates = Dates.periodLabel(Dates.selectionBounds(selection, today, firstDay), selection.kind, locale);
+    if (selection.kind === "custom") return tr("%1, %2").arg(label).arg(dates);
+    const near = {day: [tr("%1 today"), tr("%1 yesterday")], week: [tr("%1 this week"), tr("%1 last week")],
+        month: [tr("%1 this month"), tr("%1 last month")], year: [tr("%1 this year"), tr("%1 last year")]}[selection.kind];
+    const step = distance(selection, today, firstDay);
+    if (near && step < 2) return near[step].arg(label);
+    return (selection.kind === "month" || selection.kind === "year" ? tr("%1 in %2") : tr("%1, %2")).arg(label).arg(dates);
+}
+
+// Name of the period drawn behind the bars.
+function ghostName(tr, selection, today, firstDay) {
+    if (selection.kind === "all") return "";
+    if (selection.kind === "custom") return tr("Period before");
+    const current = distance(selection, today, firstDay) === 0;
+    return current ? {day: tr("Yesterday"), week: tr("Last week"), month: tr("Last month"), year: tr("Last year")}[selection.kind]
+        : {day: tr("Day before"), week: tr("Week before"), month: tr("Month before"), year: tr("Year before")}[selection.kind];
+}
+function shownName(tr, selection, today, firstDay) {
+    if (selection.kind === "all" || selection.kind === "custom" || distance(selection, today, firstDay) > 0) return tr("Selected");
+    return {day: tr("Today"), week: tr("This week"), month: tr("This month"), year: tr("This year")}[selection.kind];
+}
+
+// Short size of a change; the arrow beside it already says which way. Large growth reads better as a multiple.
+function changeSize(delta, locale) {
+    if (delta?.percent === null || delta?.percent === undefined) return "";
+    const size = Math.abs(delta.percent);
+    if (delta.percent >= 400) return Number(1 + delta.percent / 100).toLocaleString(locale, "f", delta.percent >= 900 ? 0 : 1) + "×";
+    return Number(size).toLocaleString(locale, "f", size >= 9.95 ? 0 : 1) + "%";
 }
 
 // =============================================================================

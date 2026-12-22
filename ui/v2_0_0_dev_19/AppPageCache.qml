@@ -7,6 +7,9 @@ Item {
     objectName: "wellbeingAppPages"
     property string resultPrefix: "windowPage"
     property bool currentOnly: false
+    // True when the report's own rows are already limited to apps used in the period.
+    property bool reportFiltered: false
+    readonly property bool ownRows: !currentOnly || reportFiltered
     property string sort: "most"
     property var controller: null
     property var selection: ({kind: "day"})
@@ -51,13 +54,13 @@ Item {
         for (const page of Object.keys(pages)) dirty[page] = true;
         dirtyPages = dirty;
         // Keep visible rows while refreshing their pages so the list model never collapses to zero.
-        if (!appliedSearch && !currentOnly) {
+        if (!appliedSearch && ownRows) {
             total = report.apps_total ?? report.apps?.length ?? 0;
             const next = Object.assign({}, pages);
             if (next[0]) { next[0] = report.apps ?? []; delete dirtyPages[0]; }
             pages = next;
         } else pages = Object.assign({}, pages);
-        if (live && (currentOnly || appliedSearch) && !pages[0]) requestPage(0);
+        if (live && (!ownRows || appliedSearch) && !pages[0]) requestPage(0);
     }
     function reset() {
         debounce.stop();
@@ -71,8 +74,8 @@ Item {
             total = localRows().length;
             return;
         }
-        total = appliedSearch || currentOnly ? 0 : report?.apps_total ?? report?.apps?.length ?? 0;
-        if (!appliedSearch && !currentOnly && report) { pages = {0: report.apps ?? []}; order = [0]; }
+        total = appliedSearch || !ownRows ? 0 : report?.apps_total ?? report?.apps?.length ?? 0;
+        if (!appliedSearch && ownRows && report) { pages = {0: report.apps ?? []}; order = [0]; }
         else if (report && live) requestPage(0);
     }
     readonly property var liveRows: report?.today_apps ? localRows() : null

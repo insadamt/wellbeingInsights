@@ -1,77 +1,32 @@
-// Renders one keyboard heatmap cell with subtle keycap depth and accessible count inspection.
-pragma ComponentBehavior: Bound
+// One keycap of the heatmap. Its brightness settles to the new period; reading it is the board's job.
 import QtQuick
 import qs.Common
+import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
+import "Tone.js" as Tone
 
 Rectangle {
     id: root
-    required property int code
-    required property string legend
+    property string legend: ""
     property var count: null
     property real peak: 1
-    property bool tabStop: false
-    property string iconName: ""
-    property bool selected: false
-    readonly property real labelWidth: keyLabel.implicitWidth
-    signal activated()
-    signal move(int horizontal, int vertical)
-    readonly property string detail: legend + " · " + (count === null ? I18n.trFor("wellbeingInsights", "No data") : Number(count).toLocaleString(Qt.locale(), "f", 0))
-    readonly property real intensity: Math.min(1, Math.sqrt((count ?? 0) / peak))
-    visible: code > 0
-    implicitHeight: Math.max(30, Theme.fontSizeSmall * 2.4)
-    radius: Math.min(Theme.cornerRadius, 5)
-    color: intensity > 0 ? Qt.tint(Theme.surfaceContainerHigh, Theme.withAlpha(Theme.primary, 0.10 + intensity * 0.78)) : Theme.surfaceContainerHigh
-    border.width: selected || activeFocus || hover.hovered ? 2 : 1
-    border.color: selected || activeFocus || hover.hovered ? Theme.primary : Theme.withAlpha(Theme.outline, 0.4)
-    activeFocusOnTab: visible && tabStop
-    Accessible.role: Accessible.Button
-    Accessible.onPressAction: activated()
-    Accessible.name: detail
-
-    DIcon {
-        id: keyIcon
-        visible: root.iconName.length > 0
-        name: root.iconName
-        anchors.left: parent.left
-        anchors.leftMargin: 6
-        anchors.verticalCenter: parent.verticalCenter
-        size: 13
-        color: keyLabel.color
-    }
+    property bool marked: false
+    readonly property real intensity: Math.min(1, Math.sqrt((count ?? 0) / Math.max(1, peak)))
+    radius: Math.min(Theme.cornerRadius / 3, height / 4)
+    color: Qt.tint(Theme.surface, Theme.withAlpha(Theme.surfaceText, 0.05 + intensity * 0.85))
+    border.width: marked ? 2 : 0
+    border.color: Theme.primary
+    Behavior on color { enabled: root.visible && !DCommon.Style.reduceMotion; ColorAnimation { duration: Theme.mediumDuration } }
     StyledText {
-        id: keyLabel
         anchors.fill: parent
-        anchors.leftMargin: keyIcon.visible ? 22 : 2
-        anchors.rightMargin: 2
-        anchors.bottomMargin: 0
+        anchors.margins: 3
         text: root.legend
-        font.pixelSize: Math.max(10, Theme.fontSizeSmall - (keyIcon.visible ? 0 : 1))
+        font.pixelSize: Math.max(9, Math.min(Theme.fontSizeSmall, root.height * 0.42))
         font.weight: Theme.fontWeightMedium
         horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        minimumPixelSize: 8
+        minimumPixelSize: 7
         fontSizeMode: Text.HorizontalFit
-        elide: Text.ElideRight
-        color: {
-            if (root.intensity < 0.35) return Theme.surfaceText;
-            const surface = root.color;
-            const lightness = surface.r * 0.299 + surface.g * 0.587 + surface.b * 0.114;
-            return lightness > 0.57 ? "#161616" : "#FFFFFF";
-        }
+        wrapMode: Text.NoWrap
+        color: root.intensity < 0.3 ? Theme.withAlpha(Theme.surfaceText, root.count ? 0.95 : 0.5) : Tone.over(root.color)
     }
-    DTooltipV2 { id: tooltip }
-    HoverHandler {
-        id: hover
-        onHoveredChanged: if (hovered) tooltip.show(root.detail, root, 0, 0, "top"); else if (!root.activeFocus) tooltip.hide()
-    }
-    TapHandler { onTapped: { root.forceActiveFocus(Qt.MouseFocusReason); root.activated(); } }
-    Keys.onSpacePressed: root.activated()
-    Keys.onReturnPressed: root.activated()
-    onActiveFocusChanged: if (activeFocus) tooltip.show(detail, root, 0, 0, "top"); else if (!hover.hovered) tooltip.hide()
-    onVisibleChanged: if (!visible) tooltip.hide()
-    Keys.onLeftPressed: root.move(-1, 0)
-    Keys.onRightPressed: root.move(1, 0)
-    Keys.onUpPressed: root.move(0, -1)
-    Keys.onDownPressed: root.move(0, 1)
 }

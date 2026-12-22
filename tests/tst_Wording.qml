@@ -1,0 +1,69 @@
+// Words the pages share: comparisons, source names, page order and measured units. Depends on QtTest only.
+import QtQuick
+import QtTest
+import "../ui/v2_0_0_dev_19/AiMeasures.js" as Measures
+import "../ui/v2_0_0_dev_19/Comparison.js" as Comparison
+import "../ui/v2_0_0_dev_19/Measure.js" as Measure
+import "../ui/v2_0_0_dev_19/Pages.js" as Pages
+import "../ui/v2_0_0_dev_19/Sources.js" as Sources
+import "../ui/v2_0_0_dev_19/Status.js" as Status
+import "../ui/v2_0_0_dev_19/Traffic.js" as Traffic
+
+TestCase {
+    name: "Wording"
+    function tr(text) { return text; }
+    readonly property string today: "2026-12-22"
+
+    function test_comparison_names_what_it_compares_with() {
+        compare(Comparison.phrase(tr, {mode: "elapsed"}, "day", "3h"), "vs 3h by this time yesterday");
+        compare(Comparison.phrase(tr, {mode: "full_partial"}, "day", "3h"), "Yesterday, full day: 3h");
+        compare(Comparison.phrase(tr, {mode: "full"}, "month", "3h"), "vs 3h the previous month");
+        compare(Comparison.phrase(tr, {mode: "none"}, "all", "3h"), "");
+        verify(!Comparison.hasPercent({mode: "full_partial"}, "day"), "part of a day has no fair percentage of a whole one");
+    }
+    function test_heading_and_ghost_follow_the_shown_period() {
+        const locale = Qt.locale("en_US");
+        compare(Comparison.heading(tr, "Keys", {kind: "day", anchor: today}, today, 1, locale), "Keys today");
+        compare(Comparison.heading(tr, "Keys", {kind: "month", anchor: "2026-11-05"}, today, 1, locale), "Keys last month");
+        compare(Comparison.heading(tr, "Keys", {kind: "month", anchor: "2026-08-05"}, today, 1, locale), "Keys in August 2026");
+        compare(Comparison.ghostName(tr, {kind: "week", anchor: today}, today, 1), "Last week");
+        compare(Comparison.ghostName(tr, {kind: "week", anchor: "2026-11-05"}, today, 1), "Week before");
+        compare(Comparison.ghostName(tr, {kind: "all"}, today, 1), "");
+    }
+    function test_large_growth_reads_as_a_multiple() {
+        const locale = Qt.locale("en_US");
+        compare(Comparison.changeSize({percent: 41.6}, locale), "42%");
+        compare(Comparison.changeSize({percent: -4.25}, locale), "4.3%");
+        compare(Comparison.changeSize({percent: 470}, locale), "5.7×");
+        compare(Comparison.changeSize({percent: null}, locale), "");
+    }
+    function test_sources_never_show_a_bare_id_when_they_can_be_named() {
+        const web = {id: "a", raw_id: "chrome-www.pinterest.com__-Default", name: "", source: "web"};
+        compare(Sources.describe(web, tr), "Web app · pinterest.com");
+        compare(Sources.describe({raw_id: "com.usebottles.bottles", source: "flatpak"}, tr), "Flatpak · com.usebottles.bottles");
+        compare(Sources.title({id: "chrome-github.com__login-Default", name: "chrome-github.com__login-Default"}), "github.com/login");
+        compare(Sources.title({id: "code", name: "Visual Studio Code"}), "Visual Studio Code");
+        const twins = [{raw_id: "one", name: "Bottles", source: "native"}, {raw_id: "two", name: "Bottles", source: "native"}];
+        verify(Sources.label(twins[0], twins, tr) !== Sources.label(twins[1], twins, tr), "two alike sources stay apart");
+    }
+    function test_every_page_is_reachable_once() {
+        compare(new Set(Pages.ORDER).size, Pages.ORDER.length);
+        compare(Pages.ORDER.slice().sort(), Object.keys(Pages.PAGES).sort());
+        compare(Pages.resolve("tracking"), "settings", "older entry points still open settings");
+        compare(Pages.neighbour("settings", 1), "overview");
+        compare(Pages.hostOf("aiModels"), "ai");
+    }
+    function test_missing_measures_are_never_zero() {
+        compare(Measure.format(null, "time"), "—");
+        compare(Measure.format(0, "m"), "0 m");
+        compare(Measure.format(12400, "m"), Number(12.4).toLocaleString(Qt.locale(), "f", 1) + " km");
+        compare(Traffic.of({rx: null, tx: null}), null);
+        compare(Traffic.of({rx: 5, tx: null}), 5);
+        compare(Traffic.change({rx: 10, tx: 10}, {seconds: 5}, {seconds: 5}).percent, 100);
+        compare(Measures.text({}, "cost"), "—");
+    }
+    function test_only_faults_raise_an_alert() {
+        const alerts = Status.alerts({keyboardState: "disabled", pointingState: "tracking", screenState: "awaiting_provider"}, tr);
+        compare(Object.keys(alerts), ["screens"], "a pause is the user's choice, not a fault");
+    }
+}

@@ -1,9 +1,10 @@
-// Seven-day activity widget with Today emphasis and per-bar hover tooltips.
+// The last seven days of the chosen measure. The pointer reads one day; at rest the average of the recorded days shows.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import qs.Modules.DDash.Overview
+import "Ink.js" as Ink
 import "Presentation.js" as Format
 
 Card {
@@ -15,71 +16,65 @@ Card {
     property bool live: false
     readonly property string token: metric + ":" + (controller?.currentDate ?? "")
     readonly property var report: controller?.results.dashboardWidgetWeek?.request_token === token ? controller.results.dashboardWidgetWeek : null
-    readonly property var buckets: {
-        const source = report?.chart ?? [];
-        return source.map(bucket => bucket.date === controller?.currentDate && todayReport ? Object.assign({}, bucket, {seconds: todayReport.current.total, observed_days: todayReport.current.observed_days}) : bucket);
-    }
-    readonly property real maximum: Math.max(1, ...buckets.map(bucket => bucket.seconds))
-    title: I18n.trFor("wellbeingInsights", "Weekly activity")
-    Accessible.name: title
-    Accessible.description: buckets.map(bucket => bucket.date + ": " + (bucket.observed_days ? Format.measurement(bucket.seconds, metric) : I18n.trFor("wellbeingInsights", "No tracking data"))).join(", ")
+    readonly property var days: (report?.chart ?? []).map(day => day.date === controller?.currentDate && todayReport ? Object.assign({}, day, {seconds: todayReport.current.total, observed_days: todayReport.current.observed_days}) : day)
+    // Today is still running, so the average is of the days before it.
+    readonly property var complete: days.filter(day => day.observed_days && day.date !== controller?.currentDate)
+    readonly property int marked: pointer.containsMouse ? bars.indexAt(pointer.mouseX) : -1
+    readonly property var markedDay: days[marked] ?? null
+    clickable: !!controller
+    Accessible.name: I18n.trFor("wellbeingInsights", "Last 7 days")
+    Accessible.description: days.map(day => day.date + ": " + reading(day)).join(", ")
+    onClicked: controller.openWindow("", "insights")
     onLiveChanged: refresh()
     onTokenChanged: refresh()
     onControllerChanged: refresh()
+    function reading(day) { return day.observed_days ? Format.measurement(day.seconds, metric) : I18n.trFor("wellbeingInsights", "Not recorded"); }
     function refresh() {
-        if (!live || !controller || !controller.currentDate) return;
-        const end = Format.parseDate(controller.currentDate);
+        const end = live && controller?.currentDate ? Format.parseDate(controller.currentDate) : null;
         if (!end) return;
-        const start = new Date(end); start.setDate(start.getDate() - 6);
+        const start = new Date(end);
+        start.setDate(start.getDate() - 6);
         controller.requestQuery({kind: "custom", start: Format.dateKey(start), end: controller.currentDate, metric: metric, request_token: token}, "dashboardWidgetWeek");
     }
-    Connections { target: root.controller; enabled: root.live; function onArchiveChanged() { root.refresh(); } }
-    Row {
-        visible: !!root.report
+    Connections { target: root.controller; enabled: root.live; ignoreUnknownSignals: true; function onArchiveChanged() { root.refresh(); } }
+
+    TileHead {
+        id: head
+        title: I18n.trFor("wellbeingInsights", "Last 7 days")
+        ink: root.contentColor
+        lit: root.markedDay !== null
+        reading: root.markedDay ? Format.parseDate(root.markedDay.date).toLocaleDateString(Qt.locale(), "ddd d") + "  " + root.reading(root.markedDay)
+            : root.complete.length ? I18n.trFor("wellbeingInsights", "%1 a day").arg(Format.measurement(Math.round(root.complete.reduce((sum, day) => sum + day.seconds, 0) / root.complete.length), root.metric)) : ""
+    }
+    Bars {
+        id: bars
+        anchors.top: head.bottom
+        anchors.topMargin: Theme.spacingS
         width: parent.width
-        height: parent.height
-        spacing: Theme.spacingXS
+        height: Math.max(0, parent.height - y - labels.height - Theme.spacingXS)
+        values: root.days.map(day => day.observed_days ? day.seconds : null)
+        highlighted: root.marked
+        selected: root.days.length - 1
+        ink: root.contentColor
+        ground: root.color
+        widestBar: 34
+    }
+    Rectangle { y: bars.y + bars.height; width: parent.width; height: Theme.outlineWidth; color: Theme.withAlpha(root.contentColor, Ink.strongLine) }
+    Item {
+        id: labels
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: Theme.fontSizeSmall + Theme.spacingXS
         Repeater {
-            model: root.buckets
-            Column {
-                id: barColumn
-                required property var modelData
-                readonly property bool isToday: modelData.date === root.controller?.currentDate
-                readonly property string tipText: Qt.formatDate(Format.parseDate(modelData.date), "ddd, d MMM") + " · "
-                    + (modelData.observed_days ? Format.measurement(modelData.seconds, root.metric) : I18n.trFor("wellbeingInsights", "No tracking data"))
-                width: Math.max(0, (parent.width - parent.spacing * 6) / 7)
-                height: parent.height
-                spacing: Theme.spacingXS
-                Item {
-                    width: parent.width
-                    height: Math.max(0, parent.height - day.implicitHeight - parent.spacing)
-                    Rectangle {
-                        anchors.bottom: parent.bottom
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: Math.max(4, Math.min(36, parent.width * 0.55))
-                        height: barColumn.modelData.observed_days ? Math.max(3, parent.height * barColumn.modelData.seconds / root.maximum) : 0
-                        radius: Math.min(width / 2, 6)
-                        color: barHover.hovered || barColumn.isToday ? root.accentColor : Theme.withAlpha(root.accentColor, 0.45)
-                    }
-                    DTooltipV2 { id: barTip }
-                    HoverHandler {
-                        id: barHover
-                        onHoveredChanged: if (hovered) barTip.show(barColumn.tipText, barColumn, 0, 0, "top"); else barTip.hide()
-                    }
-                }
-                StyledText {
-                    id: day
-                    width: parent.width
-                    text: Qt.formatDate(Format.parseDate(barColumn.modelData.date), parent.width < Theme.fontSizeMedium * 2.5 ? "d" : "ddd")
-                    horizontalAlignment: Text.AlignHCenter
-                    color: barColumn.isToday ? root.contentColor : root.mutedColor
-                    font.weight: barColumn.isToday ? Theme.fontWeightMedium : Font.Normal
-                    font.pixelSize: parent.width < Theme.fontSizeMedium * 2 ? Theme.fontSizeSmall : Theme.fontSizeMedium
-                    elide: Text.ElideRight
-                    wrapMode: Text.NoWrap
-                }
+            model: root.days.length
+            Caption {
+                required property int index
+                x: bars.centerOf(index) - width / 2
+                anchors.bottom: parent.bottom
+                text: Format.parseDate(root.days[index]?.date ?? "")?.toLocaleDateString(Qt.locale(), bars.slot < Theme.fontSizeMedium * 2.4 ? "d" : "ddd") ?? ""
+                color: Theme.withAlpha(root.contentColor, index === root.marked || index === root.days.length - 1 ? 1 : Ink.secondary)
             }
         }
     }
-    StyledText { visible: !root.report; text: I18n.trFor("wellbeingInsights", "Loading…"); color: root.mutedColor }
+    MouseArea { id: pointer; anchors.fill: bars; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.clicked() }
 }

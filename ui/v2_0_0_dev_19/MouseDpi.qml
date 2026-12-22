@@ -1,76 +1,74 @@
-// Edits a physical mouse's DPI with a DMS slider and an archive save after dragging.
+// Sheet that sets a mouse's DPI. The archive keeps raw counts, so a new value corrects past distances too.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 
-DCard {
+Sheet {
     id: root
-    required property var controller
-    required property var settings
-    required property var selected
-    signal hardwareSelected(string identifier)
+    objectName: "digitalActivityDpiSheet"
+    property var controller: null
+    // {id, name, dpi, configured}
+    property var mice: []
+    property string chosen: ""
     property string pending: ""
-    property string error: ""
-    implicitHeight: inputs.height + pad * 2
-    onSelectedChanged: if (!pending) slider.value = selected?.dpi ?? 800
-
+    property int dpi: 800
+    readonly property var mouse: mice.find(item => item.id === chosen) ?? mice[0] ?? null
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
-    function save(value) {
-        if (!pending && value === selected.dpi) return;
-        error = "";
-        pending = controller.runAction("pointing_dpi", "", false, {hardware: selected.id, dpi: value});
-    }
-
+    title: tr("Mouse DPI")
+    busy: pending !== ""
+    primaryEnabled: mouse !== null && dpi !== mouse.dpi
+    hint: tr("Unchanged")
+    onAboutToShow: { error = ""; pending = ""; dpi = mouse?.dpi ?? 800; }
+    onMouseChanged: if (pending === "") dpi = mouse?.dpi ?? 800
+    onAccepted: { error = ""; pending = controller.runAction("pointing_dpi", "", false, {hardware: mouse.id, dpi: dpi}); }
     Connections {
         target: root.controller
         ignoreUnknownSignals: true
-        function onActionCompleted(operation, result, key) { if (key === root.pending) root.pending = ""; }
-        function onActionFailed(operation, message, key) {
-            if (key !== root.pending) return;
-            root.pending = "";
-            root.error = message;
-            slider.value = root.selected?.dpi ?? 800;
-        }
+        function onActionCompleted(operation, result, key) { if (key === root.pending) { root.pending = ""; root.close(); } }
+        function onActionFailed(operation, message, key) { if (key === root.pending) { root.pending = ""; root.error = message; } }
     }
 
-    Column {
-        id: inputs
-        width: parent.width
+    FilterMenu {
+        visible: root.mice.length > 1
+        label: root.tr("Mouse")
+        filters: false
+        maximumWidth: parent.width
+        options: root.mice.map(item => ({value: item.id, label: item.name}))
+        value: root.mouse?.id ?? ""
+        onChosen: value => root.chosen = value
+    }
+    StyledText { visible: root.mice.length === 1; text: root.mouse?.name ?? ""; font.weight: Theme.fontWeightMedium }
+    Row {
         spacing: Theme.spacingS
-        DDropdown {
-            visible: root.settings.length > 1
-            width: parent.width
-            text: root.tr("Mouse")
-            optionValues: root.settings.map(item => item.id)
-            options: root.settings.map(item => item.name)
-            currentValue: root.selected?.id ?? ""
-            focusPolicy: Qt.StrongFocus
-            onValueChanged: identifier => root.hardwareSelected(identifier)
-        }
-        StyledText {
-            text: root.tr("%1 DPI").arg(slider.value) + (root.selected?.configured === false && slider.value === 800
-                ? "  ·  " + root.tr("Default") : "")
-            font.weight: Theme.fontWeightMedium
-        }
-        DSlider {
-            id: slider
-            objectName: "digitalActivityDpi"
-            width: parent.width
-            minimum: 100
-            maximum: 32000
-            step: 50
-            value: root.selected?.dpi ?? 800
-            Accessible.name: root.tr("Mouse DPI")
-            showValue: false
-            onSliderValueChanged: value => { if (!isDragging) root.save(value); }
-            onSliderDragFinished: value => root.save(value)
-        }
-        StyledText {
-            text: root.error || root.tr("DPI changes recalculate previous mouse distances")
-            color: root.error ? Theme.error : Theme.withAlpha(Theme.surfaceText, 0.62)
-            width: parent.width
-            wrapMode: Text.WordWrap
+        RollingText { text: root.dpi.toLocaleString(Qt.locale(), "f", 0); value: root.dpi; pixelSize: Theme.fontSizeDisplay }
+        Caption { anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.spacingS; text: "DPI" }
+    }
+    Flow {
+        width: parent.width
+        spacing: Theme.spacingXS
+        Repeater {
+            model: [400, 800, 1200, 1600, 2400, 3200]
+            DButton {
+                required property int modelData
+                buttonHeight: Theme.buttonHeightXS
+                minimumWidth: 0
+                variant: root.dpi === modelData ? "filled" : "tonal"
+                text: String(modelData)
+                onClicked: root.dpi = modelData
+            }
         }
     }
+    DSlider {
+        objectName: "digitalActivityDpi"
+        width: parent.width
+        minimum: 100
+        maximum: 12000
+        step: 50
+        value: Math.min(12000, root.dpi)
+        showValue: false
+        Accessible.name: root.tr("Mouse DPI")
+        onSliderValueChanged: value => root.dpi = value
+    }
+    Caption { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 3; text: root.tr("Past distances are recalculated with the new value.") }
 }

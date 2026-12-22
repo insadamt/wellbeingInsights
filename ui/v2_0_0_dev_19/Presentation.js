@@ -62,6 +62,14 @@ function compactDuration(seconds) {
     return minutes < 60 ? minutes + "m" : Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
 }
 
+// Axis ticks are whole steps, so the smaller unit appears only when it is needed: 45m, 6h, 1h 30m.
+function axisDuration(seconds) {
+    if (!seconds) return "0";
+    if (seconds < 60) return seconds + "s";
+    const minutes = Math.round(seconds / 60);
+    return minutes < 60 ? minutes + "m" : minutes % 60 === 0 ? (minutes / 60).toLocaleString(Qt.locale(), "f", 0) + "h" : Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+}
+
 function periodLabel(period, kind, locale) {
     if (!period)
         return "—";
@@ -93,16 +101,6 @@ function selectionBounds(selection, today, firstDay) {
     return {start: dateKey(start), end: dateKey(end)};
 }
 
-function bucketSelection(bucket) {
-    const monthly = /^\d{4}-\d{2}$/.test(bucket.date || "");
-    return {kind: monthly ? "month" : "day", anchor: bucket.date + (monthly ? "-01" : "")};
-}
-
-function chartGeometry(count, viewport, scrollable, minimumSlot, gap) {
-    const slot = Math.max(scrollable ? minimumSlot : 0, Math.max(0, viewport) / Math.max(1, count));
-    return {slot: slot, bar: Math.max(1, slot - Math.min(gap, slot * 0.4)), width: slot * count};
-}
-
 function chartBuckets(report) {
     if (!report)
         return [];
@@ -127,10 +125,16 @@ function chartBuckets(report) {
     return result;
 }
 
-// Metadata replies may omit sync timestamps; formatting keeps the persisted UTC value readable locally.
-function syncLabel(value, locale) {
-    if (!value) return "—";
-    const date = new Date(value);
-    if (!Number.isFinite(date.getTime())) return "—";
-    return date.toLocaleDateString(locale, "d MMM yyyy") + " · " + date.toLocaleTimeString(locale, "HH:mm:ss");
+// "just now", "12 min ago", "3h ago", "yesterday 14:05", "3 Dec": how long ago something was last seen.
+function since(value, now, tr, locale) {
+    const date = new Date(value), minutes = Math.floor((now - date) / 60000);
+    if (!value || !Number.isFinite(date.getTime())) return "";
+    if (minutes < 2) return tr("just now");
+    if (minutes < 60) return tr("%1 min ago").arg(minutes);
+    const time = date.toLocaleTimeString(locale, "HH:mm");
+    if (dateKey(date) === dateKey(now)) return minutes < 360 ? tr("%1h ago").arg(Math.floor(minutes / 60)) : tr("today %1").arg(time);
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    if (dateKey(date) === dateKey(yesterday)) return tr("yesterday %1").arg(time);
+    return date.toLocaleDateString(locale, date.getFullYear() === now.getFullYear() ? "d MMM" : "d MMM yyyy");
 }

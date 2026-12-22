@@ -28,13 +28,6 @@ function cells(display, firstDay) {
     return result;
 }
 
-function choose(draft, key) {
-    if (draft.kind !== "custom") return Object.assign({}, draft, {anchor: key});
-    if (!draft.start || draft.end || key < draft.start)
-        return {kind: "custom", start: key, end: ""};
-    return {kind: "custom", start: draft.start, end: key};
-}
-
 function highlighted(key, draft, firstDay) {
     if (draft.kind === "custom") return !!draft.start && key >= draft.start && key <= (draft.end || draft.start);
     if (draft.kind === "month") return key.slice(0, 7) === draft.anchor?.slice(0, 7);

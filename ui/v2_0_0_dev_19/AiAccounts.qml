@@ -1,10 +1,7 @@
-// Manual AI accounts: activity periods that attribute usage by day, unassigned activity, and dated bills.
-// Usage is never assigned from bills; deleting an account removes its periods and bills, not usage.
-// The page is a table of accounts (usage, API value and billed per row) plus unassigned days with an
-// Assign action; a row opens that account's own page (AiAccountDetail), closed by Back or Escape.
+// Accounts with what they used, what that would cost and what was billed, plus days no account covers yet. One
+// account opens with its activity periods and bills. Editing happens in AiAccountSheet; usage itself never changes.
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
 import qs.Common
 import qs.DCommon.Widgets
 import "AiFormat.js" as Ai
@@ -13,196 +10,130 @@ Column {
     id: root
     objectName: "aiAccounts"
     property var listing: null
-    property bool busy: false
-    property string actionError: ""
+    property string openId: ""
     property string today: ""
-    property string form: ""
-    property var draft: null
-    signal actionRequested(string operation, var draft)
     readonly property var accounts: listing?.accounts ?? []
     readonly property var unassigned: listing?.unassigned ?? []
-    property string openId: ""
-    readonly property var openAccount: accounts.find(item => item.id === openId) ?? null
-    readonly property var owners: ({personal: "Personal", company: "Company", other: "Other"})
-    spacing: Theme.spacingM
-
+    readonly property var account: accounts.find(item => item.id === openId) ?? null
+    readonly property var periods: (account?.periods ?? []).slice().sort((a, b) => b.start.localeCompare(a.start))
+    readonly property var bills: (account?.bills ?? []).slice().sort((a, b) => b.start.localeCompare(a.start))
+    readonly property string billed: moneyOf(account)
+    readonly property var share: account ? Ai.valueShare(account) : null
+    // What to edit ("account", "period" or "bill") and the values its sheet starts with.
+    signal editRequested(string kind, var draft)
+    signal accountRequested(string id)
+    spacing: Theme.spacingXL
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
-    function begin(kind, value) { draft = value ?? {}; form = kind; }
-    function completed(operation) {
-        form = "";
-        draft = null;
-        if (operation === "ai_account_delete") openId = "";
+    function moneyOf(item) { return (item?.spent ?? []).map(sum => Ai.money(sum.amount_cents, sum.currency)).join(" · "); }
+    function times(value) { return value >= 2 ? Number(value).toLocaleString(Qt.locale(), "f", value >= 10 ? 0 : 1) + "×" : Ai.percent(value); }
+    // A new bill repeats the last one from the day after it ended, so a renewal is one click.
+    function nextBill() {
+        const last = bills[0];
+        if (!last) return {account_id: account.id, start: today};
+        const start = Ai.shiftDays(last.end, 1), yearly = last.end === Ai.cycleEnd(last.start, 12);
+        return Object.assign({}, last, {id: undefined, account_id: account.id, start: start, end: yearly ? Ai.cycleEnd(start, 12) : ""});
     }
-    function open(id) { form = ""; draft = null; openId = id; }
-    function close() { openId = ""; }
-    function editOpen() { detailLoader.item?.edit(); }
-    function removeOpen() { detailLoader.item?.remove(); }
-    function handleEscape() {
-        if (form === "") {
-            if (openId === "") return false;
-            close();
-            return true;
-        }
-        if (formLoader.item?.handleEscape()) return true;
-        form = "";
-        draft = null;
-        return true;
-    }
-    function remove(operation, id, title, message) { begin("delete", {operation: operation, id: id, title: title, message: message}); }
+    function isActive(period) { return period.start <= today && (!period.end || period.end >= today); }
 
-    // ===== Forms =====
-    Loader {
-        id: formLoader
-        width: parent.width
-        active: ["account", "period", "bill"].includes(root.form)
-        visible: active
-        sourceComponent: AiAccountForm {
-            kind: root.form
-            draft: root.draft
-            accounts: root.accounts
-            presets: root.listing?.presets ?? []
-            today: root.today
-            vatBp: root.listing?.vat_bp ?? 2000
-            busy: root.busy
-            error: root.actionError
-            onSaved: (operation, payload) => root.actionRequested(operation, payload)
-            onCancelled: root.handleEscape()
-        }
-    }
-    DCard {
-        objectName: "aiDeleteConfirmation"
-        width: parent.width
-        visible: root.form === "delete"
-        implicitHeight: deleteBody.implicitHeight + 2 * pad
-        Column {
-            id: deleteBody
-            width: parent.width
-            spacing: Theme.spacingS
-            StyledText { width: parent.width; text: root.draft?.title ?? ""; textFormat: Text.PlainText; font.weight: Theme.fontWeightMedium; wrapMode: Text.Wrap }
-            StyledText { width: parent.width; text: root.draft?.message ?? ""; color: Theme.withAlpha(Theme.surfaceText, 0.62); wrapMode: Text.Wrap }
-            StyledText { width: parent.width; visible: root.actionError !== ""; text: root.actionError; color: Theme.error; wrapMode: Text.Wrap }
-            Flow {
-                width: parent.width
-                spacing: Theme.spacingS
-                DButton { variant: "text"; buttonHeight: Theme.buttonHeightXS; text: root.tr("Cancel"); enabled: !root.busy; onClicked: root.handleEscape() }
-                DButton {
-                    objectName: "aiDeleteConfirm"
-                    variant: "filled"
-                    danger: true
-                    buttonHeight: Theme.buttonHeightXS
-                    iconName: "delete_outline"
-                    text: root.tr("Delete")
-                    enabled: !root.busy
-                    onClicked: root.actionRequested(root.draft.operation, {id: root.draft.id})
-                }
-            }
-        }
-    }
-
-    // ===== Unassigned activity =====
-    DCard {
-        objectName: "aiUnassigned"
-        width: parent.width
-        visible: root.form === "" && root.openId === "" && root.unassigned.length > 0
-        color: Theme.surfaceContainerHigh
-        border.width: Theme.outlineWidth
-        border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
-        implicitHeight: gapTable.implicitHeight + pad * 2
-        DataTable {
-            id: gapTable
-            width: parent.width
-            title: root.tr("Unassigned activity")
-            notes: [root.tr(root.accounts.length > 0 ? "Days with usage that no account covers" : "Add an account to assign this activity")]
-            trailingWidth: Theme.fontSizeMedium * 7
-            columns: [{label: ""}, {label: root.tr("From"), width: 7.5, priority: 2}, {label: root.tr("To"), width: 7.5, priority: 3},
-                      {label: root.tr("Days"), width: 4, priority: 1}, {label: root.tr("Responses"), width: 6.5}]
-            rows: root.unassigned.map(gap => Object.assign({}, gap, {
-                objectName: "aiUnassignedRow", icon: Ai.agentIcon(gap.provider),
-                cells: [Ai.agentName(gap.provider), Ai.dateLabel(gap.start), gap.end ? Ai.dateLabel(gap.end) : root.tr("Ongoing"),
-                        Ai.count(Ai.dayCount(gap.start, gap.end, root.today)), Ai.count(gap.responses)],
-                action: {objectName: "aiAssign", icon: "assignment_ind", text: root.tr("Assign"), enabled: root.accounts.length > 0 && !root.busy}
-            }))
-            onActionClicked: row => root.begin("period", {provider: row.provider, start: row.start, end: row.end})
-        }
-    }
-
-    // ===== Accounts =====
-    DCard {
+    // ===== All accounts =====
+    Column {
         objectName: "aiAccountList"
         width: parent.width
-        visible: root.form === "" && root.openId === "" && root.accounts.length > 0
-        color: Theme.surfaceContainerHigh
-        border.width: Theme.outlineWidth
-        border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
-        implicitHeight: accountTable.implicitHeight + pad * 2
+        visible: root.account === null && (root.accounts.length > 0 || root.listing === null)
         DataTable {
-            id: accountTable
             width: parent.width
-            rowsClickable: true
-            columns: [{label: root.tr("Account")}, {label: root.tr("Type"), width: 6.5, priority: 4},
-                      {label: root.tr("Agents"), width: 8.5, priority: 3}, {label: root.tr("Tokens"), width: 5.5, priority: 2},
-                      {label: root.tr("API value"), width: 10.5}, {label: root.tr("Billed"), width: 7.5, priority: 1},
-                      {label: root.tr("Value"), width: 5, priority: 2}]
-            rows: root.accounts.map(account => {
-                const share = Ai.valueShare(account);
-                const agents = (account.periods ?? []).map(period => period.provider)
-                    .filter((value, index, list) => list.indexOf(value) === index);
-                return {
-                    objectName: "aiAccountRow", id: account.id,
-                    icon: account.owner === "company" ? "business" : account.owner === "personal" ? "person" : "category",
-                    cells: [account.name, root.tr(root.owners[account.owner] ?? "Other"),
-                            agents.length ? agents.map(id => Ai.agentName(id)).join(", ") : "—",
-                            Ai.tokens(account.usage?.tokens), Ai.apiCost(account.usage?.cost) || "—",
-                            (account.spent ?? []).map(item => Ai.money(item.amount_cents, item.currency)).join(" · ") || "—",
-                            share === null ? "—" : Ai.percent(share)]
-                };
+            loading: root.listing === null
+            placeholders: 2
+            opens: true
+            columns: [{label: root.tr("Account")}, {label: root.tr("Agents"), width: 9, priority: 4, align: "left"}, {label: root.tr("Tokens"), width: 5, priority: 2}, {label: root.tr("API value"), width: 8.5}, {label: root.tr("Billed"), width: 8, priority: 1}, {label: root.tr("Worth"), width: 4, priority: 3}]
+            rows: root.accounts.map(item => {
+                const share = Ai.valueShare(item), agents = Array.from(new Set((item.periods ?? []).map(period => period.provider)));
+                return {id: item.id, objectName: "aiAccountRow", icon: item.owner === "company" ? "business" : item.owner === "personal" ? "person" : "category",
+                    cells: [item.name, agents.length ? agents.map(id => Ai.agentName(id)).join(", ") : "—", {text: Ai.tokens(item.usage?.tokens), value: item.usage?.tokens}, {text: Ai.costCell(item.usage?.cost), value: item.usage?.cost?.low_micros}, {text: root.moneyOf(item) || "—", value: item.spent?.[0]?.amount_cents}, {text: share === null ? "—" : root.times(share), value: share}]};
             })
-            onRowClicked: row => root.open(row.id)
+            onRowClicked: row => root.accountRequested(row.id)
         }
     }
-    DCard {
-        objectName: "aiNoAccounts"
+    EmptyState { objectName: "aiNoAccounts"; width: parent.width; visible: root.listing !== null && root.accounts.length === 0; iconName: "manage_accounts"; text: root.tr("Add the accounts you use, and what they cost, to see what each one is worth."); actionName: "aiEmptyAddAccount"; actionText: root.tr("Add account"); onActivated: root.editRequested("account", {}) }
+    Column {
+        objectName: "aiUnassigned"
         width: parent.width
-        visible: root.form === "" && root.accounts.length === 0
-        implicitHeight: emptyBody.implicitHeight + pad * 2
-        Column {
-            id: emptyBody
+        visible: root.account === null && root.unassigned.length > 0
+        spacing: Theme.spacingXS
+        SectionTitle { width: parent.width; title: root.tr("Not assigned"); note: root.accounts.length ? root.tr("Days with AI use that no account covers. Choose one to assign it.") : root.tr("Add an account to assign these days.") }
+        DataTable {
             width: parent.width
-            spacing: Theme.spacingM
-            DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "manage_accounts"; size: Theme.iconSizeLarge * 1.5; color: Theme.withAlpha(Theme.surfaceText, 0.62) }
-            StyledText {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: root.tr("No accounts yet")
-                color: Theme.withAlpha(Theme.surfaceText, 0.62)
-                wrapMode: Text.Wrap
-            }
-            DButton {
-                objectName: "aiEmptyAddAccount"
-                anchors.horizontalCenter: parent.horizontalCenter
-                buttonHeight: Theme.buttonHeightXS
-                variant: "tonal"
-                iconName: "add"
-                text: root.tr("Add account")
-                enabled: !root.busy
-                onClicked: root.begin("account", null)
-            }
+            opens: root.accounts.length > 0
+            columns: [{label: root.tr("Agent")}, {label: root.tr("Days"), width: 14, priority: 1}, {label: root.tr("Responses"), width: 6}]
+            rows: root.unassigned.map((gap, index) => ({id: String(index), gap: gap, objectName: "aiUnassignedRow", logo: Ai.agentLogo(gap.provider), icon: Ai.agentIcon(gap.provider), cells: [Ai.agentName(gap.provider), {text: Ai.rangeLabel(gap.start, gap.end, root.tr("now")), value: gap.start}, {text: Ai.count(gap.responses), value: gap.responses}]}))
+            onRowClicked: row => root.editRequested("period", {provider: row.gap.provider, start: row.gap.start, end: row.gap.end})
         }
     }
 
     // ===== One account =====
-    Loader {
-        id: detailLoader
+    Column {
+        objectName: "aiAccountDetail"
         width: parent.width
-        active: root.openAccount !== null
-        visible: active && root.form === ""
-        sourceComponent: AiAccountDetail {
-            width: detailLoader.width
-            account: root.openAccount
-            today: root.today
-            busy: root.busy
-            onEditRequested: (kind, draft) => root.begin(kind, draft)
-            onDeleteRequested: (operation, id, title, message) => root.remove(operation, id, title, message)
+        visible: root.account !== null
+        spacing: Theme.spacingXL
+        Headline {
+            objectName: "aiAccountUsage"
+            width: parent.width
+            period: "all"
+            label: root.tr("API value of all use")
+            value: Ai.apiCost(root.account?.usage?.cost) || "—"
+            number: root.account?.usage?.cost?.low_micros ?? 0
+            comparison: root.share === null ? "" : root.share >= 2 ? root.tr("%1 the %2 billed").arg(root.times(root.share)).arg(root.billed) : root.tr("%1 of the %2 billed").arg(root.times(root.share)).arg(root.billed)
+            stats: [
+                {label: root.tr("Tokens"), value: Ai.tokens(root.account?.usage?.tokens)},
+                {label: root.tr("Responses"), value: Ai.count(root.account?.usage?.responses)},
+                {label: root.tr("Billed"), value: root.billed || "—", objectName: "aiAccountBilled"},
+                {label: root.tr("Days"), value: Ai.count(root.periods.reduce((sum, period) => sum + Ai.dayCount(period.start, period.end, root.today), 0))}
+            ]
+        }
+        Column {
+            width: parent.width
+            spacing: Theme.spacingXS
+            SectionTitle {
+                width: parent.width
+                title: root.tr("Used for")
+                note: root.tr("The days on which an agent ran under this account. Use on these days counts here.")
+                LinkButton { objectName: "aiAddPeriod"; iconName: "add"; iconSize: Theme.iconSizeSmall; text: root.tr("Add"); onClicked: root.editRequested("period", {account_id: root.account.id, start: root.today}) }
+            }
+            DataTable {
+                width: parent.width
+                opens: true
+                columns: [{label: root.tr("Agent")}, {label: root.tr("From"), width: 7.5, priority: 1}, {label: root.tr("To"), width: 7.5, priority: 2}, {label: root.tr("Days"), width: 4}]
+                rows: root.periods.map(period => ({id: period.id, objectName: "aiPeriodRow", logo: Ai.agentLogo(period.provider), icon: Ai.agentIcon(period.provider), live: root.isActive(period), draft: Object.assign({account_id: root.account.id}, period),
+                    cells: [Ai.agentName(period.provider), {text: Ai.dateLabel(period.start), value: period.start}, {text: period.end ? Ai.dateLabel(period.end) : root.tr("Ongoing"), value: period.end ?? "9999"}, {text: Ai.count(Ai.dayCount(period.start, period.end, root.today)), value: Ai.dayCount(period.start, period.end, root.today)}]}))
+                onRowClicked: row => root.editRequested("period", row.draft)
+            }
+            Caption { visible: root.periods.length === 0; text: root.tr("No agent is assigned yet") }
+        }
+        Column {
+            width: parent.width
+            spacing: Theme.spacingXS
+            SectionTitle {
+                width: parent.width
+                title: root.tr("Bills")
+                LinkButton {
+                    objectName: "aiAddBill"
+                    iconName: "add"
+                    iconSize: Theme.iconSizeSmall
+                    text: root.tr("Add")
+                    onClicked: root.editRequested("bill", root.nextBill())
+                }
+            }
+            DataTable {
+                width: parent.width
+                opens: true
+                columns: [{label: root.tr("Plan")}, {label: root.tr("Paid by"), width: 9, priority: 4, align: "left"}, {label: root.tr("For"), width: 12, priority: 2}, {label: root.tr("API value"), width: 8.5, priority: 3}, {label: root.tr("Amount"), width: 7.5, priority: 1}]
+                rows: root.bills.map(bill => ({id: bill.id, objectName: "aiBillRow", icon: "receipt_long", draft: Object.assign({account_id: root.account.id}, bill),
+                    note: bill.tax_cents === null || bill.tax_cents === undefined ? "" : root.tr("Includes %1 VAT").arg(Ai.money(bill.tax_cents, bill.currency)),
+                    cells: [bill.plan, bill.payer, {text: Ai.rangeLabel(bill.start, bill.end, ""), value: bill.start}, {text: Ai.costCell(bill.usage?.cost), value: bill.usage?.cost?.low_micros}, {text: Ai.money(bill.amount_cents, bill.currency), value: bill.amount_cents}]}))
+                onRowClicked: row => root.editRequested("bill", row.draft)
+            }
+            Caption { visible: root.bills.length === 0; text: root.tr("No bill has been added") }
         }
     }
 }

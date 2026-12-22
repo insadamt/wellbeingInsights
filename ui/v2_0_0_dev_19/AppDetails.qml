@@ -1,195 +1,98 @@
-// Full-page app statistics, source filter chips, and history; depends on app_query reports and shared chart.
+// One app over the shown period: its reading, rank and share, its history, and the sources it was combined from.
+// A single day still shows the last thirty, so the page always answers "is that usual?".
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell
-import qs.Services
 import qs.Common
 import qs.DCommon.Widgets
+import "Buckets.js" as Buckets
+import "Comparison.js" as Comparison
 import "Presentation.js" as Dates
+import "Sources.js" as Sources
 
-DCard {
+DFlickable {
     id: root
     objectName: "wellbeingAppDetails"
-    property string appId: ""
     property var report: null
     property bool loading: false
     property string sourceId: ""
-    property bool live: false
-    property int iconRevision: 0
+    property var selection: ({kind: "day"})
+    property string today: ""
+    property int firstDay: 1
+    readonly property string metric: report?.metric ?? "screen_time"
+    readonly property string period: report?.period ?? selection.kind
+    readonly property bool screenTime: metric === "screen_time"
+    readonly property var current: report?.current ?? null
     readonly property var sources: report?.app?.sources ?? []
-    readonly property var activeSource: sources.find(source => source.raw_id === sourceId) ?? null
-    onAppIdChanged: scroll.contentY = 0
+    readonly property bool comparable: !!report?.comparison?.available
+    readonly property var buckets: period === "day" ? report?.recent ?? [] : Dates.chartBuckets(report)
     signal periodRequested(var selection)
-    signal mergeRequested(string appId)
     signal sourceRequested(string sourceId)
-    color: "transparent"
-    border.width: 0
-    function baseSourceLabel(source) {
-        const name = source.name || source.raw_id;
-        const installations = {native: "Native", flatpak: "Flatpak", appimage: "AppImage", snap: "Snap", web: "Web"};
-        const editions = {beta: "Beta", development: "Development", dev: "Development", nightly: "Nightly"};
-        const type = installations[String(source.source || "").toLowerCase()];
-        const edition = editions[String(source.edition || "").toLowerCase()];
-        const qualifiers = [type, edition].filter(value => !!value).map(value => I18n.trFor("wellbeingInsights", value));
-        return qualifiers.length ? name + " · " + qualifiers.join(" · ") : name;
-    }
-    function sourceLabel(source) {
-        const label = baseSourceLabel(source);
-        return sources.filter(other => baseSourceLabel(other) === label).length > 1
-            ? label + " (" + source.raw_id + ")" : label;
-    }
-    function sourceIcon(source) {
-        if (source.icon_url)
-            return "image:" + decodeURIComponent(source.icon_url.replace(/^file:\/\//, ""));
-        const entry = DesktopEntries.heuristicLookup(source.raw_id);
-        const resolved = Paths.getAppIcon(source.raw_id, entry) || "";
-        if (resolved.startsWith("file://")) return "image:" + decodeURIComponent(resolved.substring(7));
-        if (resolved.startsWith("/")) return "image:" + resolved;
-        if (resolved.startsWith("image://icon/")) return decodeURIComponent(resolved.substring(13));
-        return entry?.icon || source.raw_id;
-    }
-    Connections { target: DesktopEntries; function onApplicationsChanged() { root.iconRevision++; } }
-    Connections { target: IconThemeService; function onReadyChanged() { root.iconRevision++; } function onManagedThemeChanged() { root.iconRevision++; } }
-    ReportTransition { id: transition; incoming: root.report; live: root.live }
-    Item {
-        id: detailActions
-        objectName: "wellbeingDetailActions"
-        width: parent.width
-        readonly property bool stacked: width < Theme.fontSizeMedium * 41
-        readonly property real gap: Theme.spacingS
-        height: identity.height + (stacked && filterButton.visible ? gap + filterButton.height : 0)
+    clip: true
+    contentWidth: width
+    contentHeight: body.implicitHeight + Theme.spacingL
+    function tr(text) { return I18n.trFor("wellbeingInsights", text); }
+    function measure(value) { return value === null || value === undefined ? "—" : Dates.measurement(value, metric); }
+    function change(delta) { return comparable ? delta ?? null : null; }
+    function percent(value) { return value === null || value === undefined ? "—" : Number(value).toLocaleString(Qt.locale(), "f", value >= 10 ? 0 : 1) + "%"; }
 
-        Row {
-            id: identity
-            width: Math.max(0, detailActions.width - menuButton.width - detailActions.gap
-                - (!detailActions.stacked && filterButton.visible ? filterButton.width + detailActions.gap : 0))
-            spacing: detailActions.gap
-            layoutDirection: I18n.isRtl ? Qt.RightToLeft : Qt.LeftToRight
-            ArchivedAppIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                app: root.report?.app ?? ({id: root.appId})
-                iconSize: Theme.iconSizeLarge
-            }
-            Column {
-                width: Math.max(0, identity.width - Theme.iconSizeLarge - identity.spacing)
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.spacingXS
-                StyledText {
-                    width: parent.width
-                    text: root.report?.app?.name ?? root.appId
-                    font.pixelSize: detailActions.stacked ? Theme.fontSizeLarge : Theme.fontSizeXXLarge
-                    font.weight: Theme.fontWeightMedium
-                    wrapMode: Text.Wrap
-                }
-                StyledText {
-                    width: parent.width
-                    visible: root.sources.length > 1
-                    text: I18n.trFor("wellbeingInsights", "Merged from %1 sources").arg(root.sources.length)
-                    color: Theme.withAlpha(Theme.surfaceText, 0.62)
-                    font.pixelSize: Theme.fontSizeSmall
-                    wrapMode: Text.Wrap
-                }
-            }
-        }
-        DActionButton {
-            id: menuButton
-            anchors.right: parent.right
-            y: Math.max(0, (identity.height - height) / 2)
-            iconName: "more_horiz"
-            enabled: !!root.report?.app
-            tooltipText: I18n.trFor("wellbeingInsights", "App actions")
-            Accessible.name: tooltipText
-            onClicked: appActions.openDropdownMenu()
-        }
-        DButton {
-            id: filterButton
-            objectName: "wellbeingDetailFilterButton"
-            visible: root.sources.length > 1
-            anchors.right: parent.right
-            anchors.rightMargin: detailActions.stacked ? 0 : menuButton.width + detailActions.gap
-            y: detailActions.stacked ? identity.height + detailActions.gap : Math.max(0, (identity.height - height) / 2)
-            iconName: "expand_more"
-            text: root.sourceId
-                ? (root.activeSource ? root.baseSourceLabel(root.activeSource) : root.sourceId)
-                : I18n.trFor("wellbeingInsights", "All sources")
-            maximumWidth: detailActions.stacked ? parent.width : parent.width * 0.34
-            wrapText: detailActions.stacked
-            buttonHeight: Theme.buttonHeightXS
-            variant: root.sourceId ? "filled" : "tonal"
-            tooltipText: root.activeSource ? root.sourceLabel(root.activeSource) : I18n.trFor("wellbeingInsights", "Filter by source")
-            Accessible.name: I18n.trFor("wellbeingInsights", "Filter by source")
-            Accessible.description: tooltipText
-            onClicked: sourceFilter.openDropdownMenu()
-        }
-    }
-    DDropdown {
-        id: appActions
-        showTrigger: false
-        popupAnchorItem: menuButton
-        focusReturnTarget: menuButton
-        alignPopupRight: true
-        dropdownWidth: Math.min(260, detailActions.width)
-        options: [I18n.trFor("wellbeingInsights", "Combine with another app")]
-        optionValues: ["combine"]
-        onValueChanged: value => {
-            currentValue = "";
-            if (value === "combine" && root.report?.app) root.mergeRequested(root.report.app.canonical_id);
-        }
-    }
-    DDropdown {
-        id: sourceFilter
-        objectName: "wellbeingDetailSourceFilter"
-        showTrigger: false
-        popupAnchorItem: filterButton
-        focusReturnTarget: filterButton
-        alignPopupRight: true
-        dropdownWidth: Math.min(320, detailActions.width)
-        emptyText: I18n.trFor("wellbeingInsights", "All sources")
-        options: [I18n.trFor("wellbeingInsights", "All sources")].concat(root.sources.map(source => root.sourceLabel(source)))
-        optionValues: [""].concat(root.sources.map(source => source.raw_id))
-        optionIcons: ["apps"]
-        optionImages: { root.iconRevision; return [""].concat(root.sources.map(source => root.sourceIcon(source))); }
-        currentValue: root.sourceId
-        onValueChanged: value => root.sourceRequested(value)
-    }
-    DFlickable {
-        id: scroll
-        objectName: "wellbeingDetailScroll"
-        anchors.top: detailActions.bottom
-        anchors.topMargin: Theme.spacingM
-        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-        contentWidth: width
-        contentHeight: content.implicitHeight
-        clip: true
-        Column {
-            id: content
+    Column {
+        id: body
+        x: Theme.spacingM
+        width: root.width - Theme.spacingM * 2
+        spacing: Theme.spacingXL
+        Headline {
+            objectName: "wellbeingAppSummary"
             width: parent.width
-            spacing: Theme.spacingM
-            Row {
-                visible: root.loading
-                height: visible ? Theme.iconSizeSmall : 0
-                spacing: Theme.spacingS
-                DSpinner { width: Theme.iconSizeSmall; height: width; running: root.live && root.loading }
-                StyledText { text: I18n.trFor("wellbeingInsights", "Loading statistics…"); color: Theme.withAlpha(Theme.surfaceText, 0.62) }
+            label: Comparison.heading(text => root.tr(text), root.screenTime ? root.tr("Used") : root.tr(Dates.metricLabel(root.metric)), root.selection, root.today, root.firstDay, Qt.locale())
+            value: Dates.reportValue(root.report, "total")
+            number: root.current?.total ?? 0
+            loading: root.report === null
+            period: root.period
+            basis: root.report?.comparison_basis ?? null
+            delta: root.change(root.report?.total_delta)
+            exact: Dates.deltaTime(root.change(root.report?.total_delta), root.metric)
+            comparison: root.comparable && root.report?.previous?.total !== undefined ? Comparison.phrase(text => root.tr(text), basis, root.period, root.measure(root.report.previous.total)) : ""
+            stats: {
+                const report = root.report, current = root.current, rows = [];
+                const known = current !== null && (root.screenTime || current.observed_days > 0);
+                rows.push({label: root.screenTime ? root.tr("Of screen time") : root.tr("Of all apps"), value: known ? root.percent(current.share ?? 0) : "—",
+                    detail: report?.rank ? root.tr("#%1 of %2 apps").arg(report.rank.position).arg(report.rank.of) : ""});
+                if (root.period === "day") return rows;
+                rows.push({label: root.tr("Daily average"), value: current?.observed_days ? root.measure(current.total / current.observed_days) : "—", detail: root.tr("per recorded day")});
+                rows.push({label: root.tr("Highest day"), value: current?.peak ? root.measure(current.peak.active) : "—", detail: current?.peak?.date ? Buckets.title(current.peak.date, Qt.locale()) : ""});
+                rows.push({label: root.tr("Active days"), value: known ? String(current.active_days ?? 0) : "—", detail: root.tr("of %1 recorded").arg(current?.observed_days ?? 0)});
+                return rows;
             }
-            Column {
+        }
+        HistorySection {
+            width: parent.width
+            visible: root.report !== null
+            title: root.period === "day" ? root.tr("Last 30 days") : root.tr("History")
+            selection: root.selection
+            today: root.today
+            firstDay: root.firstDay
+            scrollHost: root
+            time: root.screenTime
+            keys: root.buckets.map(bucket => bucket.date)
+            values: root.buckets.map(bucket => bucket.observed_days ? bucket.seconds : null)
+            ghost: root.period === "day" ? [] : root.report?.ghost ?? []
+            selected: root.period === "day" ? root.buckets.length - 1 : -1
+            opensAny: true
+            formatValue: value => root.measure(value)
+            formatTick: value => root.screenTime ? Dates.axisDuration(value) : root.measure(value)
+            onOpened: next => root.periodRequested(next)
+        }
+        Column {
+            width: parent.width
+            spacing: Theme.spacingS
+            visible: root.sources.length > 1
+            SectionTitle { width: parent.width; title: root.tr("Combined from"); count: String(root.sources.length); note: root.tr("Pick one to see only its share of this app.") }
+            RankList {
+                objectName: "wellbeingAppSources"
                 width: parent.width
-                spacing: Theme.spacingM
-                opacity: transition.contentOpacity
-                StatisticsCards { width: parent.width; report: transition.displayed; appMode: true }
-                Loader {
-                    width: parent.width; height: active ? implicitHeight : 0
-                    active: !!transition.displayed && transition.displayed.period !== "day"
-                    visible: active
-                    sourceComponent: UsageChart {
-                        live: root.live
-                        period: transition.displayed?.period ?? "day"
-                        metric: transition.displayed?.metric ?? "screen_time"
-                        buckets: Dates.chartBuckets(transition.displayed)
-                        scrollHost: scroll
-                        onBucketActivated: next => root.periodRequested(next)
-                    }
-                }
+                opens: true
+                rows: root.sources.map(source => ({id: source.raw_id, label: Sources.label(source, root.sources, text => root.tr(text)), app: {icon: source.icon_url, source_ids: [source.raw_id], id: source.raw_id}, value: root.sourceId === source.raw_id ? root.tr("Shown") : ""}))
+                onOpened: row => root.sourceRequested(root.sourceId === row.id ? "" : row.id)
             }
         }
     }

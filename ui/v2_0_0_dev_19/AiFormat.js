@@ -7,6 +7,8 @@ const AGENT_ICONS = {codex: "terminal", claude: "smart_toy"};
 
 function agentName(id) { return AGENTS[id] ?? id; }
 function agentIcon(id) { return AGENT_ICONS[id] ?? "smart_toy"; }
+// Bundled provider marks; an unknown agent falls back to its icon.
+function agentLogo(id) { return id === "codex" ? "assets/codex.png" : id === "claude" ? "assets/claude.svg" : ""; }
 
 function count(value) {
     if (value === null || value === undefined) return "—";
@@ -44,13 +46,6 @@ function valueShare(account) {
     return low / 1e4 / spent[0].amount_cents;
 }
 
-// Table cell for a comparison: signed whole percent, newText when there was nothing before, or a dash.
-function percentChange(delta, newText) {
-    if (!delta || delta.seconds === null || delta.seconds === undefined) return "—";
-    if (delta.percent === null || delta.percent === undefined) return delta.seconds > 0 ? newText : "—";
-    return (delta.percent > 0 ? "+" : delta.percent < 0 ? "−" : "") + Math.abs(delta.percent).toLocaleString(Qt.locale(), "f", 0) + "%";
-}
-
 // Hover text of a cost comparison: the signed change of the lower estimate in USD.
 function costChange(delta) {
     if (!delta || delta.seconds === null || delta.seconds === undefined) return "";
@@ -64,6 +59,7 @@ function measure(value, metric) {
 }
 
 function percent(fraction) {
+    if (fraction > 0 && fraction < 0.0005) return "< " + (0.1).toLocaleString(Qt.locale(), "f", 1) + "%";
     return (fraction * 100).toLocaleString(Qt.locale(), "f", fraction > 0 && fraction < 0.1 ? 1 : 0) + "%";
 }
 
@@ -90,12 +86,12 @@ function apiCost(cost) {
     return usdCents(cost.low_micros) === usdCents(cost.high_micros) ? low : low + "–" + usd(cost.high_micros);
 }
 
-// The headline of the estimate: the amount alone, and whether it is a lower bound or a range.
-function costHeadline(cost) {
-    const text = apiCost(cost);
-    if (text === "") return {amount: "", kind: ""};
-    if (text.startsWith("≥ ")) return {amount: text.slice(2), kind: "lower"};
-    return {amount: text, kind: text.includes("–") ? "range" : ""};
+// The same estimate for a table cell: whole dollars from $100 up, so a range fits its column.
+function costCell(cost) {
+    if (!cost || cost.low_micros === null || cost.low_micros === undefined) return "—";
+    const short = micros => micros >= 1e8 ? "$" + Math.round(micros / 1e6).toLocaleString(Qt.locale(), "f", 0) : usd(micros);
+    const low = short(cost.low_micros), high = short(cost.high_micros);
+    return !cost.complete ? "≥ " + low : low === high ? low : low + "–" + high.slice(1);
 }
 
 // Published rate in USD per million tokens, from micro-dollars: $15, $0.30, $0.0625.
@@ -165,12 +161,6 @@ function cycleEnd(key, months) {
     return keyOf(next);
 }
 
-function monthStart(key) { return key.slice(0, 8) + "01"; }
-function monthEnd(key) {
-    const date = parseKey(monthStart(key));
-    return date ? keyOf(new Date(date.getFullYear(), date.getMonth() + 1, 0, 12)) : "";
-}
-
 // "8 Dec 2026"; the year is left out when `sameYearAs` shares it.
 function dateLabel(key, sameYearAs) {
     const date = parseKey(key);
@@ -191,26 +181,4 @@ function dayCount(start, end, today) {
     const first = parseKey(start), last = parseKey(end || today);
     if (!first || !last) return 0;
     return Math.max(0, Math.round((last - first) / 86400000) + 1);
-}
-
-function dateRange(start, end) {
-    return end ? (start === end ? start : start + " – " + end) : start + " –";
-}
-
-// Neutral comparison colours: more use is amber, less use is blue, neither is good or bad.
-
-// Adds the fields the shared chart reads; a null value is a gap (no history yet), not zero.
-function chartBuckets(points, metric) {
-    return (points ?? []).map(point => Object.assign({}, point, {
-        seconds: point[metric] ?? 0,
-        observed_days: point[metric] === null || point[metric] === undefined ? 0 : 1,
-        day: point.date.length === 7 ? point.date + "-01" : point.date.slice(0, 10)
-    }));
-}
-
-function aggregation(points, kind) {
-    if (kind === "day") return "Hourly";
-    if ((points ?? []).some(point => point.date.length === 7)) return "Monthly";
-    if ((points ?? []).some(point => /^\d{4}$/.test(point.label))) return "Yearly";
-    return "Daily";
 }

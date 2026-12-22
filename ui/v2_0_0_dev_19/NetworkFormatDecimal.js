@@ -23,16 +23,3 @@ function change(delta) {
     if (!delta) return "";
     return (delta.seconds > 0 ? "+" : "") + bytes(delta.seconds);
 }
-
-function duration(milliseconds) {
-    if (milliseconds === null || milliseconds === undefined) return "—";
-    const seconds = Math.round(milliseconds / 1000);
-    if (seconds < 60) return seconds + " s";
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return minutes + " min " + (seconds % 60) + " s";
-    return Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
-}
-
-function timestamp(milliseconds) {
-    return Dates.syncLabel(new Date(milliseconds).toISOString(), Qt.locale());
-}

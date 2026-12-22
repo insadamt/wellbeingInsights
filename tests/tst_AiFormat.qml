@@ -37,20 +37,6 @@ TestCase {
         verify(!Ai.validDate(""));
     }
 
-    function test_chart_buckets_keep_gaps_and_hourly_days() {
-        const buckets = Ai.chartBuckets([
-            {date: "2026-12-08T05:00", label: "05:00", responses: 3},
-            {date: "2026-12-08T23:00", label: "23:00", responses: null},
-            {date: "2026-05", label: "", responses: 0}
-        ], "responses");
-        compare(buckets[0].seconds, 3);
-        compare(buckets[0].observed_days, 1);
-        compare(buckets[0].day, "2026-12-08");
-        compare(buckets[1].observed_days, 0, "unknown hours are gaps, not zero");
-        compare(buckets[2].observed_days, 1, "a recorded zero is a point");
-        compare(buckets[2].day, "2026-05-01");
-    }
-
     function test_api_cost_keeps_zero_ranges_and_lower_bounds() {
         const money = cents => "$" + (cents / 100).toLocaleString(Qt.locale(), "f", 2);
         compare(Ai.apiCost(null), "");
@@ -89,10 +75,7 @@ TestCase {
         compare(Ai.cycleEnd("nonsense", 1), "");
     }
 
-    function test_month_bounds_and_day_counts() {
-        compare(Ai.monthStart("2026-02-14"), "2026-02-01");
-        compare(Ai.monthEnd("2026-02-14"), "2026-02-28");
-        compare(Ai.monthEnd("2028-02-01"), "2028-02-29");
+    function test_day_counts() {
         compare(Ai.shiftDays("2026-03-01", -1), "2026-02-28");
         compare(Ai.dayCount("2026-12-01", "2026-12-31", "2026-12-08"), 31);
         compare(Ai.dayCount("2026-12-01", null, "2026-12-08"), 8);
@@ -109,12 +92,16 @@ TestCase {
         verify(Ai.rangeLabel("2026-12-20", "2027-01-19", "").split("2026").length === 2);
     }
 
-    function test_cost_headline_names_bounds_and_ranges() {
-        compare(Ai.costHeadline(null), {amount: "", kind: ""});
-        compare(Ai.costHeadline({low_micros: 1500000, high_micros: 1500000, complete: true}).kind, "");
-        const lower = Ai.costHeadline({low_micros: 143880000, high_micros: 150000000, complete: false});
-        compare(lower.kind, "lower");
-        verify(!lower.amount.startsWith("≥") && lower.amount.startsWith("$"));
-        compare(Ai.costHeadline({low_micros: 1000000, high_micros: 2000000, complete: true}).kind, "range");
+    function test_cost_cells_stay_short_and_keep_bounds() {
+        compare(Ai.costCell(null), "—");
+        compare(Ai.costCell({low_micros: null, high_micros: null, complete: false}), "—", "nothing priced is not zero");
+        compare(Ai.costCell({low_micros: 1979770000, high_micros: 2475100000, complete: true}), "$" + Number(1980).toLocaleString(Qt.locale(), "f", 0) + "–" + Number(2475).toLocaleString(Qt.locale(), "f", 0));
+        verify(Ai.costCell({low_micros: 56230000, high_micros: 60000000, complete: false}).startsWith("≥ $56"));
+        compare(Ai.costCell({low_micros: 360000, high_micros: 360000, complete: true}), Ai.usd(360000));
+    }
+
+    function test_a_tiny_share_is_not_zero() {
+        verify(Ai.percent(0.0001).startsWith("< "));
+        compare(Ai.percent(0), "0%");
     }
 }

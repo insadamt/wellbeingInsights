@@ -1,140 +1,61 @@
-// AI Activity models: a table ranked by tokens or responses, and one model's history and token table.
+// Every model used in the period, sortable by any figure; one model opens with its history, tokens and rates.
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
 import qs.Common
-import qs.DCommon.Widgets
 import "AiFormat.js" as Ai
+import "AiMeasures.js" as Measures
+import "Comparison.js" as Comparison
 
 Column {
     id: root
     objectName: "aiModels"
     property var report: null
-    property string period: "day"
-    property bool live: false
+    property bool detail: false
+    property var selection: ({kind: "day"})
+    property string today: ""
+    property int firstDay: 1
     property var scrollHost: null
-    property string rankBy: "tokens"
-    property string chartMetric: "tokens"
+    readonly property var current: report?.current ?? null
+    readonly property var models: report?.models ?? []
+    readonly property real together: Math.max(1, models.reduce((sum, model) => sum + model.tokens.total, 0))
+    readonly property real most: Math.max(1, ...models.map(model => model.tokens.total))
+    readonly property bool fair: Comparison.hasPercent(report?.comparison_basis, selection.kind)
     signal modelRequested(var entry)
-    readonly property bool detail: report?.view === "model"
-    readonly property var current: report?.current ?? {}
-    readonly property var ranked: (report?.models ?? []).slice().sort((a, b) => rankValue(b) - rankValue(a))
-    readonly property real rankedTotal: ranked.reduce((sum, entry) => sum + rankValue(entry), 0)
-    spacing: Theme.spacingM
-
+    signal periodRequested(var selection)
+    spacing: Theme.spacingXL
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
-    function rankValue(entry) { return rankBy === "tokens" ? entry.tokens.total : entry.responses; }
 
-    // ===== Ranking =====
-    RowLayout {
+    DataTable {
+        objectName: "aiModelTable"
         width: parent.width
-        visible: !root.detail
-        spacing: Theme.spacingS
-        StyledText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: root.tr("Most used"); font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
-        DDropdown {
-            objectName: "aiModelRanking"
-            Accessible.name: root.tr("Rank models by")
-            text: ""
-            dropdownWidth: Math.min(150, Math.floor(root.width * 0.43))
-            Layout.preferredWidth: dropdownWidth
-            alignPopupRight: true
-            optionValues: ["tokens", "responses"]
-            options: [root.tr("Tokens"), root.tr("Responses")]
-            currentValue: root.rankBy
-            onValueChanged: value => root.rankBy = value
-        }
+        visible: !root.detail && (root.models.length > 0 || loading)
+        loading: root.report === null
+        opens: true
+        sortColumn: 1
+        columns: [{label: root.tr("Model")}, {label: root.tr("Tokens"), width: 6}, {label: root.tr("Share"), width: 4, priority: 2}, {label: root.tr("Responses"), width: 6, priority: 3}, {label: root.tr("API cost"), width: 8.5, priority: 1}].concat(root.fair ? [{label: root.tr("Change"), width: 4.4, priority: 4}] : [])
+        rows: root.models.map(model => ({id: model.provider + "/" + model.model, provider: model.provider, model: model.model, objectName: "aiModelRow", logo: Ai.agentLogo(model.provider), icon: Ai.agentIcon(model.provider), bar: model.tokens.total / root.most,
+            note: model.responses_derived ? root.tr("Includes use calculated from older logs") : "", noteIcon: "calculate",
+            cells: [model.model, {text: Ai.tokens(model.tokens.total), value: model.tokens.total}, {text: Ai.percent(model.tokens.total / root.together), value: model.tokens.total, dim: true}, {text: Ai.count(model.responses), value: model.responses}, {text: Ai.costCell(model.cost), value: model.cost?.low_micros}, {delta: model.delta_tokens, exact: Ai.change(model.delta_tokens, true)}]}))
+        onRowClicked: row => root.modelRequested(row)
     }
-    StyledText {
-        visible: !root.detail && root.ranked.length === 0
-        text: root.tr("No model use in this period")
-        color: Theme.withAlpha(Theme.surfaceText, 0.62)
-    }
-    DCard {
-        width: parent.width
-        visible: !root.detail && root.ranked.length > 0
-        color: Theme.surfaceContainerHigh
-        border.width: Theme.outlineWidth
-        border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
-        implicitHeight: modelTable.implicitHeight + pad * 2
-        DataTable {
-            id: modelTable
-            width: parent.width
-            rowsClickable: true
-            columns: [{label: root.tr("Model")}, {label: root.tr("Tokens"), width: 5.5}]
-                .concat(root.period === "all" ? [] : [{label: root.tr("Change"), width: 5.5, priority: 2}])
-                .concat([{label: root.tr("Responses"), width: 6.5, priority: 1}, {label: root.tr("Share"), width: 4.5, priority: 3}])
-            rows: root.detail ? [] : root.ranked.map(entry => Object.assign({}, entry, {
-                objectName: "aiModelRow", logo: entry.provider === "codex" ? "assets/codex.png" : entry.provider === "claude" ? "assets/claude.svg" : "", icon: Ai.agentIcon(entry.provider),
-                flag: entry.responses_derived ? {icon: "calculate", tip: root.tr("Includes calculated from older logs")} : undefined,
-                tones: root.period === "all" || !(entry.delta_tokens?.seconds) ? {} : {2: entry.delta_tokens.seconds < 0 ? "decrease" : "increase"},
-                cells: [entry.model, Ai.tokens(entry.tokens.total)]
-                    .concat(root.period === "all" ? [] : [Ai.percentChange(entry.delta_tokens, root.tr("New"))])
-                    .concat([Ai.count(entry.responses), root.rankedTotal > 0 ? Ai.percent(root.rankValue(entry) / root.rankedTotal) : "—"])
-            }))
-            onRowClicked: row => root.modelRequested(row)
-        }
-    }
+    EmptyState { width: parent.width; visible: !root.detail && root.report !== null && root.models.length === 0; iconName: "neurology"; text: root.tr("No model was used in this period") }
 
-    // ===== One model =====
-    Grid {
-        id: tiles
+    Headline {
         width: parent.width
         visible: root.detail
-        columns: width >= 640 ? 4 : width >= 240 ? 2 : 1
-        spacing: Theme.spacingM
-        Repeater {
-            model: [{id: "responses", label: "Responses", icon: "smart_toy"}, {id: "tokens", label: "Tokens", icon: "token"},
-                    {id: "sessions", label: "Sessions", icon: "forum"}, {id: "cost", label: "API cost", icon: "payments"}]
-            MetricTile {
-                required property var modelData
-                objectName: "aiModelMetric_" + modelData.id
-                width: Math.max(0, (tiles.width - (tiles.columns - 1) * tiles.spacing) / tiles.columns)
-                label: root.tr(modelData.label)
-                iconName: modelData.icon
-                value: modelData.id === "cost" ? (Ai.apiCost(root.current.cost) || "—")
-                    : modelData.id === "tokens" ? Ai.tokens(root.current.tokens?.total) : Ai.count(root.current[modelData.id])
-                metric: "ai"
-                period: root.period
-                delta: root.report?.deltas?.[modelData.id] ?? null
-                changeText: modelData.id === "cost" ? Ai.costChange(delta) : Ai.change(delta, modelData.id === "tokens")
-                omitComparison: root.period === "all"
-            }
-        }
+        leadName: "aiModelMetric_tokens"
+        label: Comparison.heading(text => root.tr(text), root.tr("Tokens"), root.selection, root.today, root.firstDay, Qt.locale())
+        value: Measures.text(root.current, "tokens")
+        number: root.current?.tokens?.total ?? 0
+        loading: root.report === null
+        period: root.selection.kind
+        basis: root.report?.comparison_basis ?? null
+        delta: root.report?.deltas?.tokens ?? null
+        exact: Measures.exact(delta, "tokens")
+        comparison: Comparison.phrase(text => root.tr(text), basis, root.selection.kind, Measures.previous(root.current, delta, "tokens"))
+        stats: ["cost", "responses", "sessions"].map(id => Object.assign(Measures.figure(text => root.tr(text), root.report, id), {objectName: "aiModelMetric_" + id}))
     }
-    UsageChart {
-        id: chart
-        width: parent.width
-        visible: root.detail
-        title: ""
-        inlineTitle: root.tr("Use over time")
-        minimumPlotHeight: width >= 430 ? 150 : 104
-        strokeColor: Theme.surfaceText
-        metric: "ai"
-        period: root.period
-        live: root.live && root.detail
-        scrollHost: root.scrollHost
-        drillDown: false
-        measurementFormatter: value => Ai.measure(value, root.chartMetric)
-        buckets: root.detail ? Ai.chartBuckets(root.report?.chart, root.chartMetric) : []
-        headerControl: DDropdown {
-            objectName: "aiModelChartMetric"
-            Accessible.name: root.tr("Chart metric")
-            text: ""
-            width: Math.min(150, chart.width * 0.45)
-            dropdownWidth: width
-            alignPopupRight: true
-            optionValues: ["tokens", "responses", "cost"]
-            options: [root.tr("Tokens"), root.tr("Responses"), root.tr("API cost")]
-            currentValue: root.chartMetric
-            onValueChanged: value => root.chartMetric = value
-        }
-    }
-    AiUsageTable {
-        width: parent.width
-        visible: root.detail
-        tokens: root.current.tokens ?? null
-        derived: root.current.tokens_derived ?? null
-        cost: root.current.cost ?? null
-        rates: root.report?.rates ?? null
-    }
+    AiHistory { width: parent.width; visible: root.detail && root.report !== null; menuName: "aiModelChartMetric"; offered: ["tokens", "cost", "responses"]; report: root.detail ? root.report : null; selection: root.selection; today: root.today; firstDay: root.firstDay; scrollHost: root.scrollHost; onOpened: next => root.periodRequested(next) }
+    AiUsageTable { width: parent.width; visible: root.detail && root.report !== null; tokens: root.current?.tokens ?? null; derived: root.current?.tokens_derived ?? null; cost: root.current?.cost ?? null; rates: root.report?.rates ?? null }
+    PatternSections { width: parent.width; report: root.detail ? root.report : null; year: Number((root.report?.period?.start ?? root.today).slice(0, 4)); today: root.today; firstDay: root.firstDay; formatValue: value => Ai.tokens(value); onOpened: next => root.periodRequested(next) }
 }

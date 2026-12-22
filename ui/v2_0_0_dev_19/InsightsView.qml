@@ -1,543 +1,282 @@
-// Window shell with top-level tabs, contextual sidebar, and persistent destinations.
+// The app shell: sidebar, header, shared period bar and one persistent host per page. It owns where you are and which
+// period is shown; pages only describe their title, actions and filters, so the frame never moves between them.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
-import qs.Services
 import qs.DCommon.Widgets
-import qs.Modules.Plugins
-import qs.Modules.DDash
+import qs.Services
+import "Pages.js" as Pages
 import "Presentation.js" as Dates
-import "ViewState.js" as ViewState
+import "Status.js" as Status
 
-DashTabComponent {
+FocusScope {
     id: root
+    property string pluginId: "wellbeingInsights"
+    property var pluginService: null
+    property bool live: false
+    // Width the window's own buttons take at the top right.
+    property real windowControlsWidth: 0
+    readonly property string queryKey: "window"
     readonly property var controller: pluginService?.getGlobalVar(pluginId, "controller", null) ?? null
-    property bool standalone: false
-    property bool externalBack: false
-    signal externalBackFocusRequested()
-    readonly property string backDestination: {
-        if (currentArea === "network") return networkPage.item?.backDestination ?? "";
-        if (currentArea === "ai") return aiPage.item?.backDestination ?? "";
-        if (currentSection === "insights" && detailsOpen) return I18n.trFor(pluginId, "Back to Insights");
-        if (currentSection === "apps") return appsPage.page?.backDestination ?? "";
-        if (currentSection === "manageDevices") return deviceManager.page?.backDestination ?? "";
-        if (currentSection === activitySection) return I18n.trFor(pluginId, "Back to device");
-        return "";
-    }
-    function goBack() {
-        if (currentArea === "network") networkPage.item?.handleEscape();
-        else if (currentArea === "ai") aiPage.item?.handleEscape();
-        else if (currentSection === "insights" && detailsOpen) { navigation.cancelEditor(); closeApp(); }
-        else if (currentSection === "apps") appsPage.page?.goBack();
-        else if (currentSection === "manageDevices") deviceManager.page?.handleEscape();
-        else if (currentSection === activitySection) returnToDeviceDetails();
-    }
-    readonly property string queryKey: standalone ? "window" : "selection"
-    property var selection: ({kind: "day", anchor: Dates.dateKey(new Date())})
-    property var report: null
-    property var detailReport: null
-    property bool overviewLoading: false
-    property bool detailLoading: false
-    property string overviewToken: ""
-    property string detailToken: ""
-    property int requestCounter: 0
-    property string activeAppId: ""
-    property string detailSourceId: ""
-    property bool detailsOpen: false
-    property bool completed: false
-    property bool sessionStarted: false
-    property bool openingPrepared: false
-    property bool resetting: false
-    property int sectionDirection: 1
-    property string currentSection: "insights"
-    readonly property string currentArea: ["manageDevices", "keyboard", "pointing", "screens"].includes(currentSection) ? "devices"
-        : currentSection.startsWith("network") ? "network"
-        : currentSection.startsWith("ai") ? "ai"
-        : ["archive", "tracking"].includes(currentSection) ? "settings" : "wellbeing"
-    property string wellbeingSection: "insights"
-    property string devicesSection: "keyboard"
-    property bool deviceManagerVisited: false
-    property bool pointingVisited: false
-    property bool screensVisited: false
-    property string networkSection: "networkOverview"
-    property bool networkVisited: false
-    property string aiSection: "aiOverview"
-    property bool aiVisited: false
-    property string settingsSection: "archive"
-    property bool keyboardVisited: false
-    property bool appsVisited: false
-    property bool archiveVisited: false
-    readonly property bool sidebar: width >= Theme.fontSizeMedium * 64
-    property string managementAppId: ""
-    readonly property bool dashboardEntry: !standalone && live && (!dashHost || (dashHost.dashVisible && dashHost.activeTabId === entryId))
-    readonly property alias calendarCreated: navigation.calendarCreated
-    readonly property bool detailsCreated: details.item !== null
-    readonly property int archiveFirstDay: controller?.firstDayOfWeek ?? 1
-    readonly property string archiveDate: controller?.currentDate ?? ""
-    readonly property string archiveError: controller?.errorMessage ?? ""
-    focusTarget: navigation.focusTarget
-    implicitHeight: DashMetrics.tabMinHeight
+    readonly property string today: controller?.currentDate || Dates.dateKey(new Date())
+    readonly property int firstDay: controller?.firstDayOfWeek ?? 1
+    property string currentSection: "overview"
+    readonly property string currentArea: Pages.groupOf(currentSection)
+    property var selection: ({kind: "day", anchor: today})
+    property string lastToday: ""
+    property int direction: 1
+    // {page, from, label} while a page was opened from another one and Back should return there.
+    property var trail: null
+    readonly property bool compact: width < Theme.fontSizeMedium * 58
+    readonly property Page page: { hosts.count; const host = hostAt(currentSection); return host?.item as Page ?? null; }
+    readonly property bool returning: trail !== null && trail.page === currentSection
+    readonly property string backDestination: returning ? trail.label : page?.backLabel ?? ""
+    readonly property real headerHeight: Theme.buttonHeightXS + Theme.windowInset * 2
+    readonly property bool typing: (root.Window.window?.activeFocusItem?.cursorPosition ?? null) !== null
+    readonly property alias periodBar: periodBar
+    focus: true
     LayoutMirroring.enabled: I18n.isRtl
     LayoutMirroring.childrenInherit: true
-    readonly property string metric: controller?.metric ?? "screen_time"
-    onMetricChanged: refresh()
-    menuActions: [{label: I18n.trFor(pluginId, "Digital Wellbeing settings"), iconName: "settings", action: () => root.openSettings()}]
-    onControllerChanged: if (sessionStarted) refresh(true)
-    onDashboardEntryChanged: if (completed && dashboardEntry) beginOpening()
-    onLiveChanged: {
-        if (!completed) return;
-        if (live && standalone) {
-            if (openingPrepared) openingPrepared = false;
-            else refresh();
-        }
-        else navigation.cancelEditor();
-    }
-    onArchiveFirstDayChanged: refresh()
-    // Date updates may originate inside requestQuery; defer to avoid replacing its subscriber token reentrantly.
-    onArchiveDateChanged: Qt.callLater(() => root.refresh())
-    onArchiveErrorChanged: if (archiveError) { overviewLoading = false; detailLoading = false; }
-    Component.onCompleted: { completed = true; if (dashboardEntry) beginOpening(); }
-    Connections {
-        target: root.controller
-        function onArchiveChanged() { root.refresh(); }
-        function onActivityChanged() { if (root.metric !== "screen_time") root.refresh(); }
-        function onResultsChanged() { root.acceptResults(); }
-    }
+    function tr(text) { return I18n.trFor(pluginId, text); }
 
-    function token() { return queryKey + ":" + Date.now() + ":" + (++requestCounter); }
+    onTodayChanged: {
+        // Midnight moves a view that was following today; any other choice stays where it is.
+        if (lastToday !== "" && selection.anchor === lastToday) selection = Object.assign({}, selection, {anchor: today});
+        lastToday = today;
+    }
+    Component.onCompleted: lastToday = today
+
+    // ============================================================
+    // Navigation
+    // ============================================================
+    function hostAt(section) {
+        const name = Pages.hostOf(section);
+        for (let index = 0; index < hosts.count; index++) if (hosts.itemAt(index)?.modelData.name === name) return hosts.itemAt(index);
+        return null;
+    }
+    function navigate(section) {
+        const next = Pages.resolve(section);
+        if (!Pages.exists(next) || next === currentSection) return;
+        periodBar.closePicker();
+        direction = Pages.ORDER.indexOf(next) > Pages.ORDER.indexOf(currentSection) ? 1 : -1;
+        if (trail !== null && trail.page !== next) trail = null;
+        currentSection = next;
+        hostAt(next).visit();
+    }
+    function select(next) { if (Dates.validSelection(next, today)) selection = next; }
     function beginOpening() {
-        resetting = true;
-        sessionStarted = true;
-        openingPrepared = standalone && !live;
-        overviewToken = ""; detailToken = "";
-        overviewLoading = false; detailLoading = false;
-        navigation.resetEditor();
-        activitySection = "";
-        currentSection = "insights";
-        wellbeingSection = "insights";
-        settingsSection = "archive";
-        devicesSection = "keyboard";
-        networkSection = "networkOverview";
-        networkVisited = false;
-        aiSection = "aiOverview";
-        aiVisited = false;
-        appsPage.page?.resetForOpening();
-        detailsOpen = false;
-        clearApp();
-        report = null;
-        selection = {kind: "day", anchor: Dates.dateKey(new Date())};
-        archivePage.page?.resetForOpening();
-        overview.resetForOpening();
-        refresh(true);
-        resetting = false;
+        periodBar.closePicker();
+        trail = null;
+        selection = {kind: "day", anchor: today};
+        currentSection = "overview";
+        for (let index = 0; index < hosts.count; index++) (hosts.itemAt(index).item as Page)?.resetForOpening();
+        hostAt("overview").visit();
+        forceActiveFocus();
     }
-    function select(next) {
-        if (!Dates.validSelection(next, Dates.dateKey(new Date()))) return;
-        selection = next;
-        refresh();
-    }
-    function refresh(force) {
-        if ((!live && force !== true) || currentSection !== "insights" || !controller || !sessionStarted) return;
-        overviewToken = token();
-        overviewLoading = true;
-        controller.requestQuery(Object.assign({}, selection, {request_token: overviewToken, metric: metric}), queryKey);
-        if (detailsOpen) refreshDetail();
-    }
-    function refreshDetail() {
-        if (!live || currentSection !== "insights" || !controller || !activeAppId || !detailsOpen) return;
-        detailToken = token();
-        detailLoading = true;
-        controller.requestAppQuery(activeAppId, Object.assign({}, selection, {request_token: detailToken, source_id: detailSourceId, metric: metric}), queryKey + "App");
-    }
-    function acceptResults() {
-        const overview = controller?.results[queryKey];
-        if (ViewState.matches(overview, overviewToken)) { report = overview; overviewLoading = false; }
-        const details = controller?.results[queryKey + "App"];
-        if (detailsOpen && ViewState.matches(details, detailToken, activeAppId)) { detailReport = details; detailLoading = false; }
+    function goBack() {
+        if (!returning) { page?.goBack(); return; }
+        const from = trail.from;
+        // The page that was opened on the way closes too, so visiting it later starts at its own list.
+        if ((page?.backLabel ?? "") !== "") page.goBack();
+        trail = null;
+        navigate(from);
     }
     function openApp(appId) {
         if (!appId) return;
-        if (appId !== activeAppId) { detailReport = null; detailSourceId = ""; }
-        activeAppId = appId;
-        detailsOpen = true;
-        refreshDetail();
-        Qt.callLater(() => {
-            if (!root.detailsOpen || !root.live) return;
-            if (root.externalBack) root.externalBackFocusRequested();
-            else insightsBack.forceActiveFocus();
-        });
+        const from = currentSection;
+        navigate("insights");
+        page.openApp(appId);
+        if (from !== "insights") trail = {page: "insights", from: from, label: tr("Back to %1").arg(tr(Pages.PAGES[from].label))};
     }
-    function clearApp() { activeAppId = ""; detailSourceId = ""; detailReport = null; }
-    function closeApp() {
-        detailsOpen = false;
-        overviewMotion.enter();
-        detailToken = "";
-        detailLoading = false;
-        if (overview.currentItem) overview.currentItem.forceActiveFocus();
-        else overview.forceActiveFocus();
-    }
-    function openSettings() {
-        if (!standalone) PopoutService.closeDankDash();
-        PopoutService.openSettingsWithTab("wellbeing");
-    }
-    function switchArea(area) {
-        if (currentArea === area) return;
-        navigate(area === "wellbeing" ? wellbeingSection : area === "devices" ? devicesSection : area === "network" ? networkSection
-            : area === "ai" ? aiSection : settingsSection);
-    }
-    function navigate(section) {
-        const sections = ["insights", "apps", "manageDevices", "keyboard", "pointing", "screens", "networkOverview", "networkInterfaces", "networkConnections", "networkHistory", "aiOverview", "aiAgents", "aiModels", "aiAccounts", "archive", "tracking"];
-        if (section === currentSection || !sections.includes(section)) return;
-        sectionDirection = sections.indexOf(section) > sections.indexOf(currentSection) ? 1 : -1;
-        navigation.cancelEditor();
-        activitySection = "";
-        currentSection = section;
-        if (currentArea === "wellbeing") wellbeingSection = section;
-        if (currentArea === "settings") settingsSection = section;
-        if (currentArea === "devices") devicesSection = section;
-        if (currentArea === "network") { networkSection = section; networkVisited = true; }
-        if (currentArea === "ai") { aiSection = section; aiVisited = true; }
-        if (section === "manageDevices") deviceManagerVisited = true;
-        if (section === "pointing") pointingVisited = true;
-        if (section === "screens") screensVisited = true;
-        if (section === "keyboard") keyboardVisited = true;
-        if (section === "apps") appsVisited = true;
-        if (section === "archive") archiveVisited = true;
-        if (section === "insights") refresh();
-    }
-    function openManager(appId) {
-        managementAppId = appId || "";
-        const visited = appsVisited;
-        navigate("apps");
-        if (appId && visited) appsPage.page?.selectForMerge(appId);
-    }
-    property string activitySection: ""
-    property string keyboardActivityId: ""
-    property string pointingActivityId: ""
-    property string screenActivityId: ""
+    function combineApp(appId) { navigate("apps"); page.selectForMerge(appId); }
+    // A device page opened from the device list keeps a way back to that device.
     function openDeviceActivity(device) {
         if (!device?.id) return;
         const section = device.kind === "keyboard" ? "keyboard" : device.kind === "screen" ? "screens" : "pointing";
-        if (section === "keyboard") {
-            keyboardActivityId = "device:" + device.id;
-            if (keyboardPage.page) keyboardPage.page.deviceId = keyboardActivityId;
-        } else if (section === "screens") {
-            screenActivityId = device.id;
-            if (screensPage.page) screensPage.page.deviceId = screenActivityId;
-        } else {
-            pointingActivityId = device.id;
-            if (pointingPage.page) pointingPage.page.deviceId = pointingActivityId;
-        }
         navigate(section);
-        activitySection = section;
-        if (externalBack) Qt.callLater(() => root.externalBackFocusRequested());
+        page.showDevice(device.id);
+        trail = {page: section, from: "manageDevices", label: tr("Back to device")};
     }
-    function returnToDeviceDetails() {
-        navigate("manageDevices");
-        if (externalBack) Qt.callLater(() => root.externalBackFocusRequested());
-        return true;
+    function openSettings() { PopoutService.openSettingsWithTab("wellbeing"); }
+    function handleEscape() {
+        if (periodBar.pickerOpen) { periodBar.closePicker(); return true; }
+        if (returning) { goBack(); return true; }
+        return page?.handleEscape() ?? false;
     }
-    function openArchive() { navigate("archive"); }
-    function handleKeyEvent(event) {
-        if (event.key !== Qt.Key_Escape) return false;
-        if (navigation.editorOpen) { navigation.cancelEditor(); return true; }
-        if (currentSection === "manageDevices") return deviceManager.page?.handleEscape() ?? false;
-        if (currentSection === "keyboard" && keyboardPage.page?.handleEscape()) return true;
-        if (currentSection === "pointing" && pointingPage.page?.handleEscape()) return true;
-        if (currentSection === "screens" && screensPage.page?.handleEscape()) return true;
-        if (currentSection === activitySection) return returnToDeviceDetails();
-        if (currentArea === "network") return networkPage.item?.handleEscape() ?? false;
-        if (currentArea === "ai") return aiPage.item?.handleEscape() ?? false;
-        if (currentSection === "tracking") return false;
-        if (currentSection === "apps") return appsPage.page?.handleEscape() ?? false;
-        if (currentSection === "archive") return archivePage.page?.handleEscape() ?? false;
-        if (detailsOpen) { closeApp(); return true; }
-        if (overview.searchField?.getActiveFocus() && overview.searchText !== "") { overview.searchField.clear(); return true; }
-        return false;
-    }
-    Keys.onEscapePressed: event => event.accepted = root.handleKeyEvent(event)
-    Shortcut {
-        sequences: [StandardKey.Find]
-        enabled: root.live && (root.currentSection === "insights" && !root.detailsOpen
-            || root.currentSection === "apps" && !appsPage.page?.inspecting)
-        onActivated: {
-            if (root.currentSection === "apps") appsPage.page?.focusSearch();
-            else overview.focusSearch();
+    Keys.onEscapePressed: event => event.accepted = root.handleEscape()
+
+    // ============================================================
+    // Keyboard: letters choose the period, brackets step it, Ctrl+Tab walks the pages
+    // ============================================================
+    component Key: Shortcut { enabled: root.live && !root.typing && (root.page?.usesPeriod ?? false) }
+    Key { sequence: "D"; onActivated: periodBar.choose("day") }
+    Key { sequence: "W"; onActivated: periodBar.choose("week") }
+    Key { sequence: "M"; onActivated: periodBar.choose("month") }
+    Key { sequence: "Y"; onActivated: periodBar.choose("year") }
+    Key { sequence: "A"; onActivated: periodBar.choose("all") }
+    Key { sequence: "T"; onActivated: periodBar.goToPresent() }
+    Key { sequence: "["; onActivated: periodBar.step(-1) }
+    Key { sequence: "]"; onActivated: periodBar.step(1) }
+    Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; enabled: root.live; onActivated: root.navigate(Pages.neighbour(root.currentSection, 1)) }
+    Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; enabled: root.live; onActivated: root.navigate(Pages.neighbour(root.currentSection, -1)) }
+    Shortcut { sequences: ["Alt+Left"]; enabled: root.live && root.backDestination !== ""; onActivated: root.goBack() }
+    Shortcut { sequences: [StandardKey.Find]; enabled: root.live; onActivated: root.page?.focusSearch() }
+
+    // ============================================================
+    // Frame
+    // ============================================================
+    Row {
+        id: brand
+        anchors.left: sidebar.left
+        anchors.leftMargin: root.compact ? (sidebar.width - mark.width) / 2 : Theme.spacingM
+        height: root.headerHeight
+        spacing: Theme.spacingS
+        DIcon { id: mark; anchors.verticalCenter: parent.verticalCenter; name: "digital_wellbeing"; size: Theme.iconSizeMedium; color: Theme.primary }
+        StyledText {
+            visible: !root.compact
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.tr("Digital Activity")
+            font.weight: Theme.fontWeightMedium
+            wrapMode: Text.NoWrap
         }
+    }
+    Sidebar {
+        id: sidebar
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.spacingM
+        y: root.headerHeight
+        width: implicitWidth
+        height: root.height - y - Theme.spacingM
+        page: root.currentSection
+        compact: root.compact
+        alerts: Status.alerts(root.controller, text => root.tr(text))
+        onRequested: page => root.navigate(page)
     }
 
-    ActivityNavigation {
-        id: primary
-        width: parent.width
-        area: root.currentArea
-        onAreaRequested: area => root.switchArea(area)
-    }
-    SectionNavigation {
-        id: destinations
-        section: root.currentSection
-        area: root.currentArea
-        anchors.top: primary.bottom
-        anchors.topMargin: Theme.spacingS
-        anchors.left: parent.left
-        width: root.sidebar ? 144 : Math.max(68, Theme.fontSizeMedium * 5)
-        height: implicitHeight
-        onSectionRequested: section => root.navigate(section)
-    }
-    ActivityBackButton {
-        id: activityBack
-        anchors.left: body.left
-        anchors.top: destinations.top
-        visible: !root.externalBack && root.currentSection === root.activitySection
-        destinationLabel: root.backDestination
-        onClicked: root.returnToDeviceDetails()
-    }
     Item {
-        id: body
-        anchors.left: destinations.right
-        anchors.leftMargin: root.sidebar ? Theme.spacingL : Theme.spacingS
+        id: stage
+        anchors.left: sidebar.right
+        anchors.leftMargin: root.compact ? Theme.spacingM : Theme.spacingXL
         anchors.right: parent.right
-        anchors.top: activityBack.visible ? activityBack.bottom : destinations.top
-        anchors.topMargin: activityBack.visible ? Theme.spacingS : 0
+        anchors.rightMargin: root.compact ? Theme.spacingM : Theme.spacingXL
+        anchors.top: parent.top
         anchors.bottom: parent.bottom
+
         Item {
-            anchors.fill: parent
-            visible: root.currentSection === "insights"
-            transform: Translate { x: insightsMotion.offset }
-            PageMotion { id: insightsMotion; target: parent; shown: root.live && root.currentSection === "insights"; direction: root.sectionDirection }
-            Column {
-                id: toolbar
-                width: parent.width
-                spacing: Theme.spacingS
-                ActivityBackButton {
-                    id: insightsBack
-                    visible: root.detailsOpen && !root.externalBack
-                    destinationLabel: I18n.trFor(root.pluginId, "Back to Insights")
-                    onClicked: root.closeApp()
-                }
-                PageTitle {
-                    visible: !root.detailsOpen
-                    width: parent.width
-                    pluginId: root.pluginId
-                    title: I18n.trFor(root.pluginId, "Insights")
-                }
-                PeriodNavigation {
-                    id: navigation
-                    width: parent.width
-                    pluginId: root.pluginId
-                    selection: root.selection
-                    report: root.report
-                    today: root.archiveDate || Dates.dateKey(new Date())
-                    firstDay: root.archiveFirstDay
-                    immediate: root.resetting
-                    maximumCalendarHeight: Math.max(240, Math.min(480, root.height - 150))
-                    live: root.live && root.currentSection === "insights"
-                    onSelectionRequested: next => root.select(next)
-                    filters: [
-                        Item {
-                            id: metricHost
-                            visible: root.currentSection === "insights" && !root.detailsOpen
-                            width: metricTrigger.width
-                            height: metricTrigger.implicitHeight
-                            DButton {
-                                id: metricTrigger
-                                width: Math.min(implicitWidth, navigation.width * 0.6)
-                                text: I18n.trFor(root.pluginId, Dates.metricLabel(root.metric))
-                                iconName: "expand_more"
-                                variant: "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                Accessible.name: I18n.trFor(root.pluginId, "Activity metric") + ": " + text
-                                onClicked: metricPicker.openDropdownMenu()
-                            }
-                            DDropdown {
-                                id: metricPicker
-                                objectName: "digitalActivityMetric"
-                                showTrigger: false
-                                popupAnchorItem: metricTrigger
-                                focusReturnTarget: metricTrigger
-                                dropdownWidth: Math.max(176, metricTrigger.width)
-                                optionValues: ["screen_time", "openings", "switches"]
-                                options: optionValues.map(value => I18n.trFor(root.pluginId, Dates.metricLabel(value)))
-                                currentValue: root.metric
-                                onValueChanged: value => root.controller?.selectMetric(value)
-                            }
-                        }
-                    ]
-                }
-                StyledText { width: parent.width; visible: root.archiveError !== ""; text: root.archiveError; color: Theme.error; wrapMode: Text.WordWrap }
-            }
-            Item {
-                id: workspace
-                anchors.top: toolbar.bottom
-                anchors.topMargin: Theme.spacingM
+            id: header
+            anchors.left: parent.left
+            width: parent.width - Math.max(0, root.windowControlsWidth - stage.anchors.rightMargin)
+            height: root.headerHeight
+            Row {
+                id: heading
                 anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                OverviewPane {
-                    id: overview
-                    width: workspace.width
-                    height: workspace.height
-                    report: (root.report?.metric ?? "screen_time") === root.metric ? root.report : null
-                    metric: root.metric
-                    selectionKind: root.selection.kind
-                    selection: root.selection
-                    controller: root.controller
-                    immediate: root.resetting
-                    loading: root.overviewLoading
-                    live: root.live && root.currentSection === "insights" && !root.detailsOpen
-                    enabled: !root.detailsOpen
-                    visible: !root.detailsOpen
-                    onAppRequested: appId => root.openApp(appId)
-                    transform: Translate { x: overviewMotion.offset }
-                    PageMotion { id: overviewMotion; target: overview; shown: root.live && root.currentSection === "insights" && !root.detailsOpen; automatic: false; direction: -1 }
-                    onPeriodRequested: next => root.select(next)
+                height: parent.height
+                spacing: Theme.spacingS
+                // An emptied loader keeps its last width, so only a loaded one takes room.
+                width: Math.max(0, parent.width - (pageActions.active ? pageActions.width + Theme.spacingM : 0))
+                ActivityBackButton {
+                    id: back
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.backDestination !== ""
+                    destinationLabel: root.backDestination
+                    onClicked: root.goBack()
                 }
                 Loader {
-                    id: details
-                    readonly property AppDetails panel: item as AppDetails
-                    active: root.activeAppId !== ""
-                    opacity: 1
-                    enabled: root.detailsOpen
-                    transform: Translate { x: detailMotion.offset }
-                    PageMotion { id: detailMotion; target: details; shown: root.live && root.detailsOpen && root.currentSection === "insights" }
-                    width: workspace.width
-                    height: parent.height
-                    visible: root.detailsOpen
-                    sourceComponent: AppDetails {
-                        appId: root.activeAppId
-                        report: root.detailReport
-                        sourceId: root.detailSourceId
-                        onSourceRequested: sourceId => { root.detailSourceId = sourceId; root.refreshDetail(); }
-                        loading: root.detailLoading
-                        live: root.live && root.detailsOpen && root.currentSection === "insights"
-                        onPeriodRequested: next => root.select(next)
-                        onMergeRequested: appId => root.openManager(appId)
+                    id: markLoader
+                    anchors.verticalCenter: parent.verticalCenter
+                    active: (root.page?.mark ?? null) !== null
+                    visible: active
+                    sourceComponent: root.page?.mark ?? null
+                }
+                StyledText {
+                    horizontalAlignment: Text.AlignLeft
+                    objectName: "digitalActivityPageTitle"
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(0, parent.width - (back.visible ? back.width + parent.spacing : 0) - (markLoader.visible ? markLoader.width + parent.spacing : 0))
+                    text: root.page?.title || root.tr(Pages.PAGES[root.currentSection][root.compact ? "label" : "title"])
+                    font.pixelSize: Theme.fontSizeXLarge
+                    font.weight: Theme.fontWeightMedium
+                    wrapMode: Text.NoWrap
+                    textFormat: Text.PlainText
+                    Accessible.role: Accessible.Heading
+                }
+            }
+            Loader {
+                id: pageActions
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                active: (root.page?.actions ?? null) !== null
+                sourceComponent: root.page?.actions ?? null
+            }
+        }
+        PeriodBar {
+            id: periodBar
+            anchors.top: header.bottom
+            width: parent.width
+            showsPeriod: root.page?.usesPeriod ?? true
+            views: root.page?.views ?? null
+            visible: showsPeriod || views !== null || filters !== null
+            pluginId: root.pluginId
+            selection: root.selection
+            today: root.today
+            firstDay: root.firstDay
+            filters: root.page?.filters ?? null
+            onSelectionRequested: next => root.select(next)
+        }
+
+        Item {
+            id: body
+            anchors.top: periodBar.visible ? periodBar.bottom : header.bottom
+            anchors.topMargin: periodBar.visible ? Theme.spacingL : Theme.spacingXS
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            Repeater {
+                id: hosts
+                model: [
+                    {name: "overview", type: overviewPage}, {name: "insights", type: screenTimePage}, {name: "apps", type: appsPage},
+                    {name: "keyboard", type: keyboardPage}, {name: "pointing", type: pointingPage}, {name: "screens", type: screensPage},
+                    {name: "manageDevices", type: devicesPage}, {name: "network", type: networkPage}, {name: "ai", type: aiPage}, {name: "settings", type: settingsPage}
+                ]
+                Loader {
+                    id: host
+                    required property var modelData
+                    readonly property bool current: Pages.hostOf(root.currentSection) === modelData.name
+                    // Pages are built on their first visit and kept, so returning to one is immediate.
+                    function visit() { active = true; }
+                    active: false
+                    visible: current
+                    anchors.fill: parent
+                    sourceComponent: modelData.type
+                    transform: Translate { y: motion.offset }
+                    PageMotion { id: motion; target: host; shown: root.live && host.current && host.item !== null; direction: root.direction }
+                    onLoaded: {
+                        const page = item as Page;
+                        page.pluginId = root.pluginId;
+                        page.controller = Qt.binding(() => root.controller);
+                        page.live = Qt.binding(() => root.live && host.current);
+                        page.selection = Qt.binding(() => root.selection);
+                        page.today = Qt.binding(() => root.today);
+                        page.firstDay = Qt.binding(() => root.firstDay);
+                        page.selectionRequested.connect(next => root.select(next));
+                        page.pageRequested.connect(section => root.navigate(section));
                     }
                 }
             }
         }
-        Loader {
-            id: appsPage
-            readonly property AppsPage page: item as AppsPage
-            anchors.fill: parent
-            active: root.appsVisited
-            visible: root.currentSection === "apps"
-            onLoaded: if (root.managementAppId) page.selectForMerge(root.managementAppId)
-            sourceComponent: AppsPage {
-                externalBack: root.externalBack
-                onExternalBackFocusRequested: root.externalBackFocusRequested()
-                controller: root.controller
-                selection: root.selection
-                live: root.live && root.currentSection === "apps"
-                onSelectionRequested: next => root.select(next)
-                transform: Translate { x: appsMotion.offset }
-                PageMotion { id: appsMotion; target: parent; shown: root.live && root.currentSection === "apps"; direction: root.sectionDirection }
-            }
-        }
-        Loader {
-            id: deviceManager
-            readonly property DeviceHub page: item as DeviceHub
-            anchors.fill: parent
-            active: root.deviceManagerVisited
-            visible: root.currentSection === "manageDevices"
-            sourceComponent: DeviceHub {
-                objectName: "digitalActivityManageDevices"
-                externalBack: root.externalBack
-                controller: root.controller
-                live: root.live && root.currentSection === "manageDevices"
-                onActivityRequested: device => root.openDeviceActivity(device)
-                onBackFocusRequested: root.externalBackFocusRequested()
-                onCollectorSetupRequested: root.navigate("tracking")
-            }
-        }
-        Loader {
-            id: keyboardPage
-            readonly property KeyboardPage page: item as KeyboardPage
-            anchors.fill: parent
-            active: root.keyboardVisited
-            visible: root.currentSection === "keyboard"
-            onLoaded: {
-                if (!root.keyboardActivityId) return;
-                page.deviceId = root.keyboardActivityId;
-                root.keyboardActivityId = "";
-                page.refresh();
-            }
-            sourceComponent: KeyboardPage {
-                controller: root.controller
-                live: root.live && root.currentSection === "keyboard"
-            }
-        }
-        Loader {
-            id: pointingPage
-            readonly property PointingPage page: item as PointingPage
-            anchors.fill: parent
-            active: root.pointingVisited
-            visible: root.currentSection === "pointing"
-            onLoaded: if (root.pointingActivityId) page.deviceId = root.pointingActivityId
-            sourceComponent: PointingPage {
-                controller: root.controller
-                live: root.live && root.currentSection === "pointing"
-            }
-        }
-        Loader {
-            id: screensPage
-            readonly property ScreensPage page: item as ScreensPage
-            anchors.fill: parent
-            active: root.screensVisited
-            visible: root.currentSection === "screens"
-            onLoaded: if (root.screenActivityId) page.deviceId = root.screenActivityId
-            sourceComponent: ScreensPage {
-                controller: root.controller
-                live: root.live && root.currentSection === "screens"
-            }
-        }
-        Loader {
-            anchors.fill: parent
-            active: root.currentSection === "tracking"
-            sourceComponent: TrackingPage {
-                controller: root.controller
-                onWellbeingSettingsRequested: root.openSettings()
-            }
-        }
-        Loader {
-            id: networkPage
-            anchors.fill: parent
-            active: root.networkVisited
-            visible: root.currentArea === "network"
-            sourceComponent: NetworkPage {
-                externalBack: root.externalBack
-                controller: root.controller
-                live: root.live && root.currentArea === "network"
-                destination: root.networkSection.slice(7).toLowerCase()
-                onDestinationRequested: section => root.navigate(section)
-            }
-        }
-        Loader {
-            id: aiPage
-            anchors.fill: parent
-            active: root.aiVisited
-            visible: root.currentArea === "ai"
-            sourceComponent: AiPage {
-                externalBack: root.externalBack
-                controller: root.controller
-                live: root.live && root.currentArea === "ai"
-                destination: root.aiSection.slice(2).toLowerCase()
-                onDestinationRequested: section => root.navigate(section)
-            }
-        }
-        Loader {
-            id: archivePage
-            readonly property DataPage page: item as DataPage
-            anchors.fill: parent
-            active: root.archiveVisited
-            visible: root.currentSection === "archive"
-            sourceComponent: DataPage {
-                controller: root.controller
-                report: root.report
-                selection: root.selection
-                live: root.live && root.currentSection === "archive"
-                transform: Translate { x: archiveMotion.offset }
-                PageMotion { id: archiveMotion; target: parent; shown: root.live && root.currentSection === "archive"; direction: root.sectionDirection }
-            }
-        }
     }
+
+    // ============================================================
+    // Pages
+    // ============================================================
+    Component { id: overviewPage; OverviewPage { onAppRequested: appId => root.openApp(appId) } }
+    Component { id: screenTimePage; ScreenTimePage { onCombineRequested: appId => root.combineApp(appId) } }
+    Component { id: appsPage; AppsPage { onAppRequested: appId => root.openApp(appId) } }
+    Component { id: keyboardPage; KeyboardPage {} }
+    Component { id: pointingPage; PointingPage {} }
+    Component { id: screensPage; ScreensPage {} }
+    Component { id: devicesPage; DevicesPage { onActivityRequested: device => root.openDeviceActivity(device) } }
+    Component { id: networkPage; NetworkPage { section: root.currentArea === "network" ? root.currentSection : "networkOverview" } }
+    Component { id: aiPage; AiPage { section: root.currentArea === "ai" ? root.currentSection : "aiOverview" } }
+    Component { id: settingsPage; SettingsPage { onWellbeingSettingsRequested: root.openSettings() } }
 }

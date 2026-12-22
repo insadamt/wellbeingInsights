@@ -1,185 +1,117 @@
+// Every physical interface with its link and traffic, and the busiest virtual ones behind a switch. One interface
+// opens with its own history.
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
 import qs.Common
 import qs.DCommon.Widgets
-import "NetworkFormatDecimal.js" as Format
+import "Comparison.js" as Comparison
+import "NetworkFormatDecimal.js" as Bytes
 import "NetworkInterfaceLabels.js" as Labels
+import "Traffic.js" as Traffic
 
 Column {
     id: root
     objectName: "networkInterfacesView"
-    required property var report
-    required property string status
-    required property string selectedId
-    required property string period
-    required property bool live
-    required property var scrollHost
-    property string query: ""
-    property bool virtualExpanded: false
-    property int direction: 0
+    property var report: null
+    property string openId: ""
+    property var selection: ({kind: "day"})
+    property string today: ""
+    property int firstDay: 1
+    property var scrollHost: null
+    property bool showsVirtual: false
+    readonly property var all: report?.interfaces ?? []
+    readonly property var physical: all.filter(link => link.physical)
+    readonly property var virtual: all.filter(link => !link.physical)
+    readonly property var opened: openId === "" ? null : all.find(link => link.id === openId) ?? null
+    readonly property bool fair: Comparison.hasPercent(report?.comparison_basis, selection.kind)
     signal interfaceRequested(string identifier)
-    readonly property var links: report?.interfaces ?? []
-    readonly property var visibleLinks: links.filter(link => (status === "all" || link.status === status)
-        && [link.name, link.kind, tr(Labels.kind(link.kind))].some(term => term.toLowerCase().includes(query.trim().toLowerCase())))
-    readonly property var physical: visibleLinks.filter(link => link.physical)
-    readonly property var virtual: visibleLinks.filter(link => !link.physical).sort((a, b) =>
-        ({up: 0, down: 1, unknown: 2, absent: 3})[a.status] - ({up: 0, down: 1, unknown: 2, absent: 3})[b.status])
-    readonly property bool showVirtual: virtualExpanded || query.trim() !== "" || status !== "all"
-    readonly property var selected: links.find(link => link.id === selectedId) ?? null
-    readonly property var series: report?.interface_id === selectedId ? (report.chart ?? []) : []
-    readonly property color muted: Theme.withAlpha(Theme.surfaceText, 0.62)
-    spacing: Theme.spacingM
+    signal periodRequested(var selection)
+    spacing: Theme.spacingXL
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
+    function rate(link) { return link.rate ? Bytes.bytes((link.rate[0] ?? 0) + (link.rate[1] ?? 0), true) : "—"; }
+    function rowsOf(links) {
+        return links.map(link => {
+            const change = Traffic.change(link, link.delta_rx, link.delta_tx);
+            return {id: link.id, objectName: "networkInterfaceRow", icon: link.kind === "wifi" ? "wifi" : link.kind === "ethernet" ? "settings_ethernet" : "lan", live: link.status === "up", muted: link.status === "absent" && !Traffic.of(link),
+                cells: [link.name, tr(Labels.kind(link.kind)), {text: rate(link), value: link.rate ? (link.rate[0] ?? 0) + (link.rate[1] ?? 0) : null}, {text: Bytes.bytes(link.rx), value: link.rx}, {text: Bytes.bytes(link.tx), value: link.tx}, fair ? {delta: change, exact: Bytes.change(change)} : ""]};
+        });
+    }
+    readonly property var columns: [{label: tr("Interface")}, {label: tr("Type"), width: 7, priority: 3, align: "left"}, {label: tr("Now"), width: 6, priority: 2}, {label: tr("Received"), width: 5.5, priority: 0}, {label: tr("Sent"), width: 5.5, priority: 0}].concat(fair ? [{label: tr("Change"), width: 4.4, priority: 1}] : [])
 
+    // ===== List =====
     Column {
-        id: list
         width: parent.width
-        visible: root.selectedId === ""
-        spacing: Theme.spacingM
-        AppSearchField {
-            objectName: "networkInterfaceSearch"
-            width: parent.width
-            height: implicitHeight
-            outlined: true
-            placeholderText: root.tr("Search interfaces")
-            onTextChanged: root.query = text
-        }
-        RowLayout {
-            width: parent.width
-            visible: root.physical.length > 0
-            DIcon { name: "device_hub"; size: Theme.iconSizeSmall; color: Theme.surfaceText }
-            StyledText { Layout.fillWidth: true; text: root.tr("Physical interfaces"); font.weight: Theme.fontWeightMedium }
-            StyledText { text: String(root.physical.length); color: root.muted }
-        }
-        Repeater {
-            model: root.physical
-            NetworkInterfaceCard {
-                required property var modelData
-                width: list.width
-                link: modelData
-                period: root.period
-                clickable: true
-                onClicked: root.interfaceRequested(link.id)
-            }
-        }
-        DCard {
-            id: disclosure
-            objectName: "networkVirtualDisclosure"
-            visible: root.virtual.length > 0
-            width: parent.width
-            color: Theme.surfaceContainerHigh
-            border.color: Theme.withAlpha(Theme.outline, Theme.stateLayerFocus * 2)
-            clickable: root.query.trim() === "" && root.status === "all"
-            implicitHeight: disclosureBody.implicitHeight + pad * 2
-            Accessible.name: root.tr("Virtual interfaces") + ", " + virtualCount.text
-            Accessible.description: root.showVirtual ? root.tr("Expanded") : root.tr("Collapsed")
-            Accessible.role: clickable ? Accessible.Button : Accessible.Pane
-            onClicked: root.virtualExpanded = !root.virtualExpanded
-            RowLayout {
-                id: disclosureBody
-                width: parent.width
-                spacing: Theme.spacingM
-                Rectangle {
-                    Layout.preferredWidth: 42
-                    Layout.preferredHeight: 42
-                    radius: Math.min(Theme.cornerRadius, 10)
-                    color: Theme.withAlpha(Theme.surfaceText, 0.10)
-                    DIcon { anchors.centerIn: parent; name: "device_hub"; size: Theme.iconSizeMedium; color: Theme.surfaceText }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    spacing: Theme.spacingXS
-                    StyledText { Layout.fillWidth: true; text: root.tr("Virtual interfaces"); elide: Text.ElideRight }
-                    StyledText {
-                        id: virtualCount
-                        Layout.fillWidth: true
-                        text: root.tr("%1 interfaces · %2 link up").arg(root.virtual.length).arg(root.virtual.filter(link => link.status === "up").length)
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: root.muted
-                        elide: Text.ElideRight
-                    }
-                }
-                DIcon { visible: disclosure.clickable; name: root.showVirtual ? "expand_less" : "expand_more"; size: Theme.iconSizeSmall; color: Theme.surfaceText }
-            }
-        }
+        visible: root.openId === ""
+        spacing: Theme.spacingXL
+        DataTable { objectName: "networkPhysicalInterfaces"; width: parent.width; loading: root.report === null; placeholders: 2; opens: true; columns: root.columns; rows: root.rowsOf(root.physical); onRowClicked: row => root.interfaceRequested(row.id) }
+        EmptyState { width: parent.width; visible: root.report !== null && root.physical.length === 0; iconName: "lan"; text: root.tr("No network interface has been seen yet") }
         Column {
-            id: virtualList
             width: parent.width
-            visible: root.showVirtual && root.virtual.length > 0
-            spacing: Theme.spacingS
-            Repeater {
-                model: virtualList.visible ? root.virtual : []
-                NetworkRow {
-                    objectName: "networkVirtualRow"
-                    required property var modelData
-                    width: virtualList.width
-                    label: modelData.name
-                    iconName: "device_hub"
-                    subtitle: root.tr(Labels.status(modelData.status)) + " · " + root.tr(Labels.kind(modelData.kind))
-                    value: Format.pair(modelData.rx, modelData.tx)
-                    traffic: modelData
-                    period: root.period
-                    detail: modelData.rate ? Format.pair(modelData.rate[0], modelData.rate[1], true) : ""
-                    actionable: true
-                    onClicked: root.interfaceRequested(modelData.id)
+            visible: root.virtual.length > 0
+            spacing: Theme.spacingXS
+            SectionTitle {
+                width: parent.width
+                title: root.tr("Virtual interfaces")
+                count: String(root.virtual.length + (root.report?.omitted ?? 0))
+                note: root.tr("Containers, bridges and tunnels. Their traffic also passes a physical interface, so totals leave it out.")
+                DButton {
+                    objectName: "networkVirtualToggle"
+                    variant: "text"
+                    textColor: Theme.surfaceText
+                    buttonHeight: Theme.buttonHeightXXS
+                    iconName: root.showsVirtual ? "expand_less" : "expand_more"
+                    iconSize: Theme.iconSizeSmall
+                    text: root.showsVirtual ? root.tr("Hide") : root.tr("Show")
+                    onClicked: root.showsVirtual = !root.showsVirtual
                 }
             }
-        }
-        StyledText {
-            width: parent.width
-            visible: root.visibleLinks.length === 0
-            text: root.links.length ? root.tr("No interfaces match your search or filter") : root.report ? root.tr("No interfaces observed") : root.tr("Loading interfaces…")
-            color: root.muted
-            wrapMode: Text.WordWrap
-        }
-        RowLayout {
-            width: parent.width
-            visible: root.links.length > 0
-            DIcon { name: "info"; size: Theme.iconSizeSmall; color: root.muted }
-            StyledText { Layout.fillWidth: true; text: root.tr("Global totals include physical interfaces only."); color: root.muted; wrapMode: Text.WordWrap }
+            DataTable { objectName: "networkVirtualInterfaces"; width: parent.width; visible: root.showsVirtual; opens: true; columns: root.columns; rows: root.showsVirtual ? root.rowsOf(root.virtual) : []; onRowClicked: row => root.interfaceRequested(row.id) }
+            Caption { visible: root.showsVirtual && (root.report?.omitted ?? 0) > 0; text: root.tr("%1 more with little or no traffic are left out").arg(root.report?.omitted ?? 0) }
         }
     }
-
-    Loader {
+    // ===== One interface =====
+    Column {
         width: parent.width
-        active: root.selectedId !== "" && root.selected !== null
-        visible: active
-        sourceComponent: Column {
-            id: detail
+        visible: root.openId !== ""
+        spacing: Theme.spacingXL
+        Headline {
+            objectName: "networkInterfaceSummary"
             width: parent.width
-            spacing: Theme.spacingM
-            NetworkInterfaceCard { width: detail.width; link: root.selected ?? ({}); period: root.period; clickable: false }
-            UsageChart {
-                id: trend
-                objectName: "networkInterfaceTrend"
-                width: detail.width
-                title: ""
-                inlineTitle: root.tr("Traffic over time")
-                footerLabel: root.period === "day" ? root.tr("Hourly") : ""
-                minimumPlotHeight: 125
-                strokeColor: Theme.surfaceText
-                metric: "network"
-                period: root.period
-                live: root.live
-                scrollHost: root.scrollHost
-                drillDown: false
-                measurementFormatter: value => Format.bytes(value)
-                buckets: root.series.map(bucket => {
-                    const value = root.direction ? bucket.tx : bucket.rx;
-                    return Object.assign({}, bucket, {seconds: value ?? 0, observed_days: value == null ? 0 : 1});
-                })
-                headerControl: DButtonGroup {
-                    width: Math.min(Math.max(naturalWidth + 22, 162), 220, trend.width * 0.55)
-                    maximumWidth: width
-                    model: [root.tr("Received"), root.tr("Sent")]
-                    size: "small"
-                    checkEnabled: false
-                    currentIndex: root.direction
-                    onSelectionChanged: (index, selected) => { if (selected) root.direction = index; }
-                }
-            }
+            readonly property var change: root.opened ? Traffic.change(root.opened, root.opened.delta_rx, root.opened.delta_tx) : null
+            label: Comparison.heading(text => root.tr(text), root.tr("Data"), root.selection, root.today, root.firstDay, Qt.locale())
+            value: Bytes.bytes(Traffic.of(root.opened))
+            number: Traffic.of(root.opened) ?? 0
+            loading: root.opened === null
+            period: root.selection.kind
+            basis: root.report?.comparison_basis ?? null
+            delta: change
+            exact: Bytes.change(change)
+            comparison: change ? Comparison.phrase(text => root.tr(text), basis, root.selection.kind, Bytes.bytes(Traffic.of(root.opened) - change.seconds)) : ""
+            stats: root.opened ? [
+                {label: root.tr("Received"), value: Bytes.bytes(root.opened.rx), delta: root.opened.delta_rx, exact: Bytes.change(root.opened.delta_rx)},
+                {label: root.tr("Sent"), value: Bytes.bytes(root.opened.tx), delta: root.opened.delta_tx, exact: Bytes.change(root.opened.delta_tx)},
+                {label: root.tr("Now"), value: root.rate(root.opened)},
+                {label: root.tr("Link"), value: root.tr(({up: "Up", down: "Down", absent: "Gone"})[root.opened.status] ?? "Not checked"), detail: root.tr(Labels.kind(root.opened.kind))}
+            ] : []
+        }
+        TrafficHistory {
+            width: parent.width
+            visible: root.report?.interface_id === root.openId
+            report: visible ? root.report : null
+            selection: root.selection
+            today: root.today
+            firstDay: root.firstDay
+            scrollHost: root.scrollHost
+            onOpened: next => root.periodRequested(next)
+        }
+        PatternSections {
+            width: parent.width
+            report: root.report?.interface_id === root.openId ? root.report : null
+            year: Number((root.report?.current?.start ?? root.today).slice(0, 4))
+            today: root.today
+            firstDay: root.firstDay
+            formatValue: value => Bytes.bytes(value)
+            onOpened: next => root.periodRequested(next)
         }
     }
 }
