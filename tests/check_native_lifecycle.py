@@ -63,7 +63,7 @@ def exercise(root, zone, baseline):
     run([*git, *identity, "commit", "-qm", "Keyboard v2 development"])
     print(run(["dms", "plugins", "update", "wellbeingInsights", "--check"], env))
     print(run(["dms", "plugins", "update", "wellbeingInsights"], env))
-    assert json.loads((installed / "plugin.json").read_text())["version"] == "2.0.0-dev.38"
+    assert json.loads((installed / "plugin.json").read_text())["version"] == "2.0.0-dev.39"
     report = json.loads(run(helper, env, json.dumps({"operation": "query", "today": today})))
     assert report["result"]["current"]["total"] == 42
     archive = zone / "state/dms/plugins/wellbeingInsights/archive.sqlite3"

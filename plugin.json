@@ -2,7 +2,7 @@
   "id": "wellbeingInsights",
   "name": "Digital Activity",
   "description": "Historical screen time, app activity, keyboard and pointing statistics, display usage, network history, and local AI agent usage.",
-  "version": "2.0.0-dev.38",
+  "version": "2.0.0-dev.39",
   "author": "Wellbeing Insights contributors",
   "type": "composite",
   "icon": "digital_wellbeing",
