@@ -16,6 +16,8 @@ Item {
     property string entry: "operation"
     // Shortest time between background refreshes, for sources that change every second.
     property int pace: 0
+    // An answer stands this long while no source has recorded anything since; zero always asks again.
+    property int keeps: 0
     property var report: null
     // The request `report` answers. Headings and legends read the period from here, so a figure never stands under the
     // name of a period that was chosen but has not arrived yet.
@@ -32,16 +34,22 @@ Item {
     onLiveChanged: if (live) Qt.callLater(ask)
     onControllerChanged: Qt.callLater(ask)
 
-    function ask() {
+    function ask(again) {
         if (!live || !controller || !request) return;
         recall();
+        if (!again && stands()) { token = ""; loading = false; error = ""; return; }
         token = key + ":" + Date.now() + ":" + (++serial);
-        asked = {question: question, request: request};
+        asked = {question: question, request: request, evidence: controller.evidence, time: Date.now()};
         loading = true;
         const next = Object.assign({}, request, {request_token: token});
         if (entry === "query") controller.requestQuery(next, key);
         else if (entry === "app") controller.requestAppQuery(request.app_id, next, key);
         else controller.requestOperation(next, key);
+    }
+    function stands() {
+        const last = controller.answers?.[key];
+        return keeps > 0 && report !== null && last?.report === report && last.question === question
+            && last.evidence === controller.evidence && Math.abs(Date.now() - last.time) < keeps;
     }
     // Emptying the archive empties the daemon's results, and with them every answer kept here.
     function recall() {
@@ -54,7 +62,7 @@ Item {
     function refresh() {
         if (!live) return;
         if (pacing.running) { queued = true; return; }
-        ask();
+        ask(true);
         if (pace > 0) pacing.restart();
     }
     // Takes an answer that came another way, such as the list a saved change returns, and drops any older one on its way.
@@ -76,7 +84,7 @@ Item {
             root.loading = false;
             root.answered = root.asked.request;
             root.report = next;
-            if (root.controller.answers) root.controller.answers[root.key] = {question: root.asked.question, report: next};
+            if (root.controller.answers) root.controller.answers[root.key] = {question: root.asked.question, report: next, evidence: root.asked.evidence, time: root.asked.time};
         }
         function onActionFailed(operation, message, failed) {
             if (failed !== "" && failed === root.token) { root.loading = false; root.error = message; }

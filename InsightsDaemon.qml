@@ -53,6 +53,8 @@ Item {
     property var queryTokens: ({})
     // The question behind each published report, so a reopened page can show its last answer while it asks again.
     property var answers: ({})
+    // Grows with everything recorded or changed, so an answer older than the last growth is known to be stale.
+    property int evidence: 0
     property string metric: "screen_time"
     readonly property var todaySnapshot: TodayCache.snapshot(results.today, currentDate)
     readonly property var dashboardSnapshot: metric === "screen_time" ? todaySnapshot
@@ -660,6 +662,15 @@ Item {
     signal screensChanged()
     signal networkChanged()
     signal aiChanged()
+    onArchiveChanged: evidence++
+    onCatalogChanged: evidence++
+    onActivityChanged: evidence++
+    onKeyboardChanged: evidence++
+    onDevicesChanged: evidence++
+    onPointingChanged: evidence++
+    onScreensChanged: evidence++
+    onNetworkChanged: evidence++
+    onAiChanged: evidence++
     readonly property bool networkObserving: network.observing
     readonly property bool aiImporting: ai.importing
     readonly property string aiImportError: ai.lastError

@@ -7,6 +7,7 @@ ReportQuery {
     property var selection: ({kind: "day", anchor: ""})
     key: "overviewReport"
     pace: 10000
+    keeps: 60000
     request: Object.assign({operation: "overview_query"}, selection)
     Connections {
         target: root.controller
