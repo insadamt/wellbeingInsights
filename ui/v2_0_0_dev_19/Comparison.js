@@ -83,10 +83,12 @@ function shownName(tr, selection, today, firstDay) {
     return {day: tr("Today"), week: tr("This week"), month: tr("This month"), year: tr("This year")}[selection.kind];
 }
 
-// Short size of a change; the arrow beside it already says which way. Large growth reads better as a multiple.
+// Short size of a change; the arrow beside it already says which way. Large growth reads better as a multiple,
+// and past 99× the earlier figure was next to nothing, so the exact multiple says nothing either.
 function changeSize(delta, locale) {
     if (delta?.percent === null || delta?.percent === undefined) return "";
     const size = Math.abs(delta.percent);
+    if (delta.percent > 9800) return "> " + Number(99).toLocaleString(locale, "f", 0) + "×";
     if (delta.percent >= 400) return Number(1 + delta.percent / 100).toLocaleString(locale, "f", delta.percent >= 900 ? 0 : 1) + "×";
     return Number(size).toLocaleString(locale, "f", size >= 9.95 ? 0 : 1) + "%";
 }

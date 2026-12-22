@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 import "../ui/v2_0_0_dev_19/AiMeasures.js" as Measures
 import "../ui/v2_0_0_dev_19/Comparison.js" as Comparison
+import "../ui/v2_0_0_dev_19/IconContrast.js" as IconContrast
 import "../ui/v2_0_0_dev_19/Measure.js" as Measure
 import "../ui/v2_0_0_dev_19/NetworkFormatDecimal.js" as Bytes
 import "../ui/v2_0_0_dev_19/Pages.js" as Pages
@@ -58,7 +59,18 @@ TestCase {
         compare(Comparison.changeSize({percent: 41.6}, locale), "42%");
         compare(Comparison.changeSize({percent: -4.25}, locale), "4.3%");
         compare(Comparison.changeSize({percent: 470}, locale), "5.7×");
+        compare(Comparison.changeSize({percent: 9800}, locale), "99×");
+        compare(Comparison.changeSize({percent: 94100}, locale), "> 99×");
         compare(Comparison.changeSize({percent: null}, locale), "");
+    }
+
+    function test_iconThatWouldVanish() {
+        const white = [Qt.rgba(1, 1, 1, 1), Qt.rgba(0.8, 0.95, 0.72, 1)], black = Qt.rgba(0, 0, 0, 1), light = Qt.rgba(0.96, 0.96, 0.98, 1);
+        const tones = IconContrast.remember("white", white);
+        verify(IconContrast.vanishes(tones, light));
+        verify(!IconContrast.vanishes(tones, black));
+        verify(!IconContrast.vanishes(IconContrast.remember("mixed", white.concat([Qt.rgba(0.1, 0.3, 0.8, 1)])), light));
+        verify(!IconContrast.vanishes(IconContrast.recall("unread"), light));
     }
     function test_sources_never_show_a_bare_id_when_they_can_be_named() {
         const web = {id: "a", raw_id: "chrome-www.pinterest.com__-Default", name: "", source: "web"};

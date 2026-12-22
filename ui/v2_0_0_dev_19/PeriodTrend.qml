@@ -19,12 +19,16 @@ Item {
     readonly property int marked: pointer.containsMouse ? bars.indexAt(pointer.mouseX) : -1
     readonly property var markedEntry: entries[marked] ?? null
     readonly property bool useful: entries.filter(entry => entry.observed !== false).length > 1
+    readonly property var labels: entries.map(entry => Comparison.barLabel(entry, period, Qt.locale()))
+    // Name every bar while the names fit, otherwise every second or third one counted back from the shown period.
+    readonly property int stride: Math.max(1, Math.ceil((longest.advanceWidth + Theme.spacingXS) / Math.max(1, bars.slot)))
     signal opened(var selection)
     implicitWidth: Theme.fontSizeMedium * 14
     implicitHeight: caption.implicitHeight + Theme.spacingS + plotHeight + Theme.spacingS + Theme.fontSizeSmall + 2
     Accessible.role: Accessible.Chart
     Accessible.name: caption.text + ": " + entries.map(entry => Comparison.barTitle(entry, period, Qt.locale()) + " " + formatValue(entry.value)).join(", ")
 
+    TextMetrics { id: longest; font: caption.font; text: root.labels.reduce((widest, label) => label.length > widest.length ? label : widest, "") }
     Caption {
         id: caption
         width: parent.width
@@ -51,7 +55,8 @@ Item {
         Caption {
             required property int index
             readonly property bool shown: index === root.entries.length - 1 || index === root.marked
-            text: Comparison.barLabel(root.entries[index], root.period, Qt.locale())
+            visible: (root.entries.length - 1 - index) % root.stride === 0
+            text: root.labels[index] ?? ""
             color: Theme.withAlpha(Theme.surfaceText, shown ? 1 : Ink.secondary)
             x: bars.centerOf(index) - width / 2
             y: bars.y + bars.height + Theme.spacingS

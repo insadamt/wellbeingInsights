@@ -15,6 +15,8 @@
 - Agents are drawn side by side on one time axis and one scale. Accounts are weighed only against bills from days whose use is known.
 - AI reports answer up to three and a half times faster, and the interface list no longer sends every past virtual interface.
 - Renamed pages: Pointing is now Mouse & touchpad, Sessions is Wi-Fi sessions.
+- Movement explains changes: digits roll, bars grow and reshape in place, the sidebar marker and segment thumb slide, pages and sheets glide in. All of it stops with reduced motion.
+- App icons that would vanish into the theme get a contrasting plate. Growth from almost nothing reads “> 99×”. Dates under the small trend chart no longer run into each other.
 - Right-to-left languages mirror the whole interface; light themes, reduced motion and windows down to 420 pixels are covered.
 - Added AI Activity for Codex and Claude Code on this device: sessions, prompts, responses, tokens and models by period, agent and account, read from the agents' local logs without changing them. Reconstructed history and unreported values are marked; prompts and replies are never stored.
 - Added manual AI accounts with dated activity periods and bills. Unassigned activity stays unassigned, and deleting an account keeps its usage.
