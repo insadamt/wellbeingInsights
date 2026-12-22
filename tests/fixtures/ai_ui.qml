@@ -7,7 +7,7 @@ import Quickshell.Io
 import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
-import "Plugin/ui/v2_0_0_dev_19/AiFormat.js" as Ai
+import "Plugin/ui/v2_0_0_dev_36/AiFormat.js" as Ai
 
 ShellRoot {
     id: root

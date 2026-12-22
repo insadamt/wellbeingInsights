@@ -1,7 +1,7 @@
 // DMS settings entry of the plugin; shows the app's own settings panel. Depends on the daemon and the versioned UI.
 import qs.Modules.Plugins
 import qs.Services
-import "ui/v2_0_0_dev_19" as UI
+import "ui/v2_0_0_dev_36" as UI
 
 PluginSettings {
     id: root

@@ -6,10 +6,10 @@ import qs.Common
 import qs.DCommon.Widgets
 import qs.Modules.DDash
 import qs.Modules.Plugins
-import "ui/v2_0_0_dev_19" as UI
-import "ui/v2_0_0_dev_19/Comparison.js" as Comparison
-import "ui/v2_0_0_dev_19/Presentation.js" as Format
-import "ui/v2_0_0_dev_19/Sources.js" as Sources
+import "ui/v2_0_0_dev_36" as UI
+import "ui/v2_0_0_dev_36/Comparison.js" as Comparison
+import "ui/v2_0_0_dev_36/Presentation.js" as Format
+import "ui/v2_0_0_dev_36/Sources.js" as Sources
 
 DashCardComponent {
     id: root

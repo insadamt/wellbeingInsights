@@ -2,7 +2,7 @@
 // API cost keeps ranges and lower bounds, and bill VAT matches helper/ai_plans.py.
 import QtQuick
 import QtTest
-import "../ui/v2_0_0_dev_19/AiFormat.js" as Ai
+import "../ui/v2_0_0_dev_36/AiFormat.js" as Ai
 
 TestCase {
     name: "AiFormat"
