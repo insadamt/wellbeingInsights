@@ -22,7 +22,9 @@ def main():
         root = Path(folder)
         prepare_imports(root, plugin, options.dms_source, options.common_source)
         shutil.copyfile(plugin / "tests/fixtures/peripheral_ui.qml", root / "shell.qml")
-        env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QSG_RHI_BACKEND": "software", "DIGITAL_ACTIVITY_NOW_HOUR": "23"}
+        # An empty home: the app imports the AI logs it finds there, and a check must not read or wait for real ones.
+        (root / "home").mkdir()
+        env = {**os.environ, "HOME": str(root / "home"), "QT_QPA_PLATFORM": "offscreen", "QSG_RHI_BACKEND": "software", "DIGITAL_ACTIVITY_NOW_HOUR": "23"}
         for name in ("runtime", "state", "config", "cache"):
             (root / name).mkdir(mode=0o700)
             env["XDG_" + name.upper() + ("_DIR" if name == "runtime" else "_HOME")] = str(root / name)

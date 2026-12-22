@@ -31,7 +31,9 @@ def check(fixture, pass_marker, timeout):
         (temp / "shell.qml").write_text(template.replace("PLUGIN_DIRECTORY", "./plugin"))
         for name in ("state", "cache", "config", "runtime"):
             (temp / name).mkdir(mode=0o700)
-        env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QSG_RHI_BACKEND": "software",
+        # An empty home: the app imports the AI logs it finds there, and a check must not read or wait for real ones.
+        (temp / "home").mkdir()
+        env = {**os.environ, "HOME": str(temp / "home"), "QT_QPA_PLATFORM": "offscreen", "QSG_RHI_BACKEND": "software",
                "XDG_STATE_HOME": str(temp / "state"), "XDG_CACHE_HOME": str(temp / "cache"),
                "XDG_CONFIG_HOME": str(temp / "config"), "XDG_RUNTIME_DIR": str(temp / "runtime")}
         env.pop("WAYLAND_DISPLAY", None)

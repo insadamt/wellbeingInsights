@@ -57,7 +57,8 @@ ShellRoot {
             ["selecting apps needs two, and Escape leaves the selection", () => {
                 if (!root.page.selecting) { ui.click("wellbeingStartSelection"); return false; }
                 const rows = ui.matching(ui.named("wellbeingAppManager"), item => item.selecting === true && item.app !== undefined);
-                if (rows.length < 2) return false;
+                // The bar with the actions slides in a moment after choosing begins.
+                if (rows.length < 2 || !ui.named("wellbeingReviewSelection")) return false;
                 if (root.page.chosen.length === 0) { ui.click(rows[0]); ui.expect(!ui.named("wellbeingReviewSelection").enabled, "One app can already be combined"); ui.click(rows[1]); }
                 ui.expect(ui.named("wellbeingReviewSelection").enabled, "Two apps cannot be combined");
                 ui.press(Qt.Key_Escape);
@@ -215,6 +216,8 @@ ShellRoot {
                 if (text.some(line => line.startsWith("Restored."))) return true;
                 if (question) { ui.expect(ui.shows("backup.json"), "The question does not name the file"); ui.click("archiveConfirm"); return false; }
                 if (root.accept(root.folder + "/backup.json") || !root.settled()) return false;
+                // Off while a backup or restore runs, which can outlast the sheet that asked for it.
+                if (!ui.named("archiveRestoreBackup").enabled) return false;
                 ui.click(text.filter(line => line.startsWith("Saved: ")).length === 2 ? "archiveRestoreBackup" : "archiveSaveBackup");
                 return false;
             }],

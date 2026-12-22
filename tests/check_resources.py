@@ -46,7 +46,9 @@ def main():
         (root / "shell.qml").write_text((Path(__file__).resolve().parent / "fixtures/resource_shell.qml").read_text())
         for name in ("state", "cache", "config", "runtime"):
             (root / name).mkdir(mode=0o700)
-        env = {**os.environ, "QT_QPA_PLATFORM":"offscreen", "QSG_RHI_BACKEND":"software",
+        # An empty home: the app imports the AI logs it finds there, and a check must not read or wait for real ones.
+        (root / "home").mkdir()
+        env = {**os.environ, "HOME": str(root / "home"), "QT_QPA_PLATFORM":"offscreen", "QSG_RHI_BACKEND":"software",
                "XDG_STATE_HOME":str(root/"state"), "XDG_CACHE_HOME":str(root/"cache"),
                "XDG_CONFIG_HOME":str(root/"config"), "XDG_RUNTIME_DIR":str(root/"runtime")}
         env.pop("WAYLAND_DISPLAY", None)

@@ -53,7 +53,9 @@ def main():
         shutil.copyfile(plugin / "tests/fixtures/network_ui.qml", root / "shell.qml")
         # Keep deterministic seeded link data and use the actual QML companion lifecycle.
         (root / "Plugin/helper/network_client.py").write_text("import time\nprint('sample', flush=True)\ntime.sleep(30)\n")
-        env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QSG_RHI_BACKEND": "software",
+        # An empty home: the app imports the AI logs it finds there, and a check must not read or wait for real ones.
+        (root / "home").mkdir()
+        env = {**os.environ, "HOME": str(root / "home"), "QT_QPA_PLATFORM": "offscreen", "QSG_RHI_BACKEND": "software",
                "PYTHONPATH": str(plugin / "helper"), "DIGITAL_ACTIVITY_NOW_HOUR": "23"}
         for name in ("runtime", "state", "config", "cache"):
             (root / name).mkdir(mode=0o700)
