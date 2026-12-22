@@ -132,7 +132,7 @@ def walk(args, name):
         env.pop("WAYLAND_DISPLAY", None)
         today = dt.date.today()
         days = [{"date": str(today - dt.timedelta(days=i)), "active": 1600,
-                 "apps": {f"app{j}": 10 for j in range(160)}} for i in range(2)]
+                 "apps": {f"app{j}": 10 for j in range(160)}} for i in range(3)]
         # Saved twice while it ran, yesterday had one minute of use at any time of the day this check may run.
         yesterday = {"date": days[1]["date"], "active": 60, "apps": {}}
         for request in ({"today": yesterday["date"], "now_minute": 1, "days": [yesterday]},

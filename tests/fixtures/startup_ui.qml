@@ -126,7 +126,15 @@ ShellRoot {
                 ui.expect(ui.named("digitalActivitySidebarMarker"), "The current page is not marked");
                 ui.equal(ui.named("wellbeingOverviewSummary").value, "26m", "Screen time");
                 ui.expect(ui.shows("vs 1m by this time yesterday"), "Screen time is not compared at this time of day");
+                ui.equal(root.lines().columnWidths.showsChange, false, "Apps are compared with a whole day while today is running");
             }],
+            ["a finished day compares its apps again", () => {
+                if (root.view.selection.anchor === root.today) { ui.press(Qt.Key_BracketLeft); return false; }
+                if (root.lines()?.report?.current.start !== root.view.selection.anchor || !root.settled()) return false;
+                ui.equal(root.lines().columnWidths.showsChange, true, "Yesterday's apps are not compared with the day before");
+                ui.press(Qt.Key_T);
+            }],
+            ["today is back before the search", () => root.lines()?.report?.current.start === root.today && root.settled()],
             ["search narrows the list, Enter opens the match, Escape clears step by step", () => {
                 const field = ui.named("wellbeingUsageSearch");
                 if (field.text === "") { ui.press(Qt.Key_F, Qt.ControlModifier); ui.type(field, "editor test"); }

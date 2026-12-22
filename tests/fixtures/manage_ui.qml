@@ -52,7 +52,7 @@ ShellRoot {
             ["the catalog lists every app with its use", () => {
                 // The probable duplicate is announced on its own view.
                 if (root.view?.currentSection !== "apps" || !ui.shows("160 apps") || !ui.shows("Duplicates 1")) return false;
-                ui.expect(ui.shows("20s"), "Total time is missing");
+                ui.expect(ui.shows("30s"), "Total time is missing");
             }],
             ["selecting apps needs two, and Escape leaves the selection", () => {
                 if (!root.page.selecting) { ui.click("wellbeingStartSelection"); return false; }
@@ -71,7 +71,7 @@ ShellRoot {
                 if (form.apps.length !== 2) return false;
                 ui.equal(ui.named("wellbeingMergeName").text, "Test Editor", "Suggested name");
                 ui.equal(form.icons.length, 2, "Icons to choose from");
-                ui.expect(ui.shows("40s"), "The combined total is missing: " + ui.texts(ui.named("wellbeingMergeName").parent));
+                ui.expect(ui.shows("1m"), "The combined total is missing: " + ui.texts(ui.named("wellbeingMergeName").parent));
                 form.iconId = form.icons[1].canonical_id;
                 ui.named("wellbeingMergeName").text = "My tools";
                 ui.click("wellbeingConfirmMerge");

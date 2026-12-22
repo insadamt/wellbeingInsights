@@ -29,6 +29,8 @@ DListView {
     readonly property bool filtering: cache.searchKey !== ""
     readonly property bool comparable: !!report?.comparison?.available
     readonly property bool fair: comparable && Comparison.hasPercent(report?.comparison_basis, period)
+    // Yesterday's total is known at every minute, but not how the apps shared it, so they only compare whole days.
+    readonly property bool runningDay: period === "day" && Comparison.mode(report?.comparison_basis, period) === "elapsed"
     readonly property var hours: report?.hours ?? []
     readonly property var activeHours: hours.filter(value => value > 0)
     readonly property bool hourly: period === "day" && screenTime && activeHours.length > 0
@@ -36,7 +38,7 @@ DListView {
     readonly property var trend: (report?.trend ?? []).map(entry => ({start: entry.start, end: entry.end, observed: entry.observed, value: entry.values?.[metric] ?? entry.values?.total ?? 0}))
     readonly property var columnWidths: ({
         value: Theme.fontSizeMedium * 5, share: Theme.fontSizeMedium * 3.6, change: Theme.fontSizeMedium * 4.6,
-        bar: width * 0.26, showsBar: width > Theme.fontSizeMedium * 40, showsChange: fair && period !== "day" && width > Theme.fontSizeMedium * 28
+        bar: width * 0.26, showsBar: width > Theme.fontSizeMedium * 40, showsChange: fair && !runningDay && width > Theme.fontSizeMedium * 28
     })
     signal appRequested(string appId)
     signal periodRequested(var selection)
