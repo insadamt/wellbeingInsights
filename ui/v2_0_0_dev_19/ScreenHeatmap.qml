@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
-import "Ink.js" as Ink
 import "Measure.js" as Measure
 
 Column {

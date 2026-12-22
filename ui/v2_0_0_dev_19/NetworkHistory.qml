@@ -42,7 +42,7 @@ Column {
     Headline {
         objectName: "networkHistorySummary"
         width: parent.width
-        readonly property var data: Traffic.change(root.summary, root.changes.rx, root.changes.tx)
+        readonly property var traffic: Traffic.change(root.summary, root.changes.rx, root.changes.tx)
         label: Comparison.heading(text => root.tr(text), root.tr("Sessions"), root.selection, root.today, root.firstDay, Qt.locale())
         value: root.report ? String(root.summary.sessions ?? 0) : "—"
         number: root.summary.sessions ?? 0
@@ -55,7 +55,7 @@ Column {
         stats: [
             {label: root.tr("Average"), value: Traffic.duration(root.summary.average_ms), delta: root.changes.average_ms ?? null, exact: root.lasting(root.changes.average_ms)},
             {label: root.tr("Longest"), value: Traffic.duration(root.summary.longest_ms), delta: root.changes.longest_ms ?? null, exact: root.lasting(root.changes.longest_ms)},
-            {label: root.tr("Data"), value: Bytes.bytes(Traffic.of(root.summary)), delta: data, exact: Bytes.change(data)}
+            {label: root.tr("Data"), value: Bytes.bytes(Traffic.of(root.summary)), delta: traffic, exact: Bytes.change(traffic)}
         ]
     }
     Column {

@@ -6,7 +6,6 @@ import qs.Common
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
 import qs.Modules.DDash
-import "Presentation.js" as Format
 
 DashTabComponent {
     id: root

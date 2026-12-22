@@ -96,7 +96,7 @@ Column {
             spacing: Theme.spacingXS
             SectionTitle {
                 width: parent.width
-                title: root.tr("Used for")
+                title: root.tr("Agents")
                 note: root.tr("The days on which an agent ran under this account. Use on these days counts here.")
                 LinkButton { objectName: "aiAddPeriod"; iconName: "add"; iconSize: Theme.iconSizeSmall; text: root.tr("Add"); onClicked: root.editRequested("period", {account_id: root.account.id, start: root.today}) }
             }

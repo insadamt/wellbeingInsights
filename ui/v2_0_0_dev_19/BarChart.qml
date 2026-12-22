@@ -29,8 +29,8 @@ Item {
     readonly property int highlighted: pointer.containsMouse && pointer.index >= 0 ? pointer.index : activeFocus ? focused : -1
     readonly property bool recorded: values.some(value => value !== null && value !== undefined)
     readonly property real peak: Math.max(0, ...values.map(value => value ?? 0), ...(ghost ?? []).slice(0, values.length).map(value => value ?? 0))
-    readonly property var scale: Scale.axis(peak, time, minimumPeak)
-    readonly property real gutter: Math.ceil(Math.max(...scale.ticks.map(tick => metrics.advanceWidth(formatTick(tick))))) + Theme.spacingS + 2
+    readonly property var axis: Scale.axis(peak, time, minimumPeak)
+    readonly property real gutter: Math.ceil(Math.max(...axis.ticks.map(tick => metrics.advanceWidth(formatTick(tick))))) + Theme.spacingS + 2
     signal activated(int index)
     implicitHeight: plotHeight + Theme.fontSizeSmall + Theme.spacingM + Theme.spacingXS
     activeFocusOnTab: recorded
@@ -59,11 +59,11 @@ Item {
     Caption { id: probe; visible: false }
 
     Repeater {
-        model: root.scale.ticks
+        model: root.axis.ticks
         Item {
             id: tick
             required property real modelData
-            y: root.plotHeight * (1 - modelData / root.scale.top)
+            y: root.plotHeight * (1 - modelData / root.axis.top)
             width: root.width
             Caption {
                 anchors.right: plot.left
@@ -102,7 +102,7 @@ Item {
             anchors.fill: parent
             values: root.values
             ghost: root.ghost
-            maximum: root.scale.top
+            maximum: root.axis.top
             current: root.current
             highlighted: root.highlighted
             selected: root.selected

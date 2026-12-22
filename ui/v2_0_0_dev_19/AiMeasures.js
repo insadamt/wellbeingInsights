@@ -5,7 +5,9 @@
 const MEASURES = [{id: "tokens", label: "Tokens"}, {id: "cost", label: "API cost"}, {id: "responses", label: "Responses"}, {id: "prompts", label: "Prompts"}, {id: "sessions", label: "Sessions"}];
 
 function amount(current, id) { return id === "tokens" ? current?.tokens?.total ?? null : id === "cost" ? current?.cost?.low_micros ?? null : current?.[id] ?? null; }
-function text(current, id) { return id === "cost" ? Ai.apiCost(current?.cost) || "—" : id === "tokens" ? Ai.tokens(current?.tokens?.total) : Ai.count(current?.[id]); }
+// A range in the hundreds loses its cents, or it would run into the figure beside it.
+function cost(value) { const text = Ai.apiCost(value); return text.length > 12 ? Ai.costCell(value) : text || "—"; }
+function text(current, id) { return id === "cost" ? cost(current?.cost) : id === "tokens" ? Ai.tokens(current?.tokens?.total) : Ai.count(current?.[id]); }
 function exact(delta, id) { return id === "cost" ? Ai.costChange(delta) : Ai.change(delta, id === "tokens"); }
 // Why an estimate is a bound or a range, one reason a line; empty when there is no estimate.
 function costNotes(tr, cost, rates) {

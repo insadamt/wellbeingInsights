@@ -42,6 +42,6 @@ Column {
                 cells: [root.tr(type.label), value === null ? {text: root.tr("Not reported"), dim: true} : Ai.tokens(value), {text: share === null ? "" : Ai.percent(share), dim: true}]
                     .concat(root.tier === null ? [] : [root.rateOf(type)]).concat(root.cost === null ? [] : [part === null || part === 0 ? "—" : Ai.usd(part)])};
         })
-        total: ({objectName: "aiTokenTotal", cells: [root.tr("Total"), Ai.tokens(root.tokens?.total), ""].concat(root.tier === null ? [] : [""]).concat(root.cost === null ? [] : [Ai.apiCost(root.cost) || "—"])})
+        total: ({objectName: "aiTokenTotal", cells: [root.tr("Total"), Ai.tokens(root.tokens?.total), ""].concat(root.tier === null ? [] : [""]).concat(root.cost === null ? [] : [Ai.costCell(root.cost)])})
     }
 }

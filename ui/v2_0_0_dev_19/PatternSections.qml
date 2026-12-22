@@ -1,7 +1,6 @@
 // The two long views a report page ends with: every day of a year, and the hours of an average week.
 import QtQuick
 import qs.Common
-import "Ink.js" as Ink
 
 Column {
     id: root

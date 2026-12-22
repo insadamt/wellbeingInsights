@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import "Calendar.js" as Calendar
-import "Ink.js" as Ink
 import "Mirror.js" as Mirror
 import "Presentation.js" as Dates
 

@@ -1,7 +1,6 @@
 // On-demand window around the app shell. It adds only what belongs to a window: its size, its buttons and dragging;
 // opening it starts on today's overview, or on the app or page that was asked for.
 import QtQuick
-import Quickshell
 import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets

@@ -3,7 +3,6 @@
 import QtQuick
 import Quickshell
 import qs.Common
-import "Presentation.js" as Dates
 
 Item {
     id: root
