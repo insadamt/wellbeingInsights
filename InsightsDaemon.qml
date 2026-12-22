@@ -297,7 +297,8 @@ Item {
         const overhaul = overhauls.includes(task.request.operation), named = task.key === "catalogUpdate" && result.updated;
         const saved = task.key === "ingest" && result.changed_dates?.length > 0;
         // A routine save of today changes nothing the live report does not know; closed views do no work for it.
-        if (overhaul || named || saved && (task.full || result.changed_dates.some(date => date !== currentDate))) {
+        const routine = task.full === false && result.changed_dates?.every(date => date === currentDate);
+        if (overhaul || named || saved && !routine) {
             archiveRevision++;
             todayRevision = -1;
             if (overhaul) results = {};

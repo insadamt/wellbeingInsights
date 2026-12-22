@@ -60,7 +60,7 @@ Column {
         primaryName: "archiveCopiesDelete"
         primaryText: root.tr("Delete %1").arg(copies.older)
         onAccepted: { close(); tasks.run("copies_delete", "", {}); }
-        FigureTable { width: parent.width; widest: 1; fair: false; figures: [{label: root.tr("Copies"), value: String(thin.copies.older)}, {label: root.tr("Room they take"), value: Bytes.bytes(thin.copies.older_bytes)}] }
+        FigureTable { width: parent.width; widest: 1; fair: false; figures: [{label: root.tr("Copies"), value: String(thin.copies.older)}, {label: root.tr("Size"), value: Bytes.bytes(thin.copies.older_bytes)}] }
         StyledText { horizontalAlignment: Text.AlignLeft; width: parent.width; text: root.tr("Each is a whole archive from before an update or a restore. The newest one stays, and so do your own backups.") }
     }
 
