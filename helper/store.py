@@ -8,6 +8,8 @@ import sqlite3
 from schema import SCHEMA_VERSION, ensure_source, upgrade
 
 MAX_SECONDS = 2**53 - 1
+# Set by a restore until DMS has reported once: until then it is not known whose daily totals the archive holds.
+RESTORED = "restored_days"
 
 
 def parse_date(value):
@@ -108,6 +110,10 @@ def ingest(db, payload):
             return {"last_sync": saved.get("last_sync"), "imported": len(validated),
                     "changed_dates": [str(day["date"]) for day in validated],
                     "new_sources": False, "counters": day_counters(db, today)}
+        if RESTORED in saved:
+            from computers import settle
+            db.execute("BEGIN IMMEDIATE")
+            settle(db, validated)
         # An explicit archive clear must not immediately reimport old DMS history.
         floor = saved.get("ingest_floor", "")
         for day in ordered:

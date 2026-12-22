@@ -20,6 +20,7 @@ from peripheral_backup import TABLES as PERIPHERAL_TABLES, write as write_periph
 from network_schema import TABLES as NETWORK_TABLES, write_backup as write_network, restore_backup as restore_network
 from icons import asset_directory, decode_asset, encoded_assets, save_icon
 import ai_backup
+import computers
 
 FORMAT = "wellbeingInsights"
 BACKUP_VERSION = 13
@@ -75,7 +76,7 @@ def backup(db, payload):
             for key in ("apps", "source_apps", "offset_apps"):
                 row[key] = json.loads(row[key])
             stream.write(("," if index else "") + json.dumps(row, ensure_ascii=False))
-        stream.write('],"activity":[')
+        stream.write('],"computers":' + json.dumps(computers.backup_data(db), ensure_ascii=False) + ',"activity":[')
         for index, (date,) in enumerate(db.execute("SELECT date FROM activity_days ORDER BY date")):
             apps = {row["raw_id"]: {"openings": row["openings"], "switches": row["switches"]}
                     for row in db.execute("SELECT raw_id,openings,switches FROM daily_activity WHERE date=?", (date,))}
@@ -186,6 +187,7 @@ def restore(db, payload):
                         if data["version"] == 1:
                             ensure_source(candidate, raw_id)
                         candidate.execute("INSERT INTO daily_apps VALUES (?,?,?)", (row[0], raw_id, value))
+                computers.restore(candidate, data.get("computers", []))
                 if data["version"] >= 3:
                     for date, apps in activity_rows(data.get("activity")):
                         add_day(candidate, date, apps, restore=True)
@@ -264,6 +266,7 @@ def archive_status(db):
 def clear_archive(db, today):
     with db:
         ai_backup.clear(db)
+        computers.clear(db)
         for table in ("network_runtime", *reversed(NETWORK_TABLES), "screen_receipt", *reversed(PERIPHERAL_TABLES), *reversed(HARDWARE_TABLES), *reversed(DEVICE_TABLES), "keyboard_receipt", *reversed(KEYBOARD_TABLES), *reversed(POINTING_TABLES)):
             db.execute(f"DELETE FROM {table}")
         for table in ("app_snapshots", "snapshots", "snapshot_cursor", "daily_activity", "activity_days", "activity_receipts", "daily_apps", "merges", "dismissed", "sources", "identities", "days"):

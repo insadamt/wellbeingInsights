@@ -110,6 +110,7 @@ State is independent of installation files under `$XDG_STATE_HOME/dms/plugins/we
 |---|---|
 | `days`, `metadata` | Original daily JSON counters, observed coverage, reset/source offsets, import floor, sync metadata, and the running totals of the last eight days (`running:<date>`, not backed up) |
 | `daily_apps` | Indexed `(date, raw_id)` projection of authoritative screen-time totals |
+| `computer_days` | Daily totals of other computers this archive has been on, a part of the `offset_*` columns; made by the first move |
 | `activity_days`, `daily_activity` | Observed event dates and indexed raw opening/switch counts |
 | `activity_receipts` | Last acknowledged write sequence per daemon session for idempotent retries |
 | `identities`, `sources` | Stable identities, approved mappings, original identities, preserved names/icons and installation evidence |
@@ -117,6 +118,8 @@ State is independent of installation files under `$XDG_STATE_HOME/dms/plugins/we
 | `snapshots`, `app_snapshots`, `snapshot_cursor` | Rebuildable completed-period overall/per-app aggregates and bounded registration progress |
 
 A source active-counter decrease adds the last saved counter to its offset and starts a new segment. App offsets follow the same reset boundary. Reimports replace the source contribution rather than adding it. Identical daily values avoid rewriting indexed rows and invalidating snapshots; bookkeeping changes are still saved when necessary. Missing dates never erase old usage. Unobserved activity lost between snapshots/reset boundaries cannot be reconstructed.
+
+**Moving between computers.** Only screen time is read again from a source that keeps its own history, so only it can be lost or counted twice when an archive moves. A restore sets the `restored_days` mark. DMS's next full report settles whose totals the archive holds (`helper/computers.py`): DMS never changes a finished day, so if most finished days are equal, or no shared total has shrunk, the archive continues this computer. Otherwise its totals move from `source_*` to `offset_*` and are kept in `computer_days`; if this computer's own earlier totals are among those, they are taken up again. A day is therefore the sum of each computer's last known total, in any order of moves. Nothing about a computer is stored, only a random label per set. The table raises no schema version, so an older plugin can still open the archive; it then behaves as before. `tests/test_moving.py` checks random moves between three computers against a plain model.
 
 Positive historical days and the current date observed while tracking count as known. Synthetic historical zeros remain unknown. An absent app on an observed date is a known zero; unknown dates and future dates remain gaps. An observed date does not imply uninterrupted tracking within that day.
 
