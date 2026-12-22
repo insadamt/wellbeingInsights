@@ -108,7 +108,7 @@ State is independent of installation files under `$XDG_STATE_HOME/dms/plugins/we
 
 | Tables | Responsibility |
 |---|---|
-| `days`, `metadata` | Original daily JSON counters, observed coverage, reset/source offsets, import floor, sync metadata, and the running totals of the last eight days (`running:<date>`, not backed up) |
+| `days`, `metadata` | Original daily JSON counters, observed coverage, reset/source offsets, import floor, sync metadata, and the running totals of the last eight days (`running:<date>`) |
 | `daily_apps` | Indexed `(date, raw_id)` projection of authoritative screen-time totals |
 | `computer_days` | Daily totals of other computers this archive has been on, a part of the `offset_*` columns; made by the first move |
 | `activity_days`, `daily_activity` | Observed event dates and indexed raw opening/switch counts |
@@ -191,9 +191,11 @@ Both periods need at least one observed date, not complete coverage. Totals use 
 | `network_query`, `network_group_save`, `network_group_remove` | Scoped traffic and sessions, Network rankings, and reversible Wi-Fi group membership |
 | `ai_query`, `ai_accounts`, `ai_account_save`, `ai_account_delete`, `ai_period_save`, `ai_period_delete`, `ai_bill_save`, `ai_bill_delete` | AI Activity statistics by period, agent, model and account; manual accounts, activity periods and bills |
 | `overview_query` | Totals, comparisons and aligned buckets of the five sources, with the top apps and models |
-| `status`, `backup`, `restore`, `export`, `clear` | Archive path, size and first day; explicit data controls |
+| `status`, `backup`, `backup_check`, `restore`, `export`, `clear` | Archive path, size, first day and last backup; what a file holds beside the archive; explicit data controls |
 
-Version-13 JSON backups contain Wellbeing history, app catalog and icon assets, device and screen statistics, Network history and groups, and AI Activity records, accounts, periods and bills. Versions 1–12 remain accepted. Restoration validates a separate SQLite candidate and every asset before touching live state, saves a complete recovery JSON backup, writes content-addressed assets, then replaces SQLite content transactionally. Malformed data never partially replaces the live archive. Derived snapshots are rebuilt. Export writes atomically; CSV keeps original columns and appends canonical ID/name, retaining raw source IDs and escaping spreadsheet formulas.
+Version-13 JSON backups contain Wellbeing history, app catalog and icon assets, device and screen statistics, Network history and groups, and AI Activity records, accounts, periods and bills. Later additions are optional top-level parts that older plugins skip, so the version stays 13: `saved`, `settings` (`CarriedSettings.qml` reads and applies them), `running` (the course of the last days) and `computers`. Versions 1–12 remain accepted.
+
+`transfer.candidate_archive` builds a complete SQLite archive from a file and checks every part and asset on the way; any defect rejects the file as a whole, with the technical reason in the log. `backup_check` reports that archive's totals through the overview's own report, so the sheet shows the figures the app will show, and what passes the check can be restored. `restore` builds it again, saves a complete recovery backup, writes content-addressed assets, then replaces the SQLite content transactionally. An icon whose file is missing is dropped instead of blocking its app's history. Derived snapshots are rebuilt. The daemon allows these operations ten minutes instead of thirty seconds. Export writes atomically; CSV keeps original columns and appends canonical ID/name, retaining raw source IDs and escaping spreadsheet formulas.
 
 Explicit full deletion clears all owned usage, catalog, mappings/history, AI Activity, snapshots and managed icons, preserving external/recovery backups, DMS data and agent logs. The import floor prevents older DMS dates from returning; today's counters may return on subsequent sync. `ai_floor_ms` likewise keeps AI activity from before the clear from returning.
 

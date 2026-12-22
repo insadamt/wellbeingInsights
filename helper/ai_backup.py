@@ -50,7 +50,7 @@ def write_backup(db, stream):
 # ============================================================
 
 def _text(value, limit, pattern=None):
-    if not isinstance(value, str) or len(value) > limit or not all(char.isprintable() for char in value):
+    if not isinstance(value, str) or len(value) > limit or not value.isprintable():
         return False
     return pattern is None or bool(pattern.fullmatch(value))
 

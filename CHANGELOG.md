@@ -20,6 +20,11 @@
 - The helper loads only the code a request needs; today's report takes about half as long, and a day in Overview about a quarter less.
 - Overview reuses its last report for up to a minute while nothing new has been recorded, so reopening it or coming back starts no helper.
 - Moving an archive to another computer, and back, counts every computer's screen time once. Before, a day on which the new computer was used longer lost the old one's time, and coming back doubled every day of the last three months.
+- Restore shows what a backup holds beside what is recorded now before it replaces anything, and says why a file cannot be used. A backup also carries the dashboard's measure and tiles and how often counts are saved, and Settings shows when the last one was made. A lost icon file no longer makes a backup unusable.
+- The first day on a computer offers to restore a backup.
+- Restoring a large archive is about a third faster, and no longer stops after thirty seconds on a slow computer.
+- “Recorded since” in Settings is the first day anything was recorded, not the first empty day DMS lists.
+- Tables show their header while they load, so rows no longer jump down.
 - App icons that would vanish into the theme get a contrasting plate. Growth from almost nothing reads “> 99×”. Dates under the small trend chart no longer run into each other.
 - Right-to-left languages mirror the whole interface; light themes, reduced motion and windows down to 420 pixels are covered.
 - Added AI Activity for Codex and Claude Code on this device: sessions, prompts, responses, tokens and models by period, agent and account, read from the agents' local logs without changing them. Reconstructed history and unreported values are marked; prompts and replies are never stored.

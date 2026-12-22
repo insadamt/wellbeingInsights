@@ -66,6 +66,7 @@ OPERATIONS = {
     "ai_bill_save": ("ai_reports", "accounts"),
     "ai_bill_delete": ("ai_reports", "accounts"),
     "backup": ("transfer", "backup"),
+    "backup_check": ("transfer", "check"),
     "restore": ("transfer", "restore"),
     "export": ("transfer", "export_csv"),
 }
@@ -100,7 +101,7 @@ def main():
         print(json.dumps({"ok": True, "result": result}, ensure_ascii=False))
         return 0
     except Exception as error:
-        print(f"Digital Activity: {error}", file=sys.stderr)
+        print("Digital Activity:", error, f"({error.__cause__})" if error.__cause__ else "", file=sys.stderr)
         print(json.dumps({"ok": False, "error": str(error)}))
         return 1
 

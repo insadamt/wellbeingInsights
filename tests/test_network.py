@@ -291,8 +291,9 @@ class NetworkArchiveTests(unittest.TestCase):
         backup = json.loads(backup_path.read_text())
         backup["network"]["network_names"][0][1] = "Another SSID"
         backup_path.write_text(json.dumps(backup))
-        with self.assertRaisesRegex(ValueError, "Network backup"):
+        with self.assertRaises(ValueError) as refused:
             self.request("restore", path=str(backup_path), confirm=True)
+        self.assertIn("Network backup", str(refused.exception.__cause__))
         self.assertEqual(self.request(view="connections")["networks"][0]["name"], "Home")
         backup["version"] = 10
         del backup["network"]

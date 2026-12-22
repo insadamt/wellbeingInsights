@@ -13,6 +13,7 @@ ShellRoot {
     readonly property var page: view?.page ?? null
     readonly property string folder: Quickshell.env("XDG_STATE_HOME")
     property string mouse: ""
+    readonly property string tiles: "plugin_wellbeingInsights"
     function settled() { return !daemon.busy && daemon.pending.length === 0; }
     function devices(kind) { return root.page.catalog.devices.filter(device => device.kind === kind); }
     // While the list is rebuilt its old rows are still there for a moment, so a row counts once it is the only one.
@@ -211,15 +212,45 @@ ShellRoot {
                 ui.click("archiveExportCsv");
                 return false;
             }],
-            ["a backup is saved and can be restored after a question", () => {
-                const question = root.open("archiveConfirmation"), text = ui.texts(ui.named("digitalActivitySettings"));
-                if (text.some(line => line.startsWith("Restored."))) return true;
-                if (question) { ui.expect(ui.shows("backup.json"), "The question does not name the file"); ui.click("archiveConfirm"); return false; }
+            ["a backup is saved, and its age is shown", () => {
+                const text = ui.texts(ui.named("digitalActivitySettings"));
+                if (text.filter(line => line.startsWith("Saved: ")).length === 2) return root.settled();
                 if (root.accept(root.folder + "/backup.json") || !root.settled()) return false;
-                // Off while a backup or restore runs, which can outlast the sheet that asked for it.
-                if (!ui.named("archiveRestoreBackup").enabled) return false;
-                ui.click(text.filter(line => line.startsWith("Saved: ")).length === 2 ? "archiveRestoreBackup" : "archiveSaveBackup");
+                ui.once("arrange tiles", () => SettingsData.set("dashOptions", {[root.tiles]: {widgets: [{id: "topApps", w: 2, h: 4, col: 2, row: 0}], panelRows: 4}, media: {animatedArt: true}}));
+                ui.click("archiveSaveBackup");
                 return false;
+            }],
+            ["a file that is no backup is refused with a way to another one", () => {
+                const form = root.open("archiveRestoreSheet");
+                if (ui.done.includes("refused")) return root.accept(root.folder + "/backup.json") ? undefined : false;
+                if (!form) {
+                    if (root.accept(root.folder + "/usage.csv")) return false;
+                    if (ui.named("archiveRestoreBackup").enabled) ui.once("choose a wrong file", () => ui.click("archiveRestoreBackup"));
+                    return false;
+                }
+                if (!form.opened || !ui.named("archiveOtherBackup")) return false;
+                ui.expect(ui.shows("not a Digital Activity backup"), "The reason is missing: " + ui.texts(ui.named("archiveOtherBackup").parent));
+                ui.expect(!ui.named("archiveConfirm").enabled, "A file that is no backup can be restored");
+                ui.once("refused", () => ui.click("archiveOtherBackup"));
+                return false;
+            }],
+            ["a backup shows what it holds beside what is recorded now", () => {
+                const form = root.open("archiveRestoreSheet");
+                if (!form?.opened || !form.seen) return false;
+                ui.expect(ui.shows("backup.json") && ui.texts(ui.named("archiveBackupAge"))[0].startsWith("Saved "), "File or age is missing");
+                const table = ui.texts(ui.named("archiveBackupContents"));
+                // A row lists its figures, then its icon and its name.
+                ui.equal(["Screen time", "Key presses", "Clicks"].map(name => table.slice(table.indexOf(name) - 3, table.indexOf(name) - 1)), [["1h 20m", "1h 20m"], ["6", "6"], ["213", "213"]], "Both sides");
+                ui.expect(!form.loses, "The button warns although nothing is lost");
+                // Changed after the backup was saved; the restore must bring them back.
+                daemon.setKeyboardInterval(5);
+                SettingsData.set("dashOptions", {media: {animatedArt: false}});
+                ui.click("archiveConfirm");
+            }],
+            ["the restore brings back the settings and leaves DMS's own alone", () => {
+                if (!ui.texts(ui.named("digitalActivitySettings")).some(line => line.startsWith("Restored."))) return false;
+                ui.equal(daemon.keyboardInterval, 30, "Interval");
+                ui.equal([SettingsData.dashOptions[root.tiles]?.widgets[0].id, SettingsData.dashOptions[root.tiles]?.panelRows, SettingsData.dashOptions.media.animatedArt], ["topApps", 4, false], "Tiles");
             }],
             ["deleting everything needs its own confirmation", () => {
                 const question = root.open("archiveConfirmation");

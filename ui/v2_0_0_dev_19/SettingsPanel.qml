@@ -30,27 +30,25 @@ Column {
     spacing: Theme.spacingXL
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
     function duration(seconds) { return seconds < 60 ? tr("%1 s").arg(seconds) : seconds < 3600 ? tr("%1 min").arg(Math.round(seconds / 60)) : tr("%1 h").arg(Math.round(seconds / 3600)); }
-    function closeSheets() { exportSheet.close(); confirm.close(); tasks.cancel(); }
+    function closeSheets() { exportSheet.close(); confirm.close(); restore.close(); tasks.cancel(); }
+    function chooseBackup() { tasks.pick("restore"); }
 
     CollectorSetup { id: setup; controller: root.controller }
-    ArchiveTasks { id: tasks; controller: root.controller; today: root.today; onRestoreChosen: path => confirm.ask("restore", path); onArchiveReplaced: status.ask() }
+    ArchiveTasks { id: tasks; controller: root.controller; today: root.today; onRestoreChosen: path => restore.ask(path, tasks.shortPath(path)); onFinished: status.ask() }
     ReportQuery { id: status; controller: root.controller; live: root.live; key: "archiveStatus"; pace: 5000; request: ({operation: "status"}) }
     Connections { target: root.controller; ignoreUnknownSignals: true; function onArchiveChanged() { status.refresh(); } }
     ExportSheet { id: exportSheet; today: root.today; firstDay: root.controller?.firstDayOfWeek ?? 1; onChosen: range => tasks.pick("export", range) }
+    RestoreSheet { id: restore; controller: root.controller; onConfirmed: (path, settings) => tasks.run("restore", path, {take_settings: settings}); onOtherRequested: root.chooseBackup() }
     Sheet {
         id: confirm
         objectName: "archiveConfirmation"
-        property string operation: "clear"
-        property string path: ""
-        function ask(next, file) { operation = next; path = file ?? ""; open(); }
-        title: operation === "restore" ? root.tr("Restore this backup") : root.tr("Delete everything")
+        title: root.tr("Delete everything")
         danger: true
         primaryName: "archiveConfirm"
-        primaryText: operation === "restore" ? root.tr("Restore") : root.tr("Delete everything")
-        onAccepted: { close(); tasks.run(operation, path, {}); }
-        StyledText { horizontalAlignment: Text.AlignLeft; width: parent.width; visible: confirm.operation === "restore"; text: tasks.shortPath(confirm.path); textFormat: Text.PlainText; font.weight: Theme.fontWeightMedium; wrapMode: Text.WrapAnywhere }
-        StyledText { horizontalAlignment: Text.AlignLeft; width: parent.width; text: confirm.operation === "restore" ? root.tr("It replaces everything recorded until now. A copy of the current archive is saved first.") : root.tr("All recorded use, devices, networks and AI accounts will be deleted. Backups and DMS's own data stay. This cannot be undone.") }
-        DButton { visible: confirm.operation === "clear"; variant: "tonal"; iconName: "save"; text: root.tr("Save a backup first"); onClicked: { confirm.close(); tasks.pick("backup"); } }
+        primaryText: root.tr("Delete everything")
+        onAccepted: { close(); tasks.run("clear", "", {}); }
+        StyledText { horizontalAlignment: Text.AlignLeft; width: parent.width; text: root.tr("All recorded use, devices, networks and AI accounts will be deleted. Backups and DMS's own data stay. This cannot be undone.") }
+        DButton { variant: "tonal"; iconName: "save"; text: root.tr("Save a backup first"); onClicked: { confirm.close(); tasks.pick("backup"); } }
     }
 
     // ===== Recording =====
@@ -151,7 +149,7 @@ Column {
             fault: tasks.failed(operation)
             DButton { objectName: task.buttonName; variant: task.dangerous ? "text" : "tonal"; textColor: task.dangerous ? Tone.increase(Theme) : Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; busy: tasks.running === task.operation; enabled: root.controller !== null && tasks.running === ""; text: task.button; onClicked: task.asked() }
         }
-        Task { operation: "backup"; text: root.tr("Back up"); iconName: "save"; rest: root.tr("Everything in one file"); button: root.tr("Save…"); buttonName: "archiveSaveBackup"; onAsked: tasks.pick("backup") }
+        Task { operation: "backup"; text: root.tr("Back up"); iconName: "save"; rest: root.archive?.last_backup ? root.tr("Last saved %1").arg(Dates.since(root.archive.last_backup, new Date(), text => root.tr(text), Qt.locale())) : root.tr("Everything in one file"); button: root.tr("Save…"); buttonName: "archiveSaveBackup"; onAsked: tasks.pick("backup") }
         Task { operation: "restore"; text: root.tr("Restore"); iconName: "settings_backup_restore"; rest: root.tr("Replaces what is recorded now"); button: root.tr("Choose…"); buttonName: "archiveRestoreBackup"; onAsked: tasks.pick("restore") }
         Task { operation: "export"; text: root.tr("Export app usage"); iconName: "table_chart"; rest: root.tr("Daily time per app, as CSV"); button: root.tr("Export…"); buttonName: "archiveExport"; onAsked: exportSheet.open() }
         SettingRow {
@@ -161,7 +159,7 @@ Column {
             detail: tasks.shortPath(root.controller?.archiveLocation ?? "")
             DButton { objectName: "archiveOpenFolder"; variant: "tonal"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; text: root.tr("Open folder"); enabled: !!root.controller?.archiveLocation; onClicked: Quickshell.execDetached(["xdg-open", root.controller.archiveLocation.replace(/\/[^/]*$/, "")]) }
         }
-        Task { operation: "clear"; last: true; text: root.tr("Delete everything"); iconName: "delete"; rest: root.tr("Backups stay"); button: root.tr("Delete…"); buttonName: "archiveDelete"; dangerous: true; onAsked: confirm.ask("clear") }
+        Task { operation: "clear"; last: true; text: root.tr("Delete everything"); iconName: "delete"; rest: root.tr("Backups stay"); button: root.tr("Delete…"); buttonName: "archiveDelete"; dangerous: true; onAsked: confirm.open() }
     }
 
     // ===== Shortcuts =====

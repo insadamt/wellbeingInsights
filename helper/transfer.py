@@ -1,5 +1,11 @@
-"""Validated backup, transactional restore, and CSV export; depends on store/std lib and ai_backup.py."""
+"""Backup, a look at a backup, transactional restore, and CSV export.
 
+Why: a backup is the only way back and the way to another computer, so it carries everything a new computer needs, and a
+file is built into a complete archive of its own before anything replaces the live one. Parts added after version 13 are
+optional and unknown to older plugins, which skip them. Depends on the stores and their backup modules.
+"""
+
+from contextlib import contextmanager
 import csv
 import datetime as dt
 import json
@@ -9,7 +15,7 @@ import sqlite3
 import tempfile
 
 from activity import activity_rows, add_day
-from store import archive_path, metadata, parse_date, set_metadata, validate_day, connect
+from store import archive_path, connect, first_day, metadata, parse_date, set_metadata, validate_day
 from schema import ensure_source
 from catalog import app_info
 from keyboard_store import TABLES as KEYBOARD_TABLES, restore_backup as restore_keyboard, write_backup as write_keyboard
@@ -21,6 +27,7 @@ from network_schema import TABLES as NETWORK_TABLES, write_backup as write_netwo
 from icons import asset_directory, decode_asset, encoded_assets, save_icon
 import ai_backup
 import computers
+import running_total
 
 FORMAT = "wellbeingInsights"
 BACKUP_VERSION = 13
@@ -30,6 +37,9 @@ CATALOG_TABLES = {
     "merges": ("seq", "before_state", "created", "undone"),
     "dismissed": ("a", "b"),
 }
+MAX_TILES = 16384
+# Everything a changed or cut file can cause while it is read into an empty archive.
+DEFECTS = (ValueError, LookupError, TypeError, AttributeError, OverflowError, sqlite3.IntegrityError, sqlite3.ProgrammingError)
 
 
 def destination(value):
@@ -60,12 +70,36 @@ def ensure_external_path(db, path):
         raise ValueError("Choose a path outside the active database")
 
 
+def carried_settings(value):
+    """The settings a backup carries; anything unknown or out of range is left out, never an error."""
+    value = value if isinstance(value, dict) else {}
+    result = {}
+    if value.get("metric") in ("screen_time", "openings", "switches"):
+        result["metric"] = value["metric"]
+    if type(value.get("interval")) is int and 1 <= value["interval"] <= 3600:
+        result["interval"] = value["interval"]
+    if isinstance(value.get("tiles"), dict) and len(json.dumps(value["tiles"])) <= MAX_TILES:
+        result["tiles"] = value["tiles"]
+    return result
+
+
 def backup(db, payload):
+    """A backup somebody asked for; the archive remembers when."""
     path = destination(payload["path"])
     ensure_external_path(db, path)
+    saved = write_backup(db, path, payload.get("settings"))
+    with db:
+        set_metadata(db, "last_backup", saved)
+    return {"path": str(path), "days": db.execute("SELECT COUNT(*) FROM days").fetchone()[0], "saved": saved}
+
+
+def write_backup(db, path, settings):
+    saved = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
     def write(stream):
-        header = {"format": FORMAT, "version": BACKUP_VERSION, "metadata": {key: value for key, value in metadata(db).items()
-                               if key in ("last_sync", "ingest_floor")},
+        header = {"format": FORMAT, "version": BACKUP_VERSION, "saved": saved, "settings": carried_settings(settings),
+                  "running": running_total.backup_data(db),
+                  "metadata": {key: value for key, value in metadata(db).items() if key in ("last_sync", "ingest_floor")},
                   "catalog": {table: [dict(row) for row in db.execute(f"SELECT * FROM {table}")] for table in CATALOG_TABLES}}
         stream.write(json.dumps(header, ensure_ascii=False)[:-1] + ',"icons":{')
         for index, (name, value) in enumerate(encoded_assets(db)):
@@ -94,12 +128,26 @@ def backup(db, payload):
     with db:
         db.execute("BEGIN")
         atomic_output(path, write)
-    return {"path": str(path), "days": db.execute("SELECT COUNT(*) FROM days").fetchone()[0]}
+    return saved
+
+
+def read_backup(path):
+    """The file's content, or a reason a person can act on."""
+    try:
+        with path.open(encoding="utf-8") as stream:
+            data = json.load(stream)
+    except ValueError as error:
+        raise ValueError("This file is not a Digital Activity backup, or it was cut off.") from error
+    except OSError as error:
+        raise ValueError(f"The file could not be read: {error.strerror}.") from error
+    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int:
+        raise ValueError("This file is not a Digital Activity backup.")
+    if not 1 <= data["version"] <= BACKUP_VERSION:
+        raise ValueError("A newer version of Digital Activity made this backup. Update the app on this computer first.")
+    return data
 
 
 def validated_backup(data):
-    if not isinstance(data, dict) or data.get("format") != FORMAT or type(data.get("version")) is not int or data["version"] not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, BACKUP_VERSION):
-        raise ValueError("Unsupported backup format or version")
     rows = data.get("days")
     meta = data.get("metadata")
     if not isinstance(rows, list) or not isinstance(meta, dict):
@@ -148,87 +196,120 @@ def restore_catalog(candidate, data):
                 elif not isinstance(value, str) or not value and field in ("id", "raw_id", "identity_id", "original_id", "a", "b"):
                     raise ValueError("Invalid app identity")
             if row.get("icon") and row["icon"] not in decoded:
-                raise ValueError("Missing archived icon")
+                # The file of an icon can get lost; the history of its app must not go with it.
+                row["icon"] = ""
             candidate.execute(f"INSERT INTO {table}({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})", [row[key] for key in columns])
     identities = {row[0] for row in candidate.execute("SELECT id FROM identities")}
     sources = {row[0] for row in candidate.execute("SELECT raw_id FROM sources")}
-    for row in candidate.execute("SELECT before_state,created FROM merges"):
+    for row in candidate.execute("SELECT seq,before_state,created FROM merges").fetchall():
         state = json.loads(row["before_state"])
         dt.datetime.fromisoformat(row["created"])
         if set(state) != {"identities", "sources"} or not isinstance(state["identities"], list) or not isinstance(state["sources"], list):
             raise ValueError("Invalid merge rollback state")
         for identity in state["identities"]:
-            if set(identity) != {"id", "name", "icon"} or identity["id"] not in identities or not isinstance(identity["name"], str) or identity["icon"] and identity["icon"] not in decoded:
+            if set(identity) != {"id", "name", "icon"} or identity["id"] not in identities or not isinstance(identity["name"], str) or not isinstance(identity["icon"], str):
                 raise ValueError("Invalid saved app presentation")
+            if identity["icon"] not in decoded:
+                identity["icon"] = ""
         for source in state["sources"]:
             if set(source) != {"raw_id", "identity_id"} or source["raw_id"] not in sources or source["identity_id"] not in identities:
                 raise ValueError("Invalid saved identity mapping")
+        candidate.execute("UPDATE merges SET before_state=? WHERE seq=?", (json.dumps(state), row["seq"]))
     for row in candidate.execute("SELECT a,b FROM dismissed"):
         if row[0] not in identities or row[1] not in identities:
             raise ValueError("Invalid dismissed suggestion")
     return decoded
 
 
-def restore(db, payload):
-    path = destination(payload["path"])
-    ensure_external_path(db, path)
-    with path.open(encoding="utf-8") as stream:
-        data = json.load(stream)
+def fill(db, candidate, data):
+    """Every part of a backup into an empty archive, checked on the way; returns its icons."""
+    version = data["version"]
     rows, meta = validated_backup(data)
-    # Validate all relationships in an isolated candidate before making any change to the live archive.
+    icons = restore_catalog(candidate, data) if version >= 2 else {}
+    candidate.executemany("INSERT INTO days VALUES (?,?,?,?,?,?,?,?)", rows)
+    for row in rows:
+        for raw_id, value in json.loads(row[2]).items():
+            if version == 1:
+                ensure_source(candidate, raw_id)
+            candidate.execute("INSERT INTO daily_apps VALUES (?,?,?)", (row[0], raw_id, value))
+    computers.restore(candidate, data.get("computers", []))
+    running_total.restore(candidate, data.get("running", {}))
+    if version >= 3:
+        for date, apps in activity_rows(data.get("activity")):
+            add_day(candidate, date, apps, restore=True)
+    if version >= 4:
+        restore_keyboard(candidate, data.get("keyboard"), version)
+    if version >= 6:
+        restore_pointing(candidate, data.get("pointing"))
+    if version >= 7:
+        restore_devices(candidate, data.get("devices"), version)
+    else:
+        migrate_legacy(candidate)
+    if version < 9:
+        promote_legacy_history(candidate)
+    if version >= 10:
+        restore_peripherals(candidate, data.get("peripherals"))
+    if version >= 11:
+        restore_network(candidate, data.get("network"))
+    # Older backups have no AI Activity section; the live AI data is kept instead.
+    if version >= 12:
+        ai_backup.restore(candidate, data.get("ai"), version)
+    else:
+        ai_backup.preserve(db, candidate)
+    ai_backup.next_generation(db, candidate)
+    if data.get("saved") is not None:
+        meta["last_backup"] = dt.datetime.fromisoformat(data["saved"]).isoformat()
+    for key, value in meta.items():
+        set_metadata(candidate, key, value)
+    return icons
+
+
+@contextmanager
+def candidate_archive(db, data):
+    """A complete archive made from a backup, apart from the live one. Any defect rejects the whole file."""
     with tempfile.TemporaryDirectory(prefix="wellbeing-restore-") as folder:
         candidate = connect(Path(folder) / "candidate.sqlite3")
         try:
-            with candidate:
-                decoded = restore_catalog(candidate, data) if data["version"] >= 2 else {}
-                candidate.executemany("INSERT INTO days VALUES (?,?,?,?,?,?,?,?)", rows)
-                for row in rows:
-                    for raw_id, value in json.loads(row[2]).items():
-                        if data["version"] == 1:
-                            ensure_source(candidate, raw_id)
-                        candidate.execute("INSERT INTO daily_apps VALUES (?,?,?)", (row[0], raw_id, value))
-                computers.restore(candidate, data.get("computers", []))
-                if data["version"] >= 3:
-                    for date, apps in activity_rows(data.get("activity")):
-                        add_day(candidate, date, apps, restore=True)
-                if data["version"] >= 4:
-                    restore_keyboard(candidate, data.get("keyboard"), data["version"])
-                if data["version"] >= 6:
-                    restore_pointing(candidate, data.get("pointing"))
-                if data["version"] >= 7:
-                    restore_devices(candidate, data.get("devices"), data["version"])
-                else:
-                    migrate_legacy(candidate)
-                if data["version"] < 9:
-                    promote_legacy_history(candidate)
-                if data["version"] >= 10:
-                    restore_peripherals(candidate, data.get("peripherals"))
-                if data["version"] >= 11:
-                    restore_network(candidate, data.get("network"))
-                # Older backups have no AI Activity section; the live AI data is kept instead.
-                if data["version"] >= 12:
-                    ai_backup.restore(candidate, data.get("ai"), data["version"])
-                else:
-                    ai_backup.preserve(db, candidate)
-                ai_backup.next_generation(db, candidate)
-                for key, value in meta.items():
-                    set_metadata(candidate, key, value)
-            return install_candidate(db, candidate, decoded, len(rows))
-        except (sqlite3.IntegrityError, KeyError, TypeError) as error:
-            raise ValueError("Invalid backup relationships") from error
+            try:
+                with candidate:
+                    icons = fill(db, candidate, data)
+            except DEFECTS as error:
+                raise ValueError("This backup is damaged and cannot be restored.") from error
+            yield candidate, icons
         finally:
             candidate.close()
 
 
-def install_candidate(db, candidate, decoded, count):
-    database = Path(db.execute("PRAGMA database_list").fetchone()[2])
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
-    recovery = database.with_name(f"before-restore-{stamp}.json")
-    backup(db, {"path": str(recovery)})
-    for name, value in decoded.items():
-        save_icon(db, value, name.split(".")[-1])
-    candidate.backup(db)
-    return {"restored": count, "recovery_backup": str(recovery)}
+def restore(db, payload):
+    path = destination(payload["path"])
+    ensure_external_path(db, path)
+    data = read_backup(path)
+    with candidate_archive(db, data) as (candidate, icons):
+        database = Path(db.execute("PRAGMA database_list").fetchone()[2])
+        stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+        recovery = database.with_name(f"before-restore-{stamp}.json")
+        write_backup(db, recovery, payload.get("settings"))
+        for name, value in icons.items():
+            save_icon(db, value, name.split(".")[-1])
+        candidate.backup(db)
+    return {"restored": len(data["days"]), "recovery_backup": str(recovery), "settings": carried_settings(data.get("settings"))}
+
+
+def check(db, payload):
+    """What a file holds beside what is recorded now. The file is read as for a restore, so what it shows can be restored."""
+    from overview_reports import query
+
+    def summary(archive):
+        tracks = query(archive, {"kind": "all", "anchor": payload["today"], "today": payload["today"]})["tracks"]
+        return {"since": first_day(archive), "totals": {track["id"]: track["total"] for track in tracks}}
+    path = destination(payload["path"])
+    ensure_external_path(db, path)
+    data = read_backup(path)
+    with candidate_archive(db, data) as (candidate, _):
+        held = summary(candidate)
+    return {"request_token": payload.get("request_token"), "saved": data.get("saved"), "version": data["version"],
+            "bytes": path.stat().st_size, "settings": bool(carried_settings(data.get("settings"))),
+            "keeps_ai": data["version"] < 12, "backup": held, "archive": summary(db)}
 
 
 def export_csv(db, payload):
@@ -256,11 +337,11 @@ def export_csv(db, payload):
 
 
 def archive_status(db):
-    """Where the archive is, how much it takes, and since when it records; for the settings page."""
-    path = archive_path()
+    """Where the archive is, how much it takes, since when it records and when it was last saved; for the settings page."""
+    path, saved = archive_path(), metadata(db)
     files = [path, path.with_name(path.name + "-wal")]
-    return {"path": str(path), "bytes": sum(file.stat().st_size for file in files if file.exists()),
-            "since": db.execute("SELECT MIN(date) FROM days").fetchone()[0], **metadata(db)}
+    return {"path": str(path), "bytes": sum(file.stat().st_size for file in files if file.exists()), "since": first_day(db),
+            **{key: saved.get(key) for key in ("last_sync", "last_backup", "ai_last_import")}}
 
 
 def clear_archive(db, today):

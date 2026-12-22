@@ -11,6 +11,7 @@ Page {
     id: root
     objectName: "digitalActivityOverview"
     signal appRequested(string appId)
+    signal restoreRequested()
     readonly property var report: query.report
     // Period of the figures on screen; the chosen one until something has arrived.
     readonly property var shownPeriod: query.answered ?? selection
@@ -35,6 +36,14 @@ Page {
             width: scroll.width - Theme.spacingM * 2
             spacing: Theme.spacingXL
 
+            // Restoring belongs before the first use: it replaces what a computer has recorded so far.
+            Notice {
+                objectName: "digitalActivityFirstDay"
+                width: parent.width
+                text: root.report?.starts_today ? root.tr("Recording starts today.") : ""
+                actionText: root.tr("Restore a backup")
+                onActivated: root.restoreRequested()
+            }
             TrackBoard {
                 width: parent.width
                 report: root.report

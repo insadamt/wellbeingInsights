@@ -8,6 +8,7 @@ Page {
     objectName: "digitalActivitySettingsPage"
     usesPeriod: false
     signal wellbeingSettingsRequested()
+    function chooseBackup() { panel.chooseBackup(); }
     function resetForOpening() { panel.closeSheets(); scroll.contentY = 0; }
     DFlickable {
         id: scroll

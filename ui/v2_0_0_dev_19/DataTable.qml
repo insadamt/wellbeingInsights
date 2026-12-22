@@ -23,8 +23,9 @@ Column {
     // Off for the later tables of a series that share the first one's columns.
     property bool headed: true
     property string headName: ""
-    // Before the first answer, quiet lines hold the place of the rows.
+    // Before the first answer, quiet lines hold the place of the rows, under the header they will have.
     property bool loading: false
+    readonly property bool waiting: loading && rows.length === 0
     property int placeholders: 4
     signal rowClicked(var row)
     signal actionClicked(var row)
@@ -101,7 +102,7 @@ Column {
         objectName: root.headName
         width: root.width
         height: root.unit * 2
-        visible: root.headed && root.rows.length > 0
+        visible: root.headed && (root.rows.length > 0 || root.waiting)
         component Head: Item {
             id: head
             required property int column
@@ -139,7 +140,7 @@ Column {
 
     // ===== First load =====
     Repeater {
-        model: root.loading && root.rows.length === 0 ? root.placeholders : 0
+        model: root.waiting ? root.placeholders : 0
         Item {
             required property int index
             width: root.width

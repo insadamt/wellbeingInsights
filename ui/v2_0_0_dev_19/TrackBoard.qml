@@ -5,13 +5,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import "AiFormat.js" as Ai
 import "Buckets.js" as Buckets
 import "Comparison.js" as Comparison
 import "Ink.js" as Ink
 import "Mirror.js" as Mirror
-import "NetworkFormatDecimal.js" as Bytes
 import "Presentation.js" as Dates
+import "Tracks.js" as Tracks
 
 Item {
     id: board
@@ -37,13 +36,7 @@ Item {
     readonly property real plotX: I18n.isRtl ? 0 : barsX
     readonly property int marked: pointer.containsMouse ? ruler.indexAt(pointer.mouseX) : -1
     // {id, label, icon? | logo?, page, format}; a click on a row asks for its page.
-    property var sources: [
-        {id: "screen", label: tr("Screen time"), icon: "schedule", page: "insights", format: value => Dates.compactDuration(value)},
-        {id: "keyboard", label: tr("Key presses"), icon: "keyboard", page: "keyboard", format: value => Ai.count(value)},
-        {id: "pointing", label: tr("Clicks"), icon: "mouse", page: "pointing", format: value => Ai.count(value)},
-        {id: "network", label: tr("Data"), icon: "swap_vert", page: "networkOverview", format: value => Bytes.bytes(value)},
-        {id: "ai", label: tr("AI tokens"), icon: "token", page: "aiOverview", format: value => Ai.tokens(value)}
-    ]
+    property var sources: Tracks.all(tr)
     signal pageRequested(string page)
     signal selectionRequested(var selection)
     implicitHeight: head + rowHeight * sources.length + Theme.spacingS + Theme.fontSizeSmall + 2

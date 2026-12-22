@@ -14,7 +14,7 @@ import pointing_reports
 from pacing import current_hour
 from patterns import bucket_keys, resolution
 from periods import periods
-from store import parse_date
+from store import first_day, parse_date
 
 SHARED = ("kind", "anchor", "start", "end", "today", "first_day", "now_hour")
 TOP_APPS = 6
@@ -75,9 +75,7 @@ def ai_track(db, shared):
 def query(db, request):
     shared = {"kind": "day", **{key: request[key] for key in SHARED if request.get(key) is not None}}
     today = parse_date(shared["today"])
-    earliest = db.execute("""SELECT MIN(first) FROM (SELECT MIN(date) first FROM days WHERE observed=1
-        UNION ALL SELECT MIN(date) FROM keyboard_hours UNION ALL SELECT MIN(date) FROM pointing_hours
-        UNION ALL SELECT MIN(day) FROM network_hours UNION ALL SELECT MIN(day) FROM ai_records)""").fetchone()[0]
+    earliest = first_day(db)
     kind, start, end, _, _ = periods(shared, today, earliest)
     if kind == "all":
         # Every source starts on its own day; one explicit range keeps their bars on the same axis.
@@ -96,4 +94,6 @@ def query(db, request):
     return {"period": kind, "current": {"start": str(start), "end": str(end)}, "unit": unit, "labels": keys,
             "now_hour": current_hour(shared, today) if kind == "day" and start == today else None,
             "tracks": tracks, "apps": apps, "apps_total": apps_total, "models": models,
+            # Agents keep logs of their own, which can be older than anything recorded on this computer.
+            "starts_today": kind == "day" and start == today and first_day(db, agents=False) in (None, str(today)),
             "request_token": request.get("request_token")}

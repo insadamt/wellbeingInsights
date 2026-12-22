@@ -15,7 +15,7 @@ Item {
     property var outcomes: ({})
     property var range: null
     signal restoreChosen(string path)
-    signal archiveReplaced()
+    signal finished()
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
     function shortPath(path) { const home = Quickshell.env("HOME"); return home && path.startsWith(home + "/") ? "~" + path.slice(home.length) : path; }
     function report(operation, text, fault) { outcomes = Object.assign({}, outcomes, {[operation]: {text: text, fault: fault}}); }
@@ -41,7 +41,7 @@ Item {
             root.running = "";
             root.report(operation, operation === "clear" ? root.tr("Everything was deleted") : operation === "restore" ? root.tr("Restored. The archive before it: %1").arg(root.shortPath(result.recovery_backup ?? ""))
                 : root.tr("Saved: %1").arg(root.shortPath(result.path ?? "")), false);
-            if (operation === "clear" || operation === "restore") root.archiveReplaced();
+            root.finished();
         }
         function onActionFailed(operation, message, key) { if (key === root.token && root.running !== "") { root.running = ""; root.report(operation, message, true); } }
     }

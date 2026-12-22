@@ -98,6 +98,7 @@ FocusScope {
         page.showDevice(device.id);
         trail = {page: section, from: "manageDevices", label: tr("Back to device")};
     }
+    function restoreBackup() { navigate("settings"); page.chooseBackup(); }
     function openSettings() { PopoutService.openSettingsWithTab("wellbeing"); }
     function handleEscape() {
         if (periodBar.pickerOpen) { periodBar.closePicker(); return true; }
@@ -275,7 +276,7 @@ FocusScope {
     // ============================================================
     // Pages
     // ============================================================
-    Component { id: overviewPage; OverviewPage { onAppRequested: appId => root.openApp(appId) } }
+    Component { id: overviewPage; OverviewPage { onAppRequested: appId => root.openApp(appId); onRestoreRequested: root.restoreBackup() } }
     Component { id: screenTimePage; ScreenTimePage { onCombineRequested: appId => root.combineApp(appId) } }
     Component { id: appsPage; AppsPage { onAppRequested: appId => root.openApp(appId) } }
     Component { id: keyboardPage; KeyboardPage {} }

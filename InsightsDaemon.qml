@@ -195,6 +195,8 @@ Item {
         worker.stdinEnabled = true;
         helperStarts++;
         worker.running = true;
+        // Whole archives are read and written by these; an old computer or a slow drive needs longer than a report does.
+        helperTimeout.interval = ["backup", "backup_check", "restore", "clear"].includes(activeTask.request.operation) ? 600000 : 30000;
         helperTimeout.restart();
     }
 
@@ -502,6 +504,8 @@ Item {
         const actionToken = "action:" + (++actionSerial);
         const request = Object.assign({operation: operation, path: path, confirm: confirmed,
                                       today: localDate()}, range || {});
+        // The safety copy a restore makes keeps the present settings, like any other backup.
+        if (["backup", "restore"].includes(operation)) request.settings = carried.read();
         if (operation === "device_add") {
             request.session = keyboard.session;
             request.screen_session = screenSession;
@@ -555,8 +559,9 @@ Item {
             }
         }
         if (!reply.ok) {
-            if (activeTask.request.operation === "network_query") {
-                actionFailed("network_query", reply.error || I18n.trFor(pluginId, "Network report unavailable"), activeTask.request.request_token);
+            // A wrong file or a missing report is told where it was asked for, not in the shared archive error line.
+            if (["network_query", "backup_check"].includes(activeTask.request.operation)) {
+                actionFailed(activeTask.request.operation, reply.error || I18n.trFor(pluginId, "Network report unavailable"), activeTask.request.request_token);
                 return;
             }
             // AI Activity errors belong to the AI page, not the shared archive error line.
@@ -587,7 +592,7 @@ Item {
         }
         if (activeTask.key === "ingest" || activeTask.key === "status")
             if (result.last_sync) lastSync = result.last_sync;
-        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups", "keyboard_query", "pointing_catalog", "pointing_query", "screen_query", "overview_query", "device_catalog", "network_query", "ai_query", "ai_accounts", "status"].includes(activeTask.request.operation)) {
+        if (["query", "app_query", "app_list", "catalog_list", "suggestions", "merge_preview", "merged_groups", "keyboard_query", "pointing_catalog", "pointing_query", "screen_query", "overview_query", "device_catalog", "network_query", "ai_query", "ai_accounts", "status", "backup_check"].includes(activeTask.request.operation)) {
             if (result.last_sync) lastSync = result.last_sync;
             if (activeTask.key === "today") {
                 startupSettled = true;
@@ -638,6 +643,7 @@ Item {
                 synchronize();
                 ai.request();
             }
+            if (activeTask.request.take_settings) carried.apply(result.settings);
             if (activeTask.request.operation.startsWith("device_")) {
                 keyboard.configure(result.approved, result.approved_pointers);
                 devicesChanged();
@@ -737,6 +743,7 @@ Item {
     }
 
     UI.CatalogCapture { id: capture; controller: root }
+    UI.CarriedSettings { id: carried; controller: root }
     Timer { id: snapshotPump; interval: 200; onTriggered: root.enqueue({operation: "snapshot_work", today: root.currentDate, first_day: root.firstDayOfWeek}, "snapshotWork") }
     Timer { id: launchNext; interval: 0; onTriggered: root.runNext() }
     function retryIngest() {
@@ -808,8 +815,8 @@ Item {
                     keyboard.completed(root.activeTask, false, null);
                 if (root.activeTask?.key === "screenWrite") screens.completed(false, null);
             }
-            if (!root.taskReplied && root.activeTask?.request.operation === "network_query")
-                root.actionFailed("network_query", I18n.trFor(root.pluginId, "Network report unavailable"), root.activeTask.request.request_token);
+            if (!root.taskReplied && ["network_query", "backup_check"].includes(root.activeTask?.request.operation))
+                root.actionFailed(root.activeTask.request.operation, root.errorMessage || I18n.trFor(root.pluginId, "Network report unavailable"), root.activeTask.request.request_token);
             if (!root.taskReplied && ["ai_query", "ai_accounts"].includes(root.activeTask?.request.operation))
                 root.actionFailed(root.activeTask.request.operation, I18n.trFor(root.pluginId, "AI Activity report unavailable"), root.activeTask.request.request_token);
             if (!root.taskReplied && root.activeTask?.key.startsWith("action:"))

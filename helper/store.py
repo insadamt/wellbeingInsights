@@ -71,6 +71,14 @@ def set_metadata(db, key, value):
     db.execute("INSERT OR REPLACE INTO metadata VALUES (?, ?)", (key, str(value)))
 
 
+def first_day(db, agents=True):
+    """The first day any source recorded; days DMS only lists as empty do not count, nor AI use without `agents`."""
+    return db.execute("""SELECT MIN(first) FROM (SELECT MIN(date) first FROM days WHERE observed=1
+        UNION ALL SELECT MIN(date) FROM activity_days UNION ALL SELECT MIN(date) FROM keyboard_hours
+        UNION ALL SELECT MIN(date) FROM pointing_hours UNION ALL SELECT MIN(date) FROM screen_hours
+        UNION ALL SELECT MIN(day) FROM network_hours UNION ALL SELECT MIN(day) FROM ai_records WHERE ?)""", (agents,)).fetchone()[0]
+
+
 def day_counters(db, date):
     row = db.execute("SELECT source_active, source_apps, offset_active, offset_apps FROM days WHERE date=?", (date,)).fetchone()
     if not row:

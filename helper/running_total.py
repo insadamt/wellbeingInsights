@@ -3,7 +3,7 @@
 Why: DMS keeps one total per day, and no hourly measure matches it (screen focus differs by up to half), so the
 only honest source is the total itself, noted while the day runs. Saves happen at most 15 minutes after use, which
 bounds how far a value between two notes can be off; where the bounds are wider, as on the first day, there is no
-answer. Kept in the metadata table for a week: it is a reading aid, not history, and is not backed up.
+answer. Kept in the metadata table for a week, and part of a backup, so the comparison goes on after a restore.
 Depends only on SQLite.
 """
 
@@ -41,6 +41,24 @@ def note(db, date, minute, total):
 def _notes(db, date):
     row = db.execute("SELECT value FROM metadata WHERE key=?", (PREFIX + str(date),)).fetchone()
     return json.loads(row[0]) if row else []
+
+
+def backup_data(db):
+    return {key[len(PREFIX):]: json.loads(value) for key, value in
+            db.execute("SELECT key,value FROM metadata WHERE key LIKE ? ORDER BY key", (PREFIX + "%",))}
+
+
+def restore(db, data):
+    if not isinstance(data, dict) or len(data) > DAYS_KEPT * 2:
+        raise ValueError("Invalid course of the last days")
+    for date, notes in data.items():
+        if dt.date.fromisoformat(date).isoformat() != date or not isinstance(notes, list) or any(
+                not isinstance(item, list) or [type(value) for value in item] != [int, int] for item in notes):
+            raise ValueError("Invalid course of a day")
+        minutes, totals = [item[0] for item in notes], [item[1] for item in notes]
+        if minutes != sorted(set(minutes)) or totals != sorted(totals) or any(not 0 <= minute < DAY_MINUTES for minute in minutes) or min(totals, default=0) < 0:
+            raise ValueError("Invalid course of a day")
+        db.execute("INSERT INTO metadata VALUES (?,?)", (PREFIX + date, json.dumps(notes, separators=(",", ":"))))
 
 
 def running_totals(db, date):

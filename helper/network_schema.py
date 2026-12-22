@@ -53,7 +53,7 @@ SCHEMA = (
 
 
 def safe_label(value, limit):
-    return isinstance(value, str) and bool(value) and len(value) <= limit and all(char.isprintable() for char in value)
+    return isinstance(value, str) and bool(value) and len(value) <= limit and value.isprintable()
 
 
 def ssid_label(value):

@@ -15,6 +15,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
 import computers
+from overview_reports import query as overview
 from store import connect, ingest
 from transfer import backup, clear_archive, restore
 
@@ -203,6 +204,22 @@ class MovingTests(unittest.TestCase):
             with self.subTest(name), self.assertRaises(ValueError):
                 self.move(self.laptop, self.pc, broken(change))
             self.assertEqual(self.pc.totals(), before)
+
+    def test_only_the_first_day_on_a_computer_offers_a_restore(self):
+        """Agent logs can be older than the computer's own records, and must not hide the offer."""
+        def starts(computer, today, **period):
+            return overview(computer.db, {"today": date(today), "anchor": date(today), **period})["starts_today"]
+        self.assertTrue(starts(self.laptop, 5))
+        self.laptop.use(5, browser=60)
+        self.laptop.report(5)
+        with self.laptop.db as db:
+            db.execute("""INSERT INTO ai_records(provider,kind,key,file_key,session_key,session_kind,rank,ts_ms,day,hour,derived)
+                          VALUES ('claude','response','a','f','s','main','0',0,?,9,0)""", (date(1),))
+        self.assertTrue(starts(self.laptop, 5))
+        self.assertFalse(starts(self.laptop, 5, kind="week"))
+        self.assertFalse(starts(self.laptop, 5, anchor=date(4)))
+        self.assertFalse(starts(self.laptop, 6))
+        self.assertFalse(starts(self.pc, 2))
 
     def test_deleting_everything_forgets_the_other_computers(self):
         self.move(self.pc, self.laptop)
