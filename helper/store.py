@@ -10,6 +10,8 @@ from schema import SCHEMA_VERSION, ensure_source, upgrade
 MAX_SECONDS = 2**53 - 1
 # Set by a restore until DMS has reported once: until then it is not known whose daily totals the archive holds.
 RESTORED = "restored_days"
+# Seconds DMS may have reported before saving them. It saves every minute and drops a gap of more than two.
+UNSAVED = 120
 
 
 def parse_date(value):
@@ -87,6 +89,11 @@ def day_counters(db, date):
             "offset": row["offset_active"], "offset_apps": json.loads(row["offset_apps"])}
 
 
+def continues(active, apps, day):
+    """Whether a lower reading is the same count, short of what DMS had not saved when it stopped, and not a new one."""
+    return active - day["active"] <= UNSAVED and all(value - day["apps"].get(app, 0) <= UNSAVED for app, value in apps.items())
+
+
 def ingest(db, payload):
     today = parse_date(payload["today"]).isoformat()
     days = payload.get("days")
@@ -122,6 +129,10 @@ def ingest(db, payload):
             from computers import settle
             db.execute("BEGIN IMMEDIATE")
             settle(db, validated)
+        elif len(validated) > 1 and db.execute("SELECT 1 FROM days WHERE offset_active>0").fetchone():
+            from computers import drop_recounts
+            db.execute("BEGIN IMMEDIATE")
+            drop_recounts(db, validated)
         # An explicit archive clear must not immediately reimport old DMS history.
         floor = saved.get("ingest_floor", "")
         for day in ordered:
@@ -134,9 +145,14 @@ def ingest(db, payload):
                 offset = previous["offset_active"]
                 offsets = json.loads(previous["offset_apps"])
                 if active < previous["source_active"]:
-                    offset += previous["source_active"]
-                    for app, value in json.loads(previous["source_apps"]).items():
-                        offsets[app] = offsets.get(app, 0) + value
+                    counted = json.loads(previous["source_apps"])
+                    if continues(previous["source_active"], counted, day):
+                        # The higher reading stands until the count has caught up with it.
+                        active, apps = previous["source_active"], counted
+                    else:
+                        offset += previous["source_active"]
+                        for app, value in counted.items():
+                            offsets[app] = offsets.get(app, 0) + value
                 observed = max(observed, previous["observed"])
             else:
                 offset, offsets = 0, {}

@@ -13,7 +13,7 @@ from collections import defaultdict
 import json
 import uuid
 
-from store import RESTORED, set_metadata, validate_day
+from store import RESTORED, continues, set_metadata, validate_day
 
 TABLE = """CREATE TABLE IF NOT EXISTS computer_days(computer TEXT NOT NULL, date TEXT NOT NULL REFERENCES days(date) ON DELETE CASCADE,
     active INTEGER NOT NULL CHECK(active>0), apps TEXT NOT NULL, PRIMARY KEY(computer,date)) WITHOUT ROWID"""
@@ -33,9 +33,7 @@ def same_computer(readings, reported):
     """Whether these totals are earlier ones of the DMS that reports now."""
     shared = [(reported[date], active, apps) for date, active, apps in readings if date in reported]
     # Without a finished day to compare, a running total has at least not shrunk anywhere.
-    return mostly_equal(readings, reported) or bool(shared) and all(
-        day["active"] >= active and all(day["apps"].get(app, 0) >= seconds for app, seconds in apps.items())
-        for day, active, apps in shared)
+    return mostly_equal(readings, reported) or bool(shared) and all(continues(active, apps, day) for day, active, apps in shared)
 
 
 # ============================================================
@@ -93,6 +91,21 @@ def unnamed_days(db):
     rest = [(row["date"], row["offset_active"] - named[row["date"]][0], added(json.loads(row["offset_apps"]), named[row["date"]][1], -1))
             for row in db.execute("SELECT date,offset_active,offset_apps FROM days WHERE offset_active>0 ORDER BY date")]
     return [reading for reading in rest if reading[1] > 0]
+
+
+def drop_recounts(db, days):
+    """Take back what versions before this one counted twice, when a counter that came back short looked like a new one.
+
+    A reset makes DMS forget every day. While it still reports an earlier day exactly as the archive saved it, it was never
+    reset since, so whatever was set aside for a later day and fits into that day's counter is a part of it.
+    """
+    reported = {day["date"]: day for day in days}
+    known = next((date for date, active, _ in own_days(db) if date in reported and reported[date]["active"] == active), None)
+    for date, active, apps in unnamed_days(db):
+        if known is not None and known < date and date in reported and continues(active, apps, reported[date]):
+            held = db.execute("SELECT offset_active,offset_apps FROM days WHERE date=?", (date,)).fetchone()
+            db.execute("UPDATE days SET offset_active=?,offset_apps=? WHERE date=?",
+                       (held[0] - active, json.dumps(added(json.loads(held[1]), apps, -1)), date))
 
 
 def settle(db, days):

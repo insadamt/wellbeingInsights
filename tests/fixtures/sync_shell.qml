@@ -93,17 +93,27 @@ ShellRoot {
                 root.phase = 6;
             } else if (root.phase === 6 && daemon.results.historyTest?.request_token === "offline-day") {
                 if (!root.check(daemon.results.historyTest.current.total === 180, "Offline history was lost")) return;
+                // DMS stopped without saving its last half minute. That is still the same day's count.
+                WellbeingService.available = false;
+                DMSService.active = 770;
+                WellbeingService.available = true;
+                root.phase = 61;
+            } else if (root.phase === 61 && settled && DMSService.summaryCount === 3) {
+                if (!root.check(total === 800, "A counter that came back short was counted twice: " + total)) return;
+                root.publish(830, {editor: 830});
+                root.phase = 62;
+            } else if (root.phase === 62 && settled && total === 830) {
                 root.now = new Date(2026, 10, 28, 0, 0);
                 root.publish(10, {editor: 10});
                 root.rolledAt = Date.now();
                 root.phase = 71;
             } else if (root.phase === 71 && Date.now() - root.rolledAt >= 100) {
-                if (!root.check(DMSService.summaryCount === 2, "Reconciled before prior-day counters settled")) return;
+                if (!root.check(DMSService.summaryCount === 3, "Reconciled before prior-day counters settled")) return;
                 DMSService.previousActive = 850;
                 DMSService.active = 60;
                 root.phase = 7;
             } else if (root.phase === 7 && settled && total === 60) {
-                if (!root.check(DMSService.summaryCount === 3, "Rollover did not reconcile once")) return;
+                if (!root.check(DMSService.summaryCount === 4, "Rollover did not reconcile once")) return;
                 daemon.requestQuery({kind:"day", anchor:"2026-11-27", request_token:"final-day"}, "historyTest");
                 root.phase = 8;
             } else if (root.phase === 8 && daemon.results.historyTest?.request_token === "final-day") {

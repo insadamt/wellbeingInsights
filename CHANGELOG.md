@@ -19,6 +19,7 @@
 - Each chart moves on one shared animation instead of several per bar, which halves the memory the richer first page adds.
 - The helper loads only the code a request needs; today's report takes about half as long, and a day in Overview about a quarter less.
 - Overview reuses its last report for up to a minute while nothing new has been recorded, so reopening it or coming back starts no helper.
+- Screen time is no longer counted twice when DMS stops without saving its last minute, as in a crash or a suspend. Days that earlier versions had counted twice are put right with the first full import, wherever DMS's own history proves it.
 - Moving an archive to another computer, and back, counts every computer's screen time once. Before, a day on which the new computer was used longer lost the old one's time, and coming back doubled every day of the last three months.
 - Restore shows what a backup holds beside what is recorded now before it replaces anything, and says why a file cannot be used. A backup also carries the dashboard's measure and tiles and how often counts are saved, and Settings shows when the last one was made. A lost icon file no longer makes a backup unusable.
 - A restore can be undone from its row. Settings also shows the safety copies that updates and restores leave behind, and deletes the older ones.

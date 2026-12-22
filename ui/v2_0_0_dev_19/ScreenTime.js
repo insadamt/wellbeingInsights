@@ -34,6 +34,12 @@ function totalAt(points, minute) {
     return null;
 }
 
+// DMS reports up to two minutes it has not saved yet, and a crash or a suspend takes them back. A counter that returns that
+// much short is the same count, not a new one. Twin of continues() in helper/store.py.
+function continues(active, apps, sample) {
+    return active - sample.active <= 120 && Object.keys(apps).every(id => apps[id] - (sample.apps[id] ?? 0) <= 120);
+}
+
 // Compose against the last SQLite baseline without reading it on every event.
 // Replay reset checkpoints exactly as the archive does.
 function liveReport(saved, basis, samples, nameFor, minute) {
@@ -44,6 +50,7 @@ function liveReport(saved, basis, samples, nameFor, minute) {
     const offsets = Object.assign(Object.create(null), basis.counters.offset_apps);
     for (const sample of samples) {
         if (sample.active < raw) {
+            if (continues(raw, rawApps, sample)) continue;
             offset += raw;
             for (const id of Object.keys(rawApps)) offsets[id] = (offsets[id] || 0) + rawApps[id];
         }

@@ -62,6 +62,64 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(report["current"]["total"], 720)
         self.assertEqual({app["id"]: app["seconds"] for app in report["apps"]}, {"editor": 600, "browser": 120})
 
+    def test_a_counter_that_comes_back_a_little_short_is_not_a_new_one(self):
+        """DMS reports the running minute before it saves it, so a crash or a suspend can take up to two minutes back."""
+        self.import_day(active=5037, apps={"editor": 4037, "browser": 1000})
+        for active, apps, total in ((5000, {"editor": 4000, "browser": 1000}, 5037), (4917, {"editor": 3917, "browser": 1000}, 5037),
+                                    (5020, {"editor": 4000, "browser": 1020}, 5037), (5100, {"editor": 4000, "browser": 1100}, 5100)):
+            with self.subTest(active=active):
+                self.import_day(active=active, apps=apps)
+                report = self.report()
+                self.assertEqual(report["current"]["total"], total)
+                self.assertEqual(sum(app["seconds"] for app in report["apps"]), total)
+        # Two minutes and a second are more than DMS can lose.
+        self.import_day(active=4979, apps={"editor": 3879, "browser": 1100})
+        self.assertEqual(self.report()["current"]["total"], 5100 + 4979)
+
+    def test_a_finished_day_that_ended_short_stays_as_it_was(self):
+        self.import_day(date="2026-11-14", active=5037, apps={"editor": 5037})
+        self.import_day(date="2026-11-14", active=5000, apps={"editor": 5000}, today="2026-11-15")
+        self.assertEqual(self.report(anchor="2026-11-14")["current"]["total"], 5037)
+
+    def older_version_counted_twice(self, date, active, apps, again):
+        """How versions before this one saved a day whose counter came back short: everything before it on top."""
+        self.import_day(date=date, active=sum(again.values()), apps=again, today="2026-11-15")
+        with self.db:
+            total = dict(again)
+            for app, value in apps.items():
+                total[app] = total.get(app, 0) + value
+            self.db.execute("UPDATE days SET active=?,apps=?,offset_active=?,offset_apps=? WHERE date=?",
+                            (active + sum(again.values()), json.dumps(total), active, json.dumps(apps), date))
+            self.db.executemany("UPDATE daily_apps SET seconds=? WHERE date=? AND raw_id=?", ((value, date, app) for app, value in total.items()))
+
+    def history(self, days):
+        return ingest(self.db, {"today": "2026-11-15", "days": [{"date": date, "active": sum(apps.values()), "apps": apps} for date, apps in days.items()]})
+
+    def test_a_day_an_older_version_counted_twice_is_put_right(self):
+        before, twice = {"editor": 700, "browser": 50}, {"editor": 3000, "browser": 95, "notes": 1253}
+        self.import_day(date="2026-11-11", active=750, apps=before)
+        self.older_version_counted_twice("2026-11-12", 2348, {"editor": 1000, "browser": 95, "notes": 1253}, twice)
+        self.assertEqual(self.report(kind="month", anchor="2026-11-12")["current"]["total"], 750 + 4348 + 2348)
+        result = self.history({"2026-11-11": before, "2026-11-12": twice, "2026-11-15": {"editor": 60}})
+        self.assertIn("2026-11-12", result["changed_dates"])
+        report = self.report(kind="day", anchor="2026-11-12")
+        self.assertEqual(report["current"]["total"], 4348)
+        self.assertEqual({app["id"]: app["seconds"] for app in report["apps"]}, twice)
+        self.assertEqual(self.report(kind="month", anchor="2026-11-12")["current"]["total"], 750 + 4348 + 60)
+
+    def test_time_that_was_really_counted_before_a_reset_stays(self):
+        before, again = {"editor": 700}, {"editor": 3000, "browser": 95}
+        for reason, first, earlier, held in (("DMS forgot the days before, so it was reset", "2026-11-11", {}, {"editor": 1000}),
+                                             ("the day has more of an app than the counter", "2026-11-11", before, {"editor": 1000, "browser": 300}),
+                                             ("there is no earlier day to prove it", "2026-11-13", {}, {"editor": 1000})):
+            with self.subTest(reason):
+                self.tearDown()
+                self.setUp()
+                self.import_day(date=first, active=700, apps=before, today="2026-11-15")
+                self.older_version_counted_twice("2026-11-12", sum(held.values()), held, again)
+                self.history({first: earlier, "2026-11-12": again, "2026-11-15": {"editor": 60}})
+                self.assertEqual(self.report(anchor="2026-11-12")["current"]["total"], sum(held.values()) + sum(again.values()))
+
     def test_batched_reset_retains_peak_when_new_counters_surpass_it(self):
         self.import_day(active=600)
         local = "2026-11-15"

@@ -208,7 +208,7 @@ The first helper operation upgrades schemas 1–13 to schema 14 transactionally 
 ## Limits
 
 - Deleted DMS history cannot be recovered without backups; catch-up is limited to the source's 92-day retention.
-- A source reset caught between imports is segmented without losing the last saved contribution. Activity lost before a reset snapshot, or a reset that catches up between imports, cannot be reconstructed exactly.
+- DMS can lose up to two minutes in a crash or a suspend; the archive keeps what it had already heard. A source reset caught between imports is segmented without losing the last saved contribution. Activity lost before a reset snapshot, or a reset that catches up between imports, cannot be reconstructed exactly.
 - Event metrics are collected while DMS and tracking are running and the session is unlocked. A forced stop can lose a pending in-memory batch.
 - Historical synthetic zeros do not prove tracking occurred. Observed dates do not prove uninterrupted tracking all day.
 - Previously removed apps whose metadata was never captured may show a raw ID/generic icon. App metadata is based on available local desktop/AppStream information and may need manual review.

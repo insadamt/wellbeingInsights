@@ -37,6 +37,16 @@ TestCase {
         const quiet = ScreenTime.liveReport(saved, basis([[0, 0], [540, 40], [555, 50], [1440, 9000]]), [], id => id, 555);
         compare([quiet.comparison_basis.mode, quiet.total_delta.seconds], ["elapsed", 50], "before DMS reports today the saved total is compared");
     }
+    // The same cases as test_archive.py, so today reads the same live and saved.
+    function test_a_counter_that_comes_back_short_is_not_counted_twice_live() {
+        const saved = {current: {start: "2026-12-22", total: 5037}, previous: null, comparison: {available: false}, comparison_basis: {mode: "none"}, total_delta: {seconds: null, percent: null}};
+        const basis = {counters: {active: 5037, apps: {editor: 4037, browser: 1000}, offset: 0, offset_apps: {}}, aliases: {}, identities: {}, previous_apps: {}, pace: []};
+        const total = (...samples) => ScreenTime.liveReport(saved, basis, samples, id => id, 555).current.total;
+        const short = {active: 5000, apps: {editor: 4000, browser: 1000}};
+        compare(total(short), 5037, "the higher reading stands");
+        compare(total(short, {active: 5100, apps: {editor: 4000, browser: 1100}}), 5100, "until the count has caught up");
+        compare(total({active: 100, apps: {editor: 100}}), 5137, "a new count adds up");
+    }
     function test_fullPeriodDelta() {
         compare(Format.delta({seconds: -2700, percent: -75}), "−45m (−75.0%)");
         compare(Format.delta({seconds: 600, percent: null}), "+10m");
