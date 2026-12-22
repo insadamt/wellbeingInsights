@@ -193,7 +193,7 @@ Both periods need at least one observed date, not complete coverage. Totals use 
 | `network_query`, `network_group_save`, `network_group_remove` | Scoped traffic and sessions, Network rankings, and reversible Wi-Fi group membership |
 | `ai_query`, `ai_accounts`, `ai_account_save`, `ai_account_delete`, `ai_period_save`, `ai_period_delete`, `ai_bill_save`, `ai_bill_delete` | AI Activity statistics by period, agent, model and account; manual accounts, activity periods and bills |
 | `overview_query` | Totals, comparisons and aligned buckets of the five sources, with the top apps and models |
-| `status`, `backup`, `backup_check`, `restore`, `export`, `clear` | Archive path, size, first day and last backup; what a file holds beside the archive; explicit data controls |
+| `status`, `backup`, `backup_check`, `restore`, `copies_delete`, `export`, `clear` | Archive path, size, first day, last backup and safety copies; what a file holds beside the archive; explicit data controls |
 
 Version-13 JSON backups contain Wellbeing history, app catalog and icon assets, device and screen statistics, Network history and groups, and AI Activity records, accounts, periods and bills. Later additions are optional top-level parts that older plugins skip, so the version stays 13: `saved`, `settings` (`CarriedSettings.qml` reads and applies them), `running` (the course of the last days) and `computers`. Versions 1–12 remain accepted.
 

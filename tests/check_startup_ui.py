@@ -223,6 +223,9 @@ db.close()
         subprocess.run(["python3", str(plugin / "helper/main.py")], env=env,
                        input=json.dumps({"operation": "catalog_update", "enrich": False, "entries": entries}),
                        text=True, capture_output=True, check=True)
+        # Two copies of earlier updates, which the restore in the walk adds a third to.
+        for stamp in ("8-20261201T214257379294", "9-20261202T141932949578"):
+            (root / f"state/dms/plugins/wellbeingInsights/before-schema-{stamp}.sqlite3").write_bytes(b"copy")
         try:
             result = subprocess.run(["qs", "--no-color", "-p", str(root)], env=env,
                                     text=True, capture_output=True, timeout=75)
@@ -237,7 +240,7 @@ db.close()
             raise RuntimeError(f"The {name} walk exited {result.returncode}:\n{log}")
         print("PASS:", {
             "startup": "dashboard tiles, opening on a page or app, overview scrubbing, shortcuts, search, measures, calendar, chart drill-down, every page at 430 px, minimising, closing and reopening",
-            "manage": "combining and separating apps, adding, renaming, continuing, combining, separating and deleting devices, tracking settings, export, backup, a refused file, restore with its settings, and deletion"}[name])
+            "manage": "combining and separating apps, adding, renaming, continuing, combining, separating and deleting devices, tracking settings, export, backup, a refused file, restore with its settings and undo, safety copies, and deletion"}[name])
 
 
 if __name__ == "__main__":

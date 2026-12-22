@@ -165,6 +165,33 @@ class BackupTests(unittest.TestCase):
         undo_merge(self.new, {"confirm": True})
         self.assertEqual((app_info(self.new, "editor")["name"], app_info(self.new, "editor")["icon_hash"]), ("Editor", ""))
 
+    # ===== The copies the app makes itself =====
+    def test_older_safety_copies_can_be_deleted_and_the_newest_stays(self):
+        folder = self.root / "new"
+        older = ["before-schema-12-20261208T183957134024.sqlite3", "before-restore-20261201T090000000000.json"]
+        kept = ["before-schema-14-20261209T113303335219.sqlite3", "before-schema-9-mine.sqlite3", "before-restore-20261201T090000000000.json.bak", "before-dev-35", "wellbeing.json"]
+        for size, name in enumerate(older + kept, 1):
+            (folder / name).write_bytes(b"x" * size)
+        status = execute(self.new, {"operation": "status"})["copies"]
+        self.assertEqual(status, {"count": 3, "bytes": 1 + 2 + 3, "older": 2, "older_bytes": 1 + 2})
+        with self.assertRaisesRegex(ValueError, "confirmation"):
+            execute(self.new, {"operation": "copies_delete"})
+        self.assertEqual(execute(self.new, {"operation": "copies_delete", "confirm": True}), {"deleted": 2, "freed": 3})
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), sorted(["archive.sqlite3", *kept]))
+        self.assertEqual(execute(self.new, {"operation": "copies_delete", "confirm": True})["deleted"], 0)
+
+    def test_a_restore_can_be_undone_with_the_copy_it_made(self):
+        self.saved()
+        ingest(self.new, {"today": TODAY, "days": [{"date": TODAY, "active": 77, "apps": {"firefox": 77}}]})
+        result = restore(self.new, {"path": str(self.file), "settings": {"interval": 10}})
+        self.assertEqual(execute(self.new, {"operation": "status"})["copies"]["count"], 1)
+        back = restore(self.new, {"path": result["recovery_backup"]})
+        self.assertEqual(back["settings"], {"interval": 10})
+        self.assertEqual([tuple(row) for row in self.new.execute("SELECT date,active FROM days")], [(TODAY, 77)])
+        # DMS reports the same day again: it is still this computer's, so nothing doubles.
+        ingest(self.new, {"today": TODAY, "days": [{"date": TODAY, "active": 80, "apps": {"firefox": 80}}]})
+        self.assertEqual(self.new.execute("SELECT active FROM days").fetchone()[0], 80)
+
     # ===== Age of the archive =====
     def test_the_first_day_is_the_first_one_recorded_by_any_source(self):
         ingest(self.old, {"today": TODAY, "days": [{"date": "2026-09-01", "active": 0, "apps": {}}]})

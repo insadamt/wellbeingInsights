@@ -21,6 +21,7 @@
 - Overview reuses its last report for up to a minute while nothing new has been recorded, so reopening it or coming back starts no helper.
 - Moving an archive to another computer, and back, counts every computer's screen time once. Before, a day on which the new computer was used longer lost the old one's time, and coming back doubled every day of the last three months.
 - Restore shows what a backup holds beside what is recorded now before it replaces anything, and says why a file cannot be used. A backup also carries the dashboard's measure and tiles and how often counts are saved, and Settings shows when the last one was made. A lost icon file no longer makes a backup unusable.
+- A restore can be undone from its row. Settings also shows the safety copies that updates and restores leave behind, and deletes the older ones.
 - The first day on a computer offers to restore a backup.
 - Adding a device can go on with a saved one's history, already chosen when the name fits, and offers the next new device right away. A mouse keeps its DPI under a new identity.
 - Restoring a large archive is about a third faster, and no longer stops after thirty seconds on a slow computer.

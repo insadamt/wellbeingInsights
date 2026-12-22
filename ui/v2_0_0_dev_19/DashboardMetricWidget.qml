@@ -12,7 +12,7 @@ DashboardTile {
     readonly property string resultKey: "dashboardMetric_" + metric
     readonly property string token: metric + ":" + (controller?.currentDate ?? "")
     readonly property var report: metric === "screen_time" ? controller?.todaySnapshot ?? null
-        : controller?.results[resultKey]?.request_token === token ? TodayCache.snapshot(controller.results[resultKey], controller.currentDate) : null
+        : controller?.results?.[resultKey]?.request_token === token ? TodayCache.snapshot(controller.results[resultKey], controller.currentDate) : null
     page: "insights"
     label: I18n.trFor("wellbeingInsights", Format.metricLabel(metric))
     value: Format.reportValue(report, "total")

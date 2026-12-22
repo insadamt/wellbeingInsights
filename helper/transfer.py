@@ -28,6 +28,7 @@ from icons import asset_directory, decode_asset, encoded_assets, save_icon
 import ai_backup
 import computers
 import running_total
+import safety_copies
 
 FORMAT = "wellbeingInsights"
 BACKUP_VERSION = 13
@@ -341,6 +342,7 @@ def archive_status(db):
     path, saved = archive_path(), metadata(db)
     files = [path, path.with_name(path.name + "-wal")]
     return {"path": str(path), "bytes": sum(file.stat().st_size for file in files if file.exists()), "since": first_day(db),
+            "copies": safety_copies.summary(db),
             **{key: saved.get(key) for key in ("last_sync", "last_backup", "ai_last_import")}}
 
 

@@ -68,9 +68,11 @@ OPERATIONS = {
     "backup": ("transfer", "backup"),
     "backup_check": ("transfer", "check"),
     "restore": ("transfer", "restore"),
+    "copies_delete": ("safety_copies", "delete_older"),
     "export": ("transfer", "export_csv"),
 }
-CONFIRMED = {"restore": "Restoration requires explicit confirmation", "clear": "Deletion requires explicit confirmation"}
+CONFIRMED = {"restore": "Restoration requires explicit confirmation", "clear": "Deletion requires explicit confirmation",
+             "copies_delete": "Deletion requires explicit confirmation"}
 
 
 def execute(db, request):

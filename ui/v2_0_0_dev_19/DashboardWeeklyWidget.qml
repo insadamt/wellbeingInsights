@@ -15,7 +15,7 @@ Card {
     property string metric: "screen_time"
     property bool live: false
     readonly property string token: metric + ":" + (controller?.currentDate ?? "")
-    readonly property var report: controller?.results.dashboardWidgetWeek?.request_token === token ? controller.results.dashboardWidgetWeek : null
+    readonly property var report: controller?.results?.dashboardWidgetWeek?.request_token === token ? controller.results.dashboardWidgetWeek : null
     readonly property var days: (report?.chart ?? []).map(day => day.date === controller?.currentDate && todayReport ? Object.assign({}, day, {seconds: todayReport.current.total, observed_days: todayReport.current.observed_days}) : day)
     // Today is still running, so the average is of the days before it.
     readonly property var complete: days.filter(day => day.observed_days && day.date !== controller?.currentDate)

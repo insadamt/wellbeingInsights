@@ -17,7 +17,7 @@ Card {
     readonly property string metric: ["screen_time", "openings", "switches"].includes(widgetOptions.metric) ? widgetOptions.metric : "screen_time"
     readonly property string token: metric + ":" + (controller?.currentDate ?? "")
     readonly property var report: metric === "screen_time" ? controller?.todaySnapshot ?? null
-        : controller?.results.dashboardTopApps?.request_token === token ? TodayCache.snapshot(controller.results.dashboardTopApps, controller.currentDate) : null
+        : controller?.results?.dashboardTopApps?.request_token === token ? TodayCache.snapshot(controller.results.dashboardTopApps, controller.currentDate) : null
     readonly property real most: Math.max(1, ...(report?.apps ?? []).map(app => app.seconds ?? 0))
     Accessible.name: I18n.trFor("wellbeingInsights", "Top apps")
     onLiveChanged: refresh()

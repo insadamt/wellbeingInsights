@@ -265,9 +265,27 @@ ShellRoot {
                 ui.click("archiveConfirm");
             }],
             ["the restore brings back the settings and leaves DMS's own alone", () => {
-                if (!ui.texts(ui.named("digitalActivitySettings")).some(line => line.startsWith("Restored."))) return false;
+                if (!ui.texts(ui.named("digitalActivitySettings")).includes("Restored")) return false;
                 ui.equal(daemon.keyboardInterval, 30, "Interval");
                 ui.equal([SettingsData.dashOptions[root.tiles]?.widgets[0].id, SettingsData.dashOptions[root.tiles]?.panelRows, SettingsData.dashOptions.media.animatedArt], ["topApps", 4, false], "Tiles");
+            }],
+            ["undo offers the archive from before the restore, and leaving it changes nothing", () => {
+                const form = root.open("archiveRestoreSheet");
+                if (ui.done.includes("left undo")) return !form;
+                if (!form) { ui.once("undo", () => ui.click("archiveUndoRestore")); return false; }
+                if (!form.opened || !form.seen) return false;
+                ui.expect(ui.shows("before-restore-"), "The archive from before is not named");
+                ui.once("left undo", () => ui.press(Qt.Key_Escape));
+                return false;
+            }],
+            ["older safety copies are listed and deleted, and the newest stays", () => {
+                const row = ui.matching(ui.named("digitalActivitySettings"), item => item.operation === "copies_delete")[0], form = root.open("archiveCopiesSheet");
+                if (ui.done.includes("deleted copies")) return ui.shows("2 deleted, the newest stays");
+                if (!row || !root.settled()) return false;
+                if (!form) { ui.expect(ui.shows("3 from updates and restores", row), "Copies: " + ui.texts(row)); ui.named("archiveCopies").clicked(); return false; }
+                if (!form.opened) return false;
+                ui.once("deleted copies", () => ui.click("archiveCopiesDelete"));
+                return false;
             }],
             ["deleting everything needs its own confirmation", () => {
                 const question = root.open("archiveConfirmation");

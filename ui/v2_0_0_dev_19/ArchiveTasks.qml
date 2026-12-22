@@ -14,6 +14,8 @@ Item {
     // {operation: {text, fault}} of the last run.
     property var outcomes: ({})
     property var range: null
+    // Archive that the last restore replaced; restoring it takes the restore back.
+    property string replaced: ""
     signal restoreChosen(string path)
     signal finished()
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
@@ -29,7 +31,7 @@ Item {
     function run(operation, path, fields) {
         if (!controller || running !== "") return;
         running = operation;
-        token = controller.runAction(operation, path, operation === "restore" || operation === "clear", fields ?? {});
+        token = controller.runAction(operation, path, ["restore", "clear", "copies_delete"].includes(operation), fields ?? {});
     }
     function cancel() { picker.cancel(); }
 
@@ -39,8 +41,9 @@ Item {
         function onActionCompleted(operation, result, key) {
             if (key !== root.token || root.running === "") return;
             root.running = "";
-            root.report(operation, operation === "clear" ? root.tr("Everything was deleted") : operation === "restore" ? root.tr("Restored. The archive before it: %1").arg(root.shortPath(result.recovery_backup ?? ""))
-                : root.tr("Saved: %1").arg(root.shortPath(result.path ?? "")), false);
+            if (operation === "restore") root.replaced = result.recovery_backup;
+            root.report(operation, {clear: root.tr("Everything was deleted"), restore: root.tr("Restored"), copies_delete: root.tr("%1 deleted, the newest stays").arg(result.deleted)}[operation]
+                ?? root.tr("Saved: %1").arg(root.shortPath(result.path ?? "")), false);
             root.finished();
         }
         function onActionFailed(operation, message, key) { if (key === root.token && root.running !== "") { root.running = ""; root.report(operation, message, true); } }

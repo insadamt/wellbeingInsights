@@ -30,7 +30,7 @@ Column {
     spacing: Theme.spacingXL
     function tr(text) { return I18n.trFor("wellbeingInsights", text); }
     function duration(seconds) { return seconds < 60 ? tr("%1 s").arg(seconds) : seconds < 3600 ? tr("%1 min").arg(Math.round(seconds / 60)) : tr("%1 h").arg(Math.round(seconds / 3600)); }
-    function closeSheets() { exportSheet.close(); confirm.close(); restore.close(); tasks.cancel(); }
+    function closeSheets() { exportSheet.close(); confirm.close(); restore.close(); thin.close(); tasks.cancel(); }
     function chooseBackup() { tasks.pick("restore"); }
 
     CollectorSetup { id: setup; controller: root.controller }
@@ -49,6 +49,19 @@ Column {
         onAccepted: { close(); tasks.run("clear", "", {}); }
         StyledText { horizontalAlignment: Text.AlignLeft; width: parent.width; text: root.tr("All recorded use, devices, networks and AI accounts will be deleted. Backups and DMS's own data stay. This cannot be undone.") }
         DButton { variant: "tonal"; iconName: "save"; text: root.tr("Save a backup first"); onClicked: { confirm.close(); tasks.pick("backup"); } }
+    }
+
+    Sheet {
+        id: thin
+        objectName: "archiveCopiesSheet"
+        readonly property var copies: root.archive?.copies ?? ({count: 0, bytes: 0, older: 0, older_bytes: 0})
+        title: root.tr("Delete older safety copies")
+        danger: true
+        primaryName: "archiveCopiesDelete"
+        primaryText: root.tr("Delete %1").arg(copies.older)
+        onAccepted: { close(); tasks.run("copies_delete", "", {}); }
+        FigureTable { width: parent.width; widest: 1; fair: false; figures: [{label: root.tr("Copies"), value: String(thin.copies.older)}, {label: root.tr("Room they take"), value: Bytes.bytes(thin.copies.older_bytes)}] }
+        StyledText { horizontalAlignment: Text.AlignLeft; width: parent.width; text: root.tr("Each is a whole archive from before an update or a restore. The newest one stays, and so do your own backups.") }
     }
 
     // ===== Recording =====
@@ -144,13 +157,19 @@ Column {
             property string buttonName: ""
             property string rest: ""
             property bool dangerous: false
+            // A second, quieter thing to do.
+            property string other: ""
+            property string otherName: ""
             signal asked()
+            signal otherAsked()
             detail: tasks.text(operation) || rest
             fault: tasks.failed(operation)
-            DButton { objectName: task.buttonName; variant: task.dangerous ? "text" : "tonal"; textColor: task.dangerous ? Tone.increase(Theme) : Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; busy: tasks.running === task.operation; enabled: root.controller !== null && tasks.running === ""; text: task.button; onClicked: task.asked() }
+            DButton { objectName: task.otherName; visible: task.other !== ""; variant: "text"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; enabled: root.controller !== null && tasks.running === ""; text: task.other; onClicked: task.otherAsked() }
+            DButton { objectName: task.buttonName; visible: task.button !== ""; variant: task.dangerous ? "text" : "tonal"; textColor: task.dangerous ? Tone.increase(Theme) : Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; busy: tasks.running === task.operation; enabled: root.controller !== null && tasks.running === ""; text: task.button; onClicked: task.asked() }
         }
         Task { operation: "backup"; text: root.tr("Back up"); iconName: "save"; rest: root.archive?.last_backup ? root.tr("Last saved %1").arg(Dates.since(root.archive.last_backup, new Date(), text => root.tr(text), Qt.locale())) : root.tr("Everything in one file"); button: root.tr("Save…"); buttonName: "archiveSaveBackup"; onAsked: tasks.pick("backup") }
-        Task { operation: "restore"; text: root.tr("Restore"); iconName: "settings_backup_restore"; rest: root.tr("Replaces what is recorded now"); button: root.tr("Choose…"); buttonName: "archiveRestoreBackup"; onAsked: tasks.pick("restore") }
+        Task { operation: "restore"; text: root.tr("Restore"); iconName: "settings_backup_restore"; rest: root.tr("Replaces what is recorded now"); button: root.tr("Choose…"); buttonName: "archiveRestoreBackup"; onAsked: tasks.pick("restore")
+            other: tasks.replaced ? root.tr("Undo…") : ""; otherName: "archiveUndoRestore"; onOtherAsked: restore.ask(tasks.replaced, tasks.shortPath(tasks.replaced)) }
         Task { operation: "export"; text: root.tr("Export app usage"); iconName: "table_chart"; rest: root.tr("Daily time per app, as CSV"); button: root.tr("Export…"); buttonName: "archiveExport"; onAsked: exportSheet.open() }
         SettingRow {
             objectName: "archiveStorageLocation"
@@ -158,6 +177,18 @@ Column {
             iconName: "folder"
             detail: tasks.shortPath(root.controller?.archiveLocation ?? "")
             DButton { objectName: "archiveOpenFolder"; variant: "tonal"; textColor: Theme.surfaceText; buttonHeight: Theme.buttonHeightXS; text: root.tr("Open folder"); enabled: !!root.controller?.archiveLocation; onClicked: Quickshell.execDetached(["xdg-open", root.controller.archiveLocation.replace(/\/[^/]*$/, "")]) }
+        }
+        Task {
+            readonly property var copies: root.archive?.copies ?? null
+            operation: "copies_delete"
+            // One copy is the least that stays, so there is nothing to do about it.
+            visible: (copies?.older ?? 0) > 0 || tasks.text(operation) !== ""
+            text: root.tr("Safety copies")
+            iconName: "inventory_2"
+            rest: root.tr("%1 from updates and restores").arg(copies?.count ?? 0) + "  ·  " + Bytes.bytes(copies?.bytes ?? 0)
+            button: (copies?.older ?? 0) > 0 ? root.tr("Delete older…") : ""
+            buttonName: "archiveCopies"
+            onAsked: thin.open()
         }
         Task { operation: "clear"; last: true; text: root.tr("Delete everything"); iconName: "delete"; rest: root.tr("Backups stay"); button: root.tr("Delete…"); buttonName: "archiveDelete"; dangerous: true; onAsked: confirm.open() }
     }
