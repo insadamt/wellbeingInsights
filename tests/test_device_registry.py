@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
 from device_registry import HARDWARE_TABLES
 from peripheral_backup import TABLES as PERIPHERAL_TABLES
 from main import execute
-import schema
+import migrations
 from store import connect
 
 
@@ -245,7 +245,7 @@ class DeviceRegistryTests(unittest.TestCase):
 
     def test_upgrade_reuses_exact_history_and_retains_unmatched_history(self):
         old = self.seed_v8("v8.sqlite3", {self.OLD: self.SAVED, self.OTHER_OLD: self.SAVED})
-        with patch.object(schema, "HARDWARE_SCHEMA", (*schema.HARDWARE_SCHEMA, "invalid ddl")):
+        with patch.object(migrations, "HARDWARE_SCHEMA", (*migrations.HARDWARE_SCHEMA, "invalid ddl")):
             with self.assertRaises(sqlite3.OperationalError):
                 connect(old)
         with closing(sqlite3.connect(old)) as raw:

@@ -6,6 +6,8 @@ import math
 import re
 
 
+# A sample older than this says nothing about the current connection.
+STALE_MS = 15_000
 GROUP_ICONS = ("wifi", "home", "work", "school", "public", "travel_explore", "folder")
 TABLES = (
     "network_interfaces", "network_names", "network_groups", "network_members",

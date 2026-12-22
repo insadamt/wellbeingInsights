@@ -239,3 +239,9 @@ Checked on the tree described above: 226 Python tests, 74 QML results, and five 
 Both versions ran in turn on the same machine. The rebuilt window costs about 9 MiB and 12 ms of CPU per opening more, because it opens on five sources instead of one; neither version grows steadily.
 
 `patterns.py` derives the previous period per bucket, the hours of the week and the days of a year for every report, and `overview_reports.py` reuses each page's own report, so the overview can never show a different figure than the page it links to.
+
+## Helper start
+
+A helper process starts for every request, so `main.py` maps each operation to one module and imports it on demand. `schema.py` only checks the archive version; `migrations.py` holds the upgrade and is loaded for a new or older archive. `tests/test_helper_startup.py` guards both.
+
+`ReportQuery.keeps` lets a page reuse its last report while the daemon's `evidence` counter, raised by every recording signal, has not moved.

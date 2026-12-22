@@ -7,10 +7,9 @@ import time
 import uuid
 
 from network_linux import Association, Link
-from network_schema import ssid_label
+from network_schema import STALE_MS, ssid_label
 
 SAMPLE_SECONDS = 5
-STALE_MS = 15_000
 
 
 @dataclass(frozen=True)

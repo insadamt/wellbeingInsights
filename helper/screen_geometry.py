@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import math
 
-COLUMNS, ROWS = 12, 8
+from screen_grid import COLUMNS, ROWS
 
 
 def label(hex_text):

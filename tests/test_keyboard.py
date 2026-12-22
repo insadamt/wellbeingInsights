@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from test_archive import connect, execute
 from keyboard_store import HOLD_TABLES, REPEAT_TABLES, TABLES
-import schema
+import migrations
 
 
 class KeyboardArchiveTests(unittest.TestCase):
@@ -229,7 +229,7 @@ class KeyboardArchiveTests(unittest.TestCase):
             for table in ("screen_receipt", *reversed(PERIPHERAL_TABLES), *reversed(DEVICE_TABLES + HARDWARE_TABLES), "pointing_sources", "pointing_groups", "keyboard_receipt", *reversed(TABLES)):
                 old.execute(f"DROP TABLE {table}")
             old.execute("PRAGMA user_version=3")
-        with patch.object(schema, "KEYBOARD_SCHEMA", (*schema.KEYBOARD_SCHEMA, "invalid ddl")):
+        with patch.object(migrations, "KEYBOARD_SCHEMA", (*migrations.KEYBOARD_SCHEMA, "invalid ddl")):
             with self.assertRaises(sqlite3.OperationalError):
                 connect(legacy)
         with closing(sqlite3.connect(legacy)) as old:

@@ -6,7 +6,7 @@ from device_presence import status_for
 from device_store import opaque
 from pacing import grouped, hour_cut
 from peripheral_reports import bounds, bucket, comparison, patterns, series, trend, trend_scope, window
-from screen_geometry import COLUMNS, ROWS
+from screen_grid import COLUMNS, ROWS
 
 DURATION_METRICS = {"connected": "connected_ms", "on": "on_ms", "focused": "focused_ms",
                     "active": "active_ms", "cursor": "cursor_ms"}

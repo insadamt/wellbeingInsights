@@ -12,8 +12,7 @@ import json
 import time
 import uuid
 
-from network_record import STALE_MS
-from network_schema import GROUP_ICONS, safe_label, valid_id
+from network_schema import STALE_MS, GROUP_ICONS, safe_label, valid_id
 from pacing import bucket_sql, comparison_basis, current_hour, grouped, hour_cut, range_sql, trend_entries, trend_windows
 from patterns import aligned, bucket_keys, bucket_sql as chart_bucket, calendar, recorded_days, resolution, rhythm
 from periods import periods

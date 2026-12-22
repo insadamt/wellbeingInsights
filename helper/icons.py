@@ -3,7 +3,6 @@ import base64
 import hashlib
 from pathlib import Path
 import re
-import xml.etree.ElementTree as ET
 
 MAX_ICON_BYTES = 1024 * 1024
 ASSET_PATTERN = r"[a-f0-9]{64}\.(png|svg|webp|jpg|jpeg|ico|xpm)"
@@ -27,6 +26,7 @@ def validate_icon(data, suffix):
     if suffix == "xpm" and data.lstrip().startswith((b"/* XPM */", b"! XPM2")):
         return
     if suffix == "svg":
+        import xml.etree.ElementTree as ET
         if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
             raise ValueError("External SVG declarations are unsupported")
         text = data.decode("utf-8")
@@ -61,6 +61,7 @@ def copy_icon(db, value):
     if not isinstance(value, str) or not value:
         return ""
     from urllib.parse import unquote, urlparse
+    from xml.etree.ElementTree import ParseError
     parsed = urlparse(value)
     if parsed.scheme not in ("", "file") or parsed.netloc:
         return ""
@@ -69,7 +70,7 @@ def copy_icon(db, value):
         return ""
     try:
         return save_icon(db, path.read_bytes(), path.suffix.lower().lstrip("."))
-    except (ValueError, OSError, ET.ParseError):
+    except (ValueError, OSError, ParseError):
         return ""
 
 
