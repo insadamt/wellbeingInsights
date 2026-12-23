@@ -237,7 +237,7 @@ python3 tests/check_network_ui.py --dms-source /path/to/dms/quickshell --common-
 python3 tests/check_peripheral_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_ai_ui.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
 python3 tests/check_resources.py --dms-source /path/to/dms/quickshell --common-source /path/to/dux-qml-common
-qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_40/*.qml
+qmllint --ignore-settings -W 0 -I "$DMS_QML_IMPORT_PATH" ./*.qml ./ui/v2_0_0_dev_41/*.qml
 ```
 
 These checks use temporary archives and source-only DMS contracts. They do not load the live shell or use browser/screenshot automation. UI checks replace the AI importer with a stub so they never read your agent logs; `check_ai_ui.py` runs the real importer on invented logs from `tests/ai_fixtures.py`. `python3 -m tests.ai_parity` compares the importer with the independent reference counter on your own logs (read-only) in an archive under `XDG_STATE_HOME`, which should point at a temporary folder. The UI checks click and type through every workflow; `check_startup_ui.py --only startup|manage` runs one of its two walks. The resource check performs 100 window open/close cycles and ten imports, reporting RSS/PSS and first/repeated frame timings. Source-only font/service fixtures and offscreen software rendering differ from a live desktop.

@@ -1,8 +1,8 @@
 // Calendar arithmetic and selections are checked directly, without a display or DMS session.
 import QtQuick
 import QtTest
-import "../ui/v2_0_0_dev_40/Calendar.js" as Calendar
-import "../ui/v2_0_0_dev_40/Presentation.js" as Dates
+import "../ui/v2_0_0_dev_41/Calendar.js" as Calendar
+import "../ui/v2_0_0_dev_41/Presentation.js" as Dates
 
 TestCase {
     name: "WellbeingCalendar"

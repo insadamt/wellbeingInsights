@@ -17,11 +17,11 @@ def check(fixture, pass_marker, timeout):
         (temp / "plugin").mkdir()
         for name in ("InsightsDaemon.qml", "Format.js"):
             shutil.copy2(root / name, temp / "plugin" / name)
-        (temp / "plugin/ui/v2_0_0_dev_40").mkdir(parents=True)
+        (temp / "plugin/ui/v2_0_0_dev_41").mkdir(parents=True)
         for name in ("TodayCache.js", "ScreenTime.js", "Comparison.js", "Presentation.js", "ActivityBatch.qml", "ActivitySource.qml", "ActivityTracker.qml", "HelperQueue.qml", "ScreenTimeSync.qml", "WindowHost.qml", "Preferences.qml", "KeyboardCollector.qml", "ScreenCollector.qml", "NetworkCollector.qml", "AiCollector.qml"):
-            shutil.copy2(root / "ui/v2_0_0_dev_40" / name, temp / "plugin/ui/v2_0_0_dev_40" / name)
-        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_40/InsightsWindow.qml")
-        (temp / "plugin/ui/v2_0_0_dev_40/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
+            shutil.copy2(root / "ui/v2_0_0_dev_41" / name, temp / "plugin/ui/v2_0_0_dev_41" / name)
+        shutil.copy2(root / "tests/fixtures/window_stub.qml", temp / "plugin/ui/v2_0_0_dev_41/InsightsWindow.qml")
+        (temp / "plugin/ui/v2_0_0_dev_41/CatalogCapture.qml").write_text('import QtQuick\nItem {property var controller;function refresh(){} function consume(result,token){}}')
         shutil.copytree(root / "helper", temp / "plugin/helper", ignore=shutil.ignore_patterns("__pycache__"))
         # Bridge checks never read the developer's agent logs.
         (temp / "plugin/helper/ai_import.py").write_text("print('{\"changed_files\": 0}', flush=True)\n")

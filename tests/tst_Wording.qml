@@ -1,15 +1,15 @@
 // Words the pages share: comparisons, source names, page order and measured units. Depends on QtTest only.
 import QtQuick
 import QtTest
-import "../ui/v2_0_0_dev_40/AiMeasures.js" as Measures
-import "../ui/v2_0_0_dev_40/Comparison.js" as Comparison
-import "../ui/v2_0_0_dev_40/IconContrast.js" as IconContrast
-import "../ui/v2_0_0_dev_40/Measure.js" as Measure
-import "../ui/v2_0_0_dev_40/NetworkFormatDecimal.js" as Bytes
-import "../ui/v2_0_0_dev_40/Pages.js" as Pages
-import "../ui/v2_0_0_dev_40/Sources.js" as Sources
-import "../ui/v2_0_0_dev_40/Status.js" as Status
-import "../ui/v2_0_0_dev_40/Traffic.js" as Traffic
+import "../ui/v2_0_0_dev_41/AiMeasures.js" as Measures
+import "../ui/v2_0_0_dev_41/Comparison.js" as Comparison
+import "../ui/v2_0_0_dev_41/IconContrast.js" as IconContrast
+import "../ui/v2_0_0_dev_41/Measure.js" as Measure
+import "../ui/v2_0_0_dev_41/NetworkFormatDecimal.js" as Bytes
+import "../ui/v2_0_0_dev_41/Pages.js" as Pages
+import "../ui/v2_0_0_dev_41/Sources.js" as Sources
+import "../ui/v2_0_0_dev_41/Status.js" as Status
+import "../ui/v2_0_0_dev_41/Traffic.js" as Traffic
 
 TestCase {
     name: "Wording"

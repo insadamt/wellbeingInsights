@@ -1,11 +1,11 @@
 // Chart logic: axis steps, bucket names, labels and drill-down, and mirrored coordinates. Depends on QtTest only.
 import QtQuick
 import QtTest
-import "../ui/v2_0_0_dev_40/BarMotion.js" as BarMotion
-import "../ui/v2_0_0_dev_40/Buckets.js" as Buckets
-import "../ui/v2_0_0_dev_40/Mirror.js" as Mirror
-import "../ui/v2_0_0_dev_40/Scale.js" as Scale
-import "../ui/v2_0_0_dev_40/Tone.js" as Tone
+import "../ui/v2_0_0_dev_41/BarMotion.js" as BarMotion
+import "../ui/v2_0_0_dev_41/Buckets.js" as Buckets
+import "../ui/v2_0_0_dev_41/Mirror.js" as Mirror
+import "../ui/v2_0_0_dev_41/Scale.js" as Scale
+import "../ui/v2_0_0_dev_41/Tone.js" as Tone
 
 TestCase {
     name: "Charts"

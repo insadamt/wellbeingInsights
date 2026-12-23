@@ -6,8 +6,8 @@ import Quickshell
 import qs.Common
 import qs.Services
 import "Format.js" as Format
-import "ui/v2_0_0_dev_40/TodayCache.js" as TodayCache
-import "ui/v2_0_0_dev_40" as UI
+import "ui/v2_0_0_dev_41/TodayCache.js" as TodayCache
+import "ui/v2_0_0_dev_41" as UI
 
 Item {
     id: root
