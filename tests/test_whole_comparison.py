@@ -1,8 +1,8 @@
 """Comparing a running period with all of the one before, as chosen in the settings, instead of with the same stretch of it.
 
 Why: a running total starts below a finished one, which is "not there yet" and not "less". Such changes are marked open, so
-the badge stays neutral until the total is passed; averages can fall at any time and are never marked. Finished periods and
-partly recorded ones keep their rules. Depends on temporary archives only.
+the badge stays neutral until the total is passed; averages can fall at any time and are never marked. Finished periods
+keep their rules. Depends on temporary archives only.
 """
 
 import datetime as dt
@@ -20,9 +20,9 @@ from store import connect, ingest
 DATE = dt.date.fromisoformat
 
 
-def basis_for(selection, today="2026-12-22", hourly=True, recorded_from=None):
+def basis_for(selection, today="2026-12-22", hourly=True):
     today = DATE(today)
-    return comparison_basis(*periods(selection, today, "2000-01-01"), today, 10, hourly, recorded_from, whole=True)
+    return comparison_basis(*periods(selection, today, "2000-01-01"), today, 10, hourly, whole=True)
 
 
 class Rules(unittest.TestCase):
@@ -39,11 +39,6 @@ class Rules(unittest.TestCase):
                                 ({"kind": "custom", "start": "2026-12-20", "end": "2026-12-22"}, "full")):
             basis = basis_for(selection)
             self.assertEqual((basis.mode, basis.whole, "whole" in basis.payload()), (mode, False, False))
-
-    def test_a_partly_recorded_period_still_gets_no_percentage(self):
-        basis = basis_for({"kind": "month", "anchor": "2026-12-22"}, recorded_from="2026-11-12")
-        self.assertEqual((basis.mode, str(basis.end)), ("uneven", "2026-11-30"))
-        self.assertTrue(basis.payload()["running"], "it is still called last month")
 
     def test_only_a_total_that_is_not_there_yet_is_open(self):
         self.assertEqual(marked({"seconds": -5, "percent": -50}, True), {"seconds": -5, "percent": -50, "open": True})

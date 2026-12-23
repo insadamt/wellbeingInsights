@@ -7,7 +7,7 @@
 - Every chart draws the period before behind its bars. Years end with a map of every day, longer periods with the usual hours of the week. Years are always monthly.
 - New setting **Show changes as**: every change badge in the app, on the dashboard and on DMS's overview reads as a percentage (45%) or as a multiplier (1.45×, 0.55×), instead of a mix of both.
 - New setting **Compare with**: a period that is still running is compared with the same stretch of the one before, or with all of it. Against a whole period, a total stays grey until it gets there.
-- Comparisons use green for less and red for more on every page, AI included. A period that is still running is compared with the same stretch of the one before; screen time too, from the day after the update. A period that was recorded only in part, or not at all, is named as such instead of showing a percentage.
+- Comparisons use green for less and red for more on every page, AI included. A period that is still running is compared with the same stretch of the one before; screen time too, from the day after the update. A period that was recorded only in part is compared with what was recorded; one without any record says "Not recorded".
 - Wi-Fi sessions that a restart or a short loss of signal had cut into pieces are shown as one session when the break is two minutes or less.
 - Forms and confirmations are side sheets that say what is missing. Dates are chosen in one click. Adding a bill repeats the last one from the day after it ended.
 - Tables sort by any column, keep figures aligned, and drop columns by importance in a narrow window. Models list their API cost.

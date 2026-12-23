@@ -89,10 +89,10 @@ ShellRoot {
             }],
             ["a week is compared with the one before", () => {
                 if (root.report?.period.kind !== "week" || root.report.filters.provider !== "") return false;
-                // One agent's logs begin in the middle of the week before, so the two weeks are named but not compared.
-                ui.equal(root.report.comparison_basis.mode, "uneven", "Comparison with a partly recorded week");
-                ui.expect(ui.shows("the week before, only partly recorded"), "The page does not say that the week before is incomplete");
-                ui.expect(!ui.named("digitalActivityChange", ui.named("aiMetric_responses"))?.visible, "A percentage against an incomplete week");
+                // One agent's logs begin in the middle of the week before; what there is of it is still compared.
+                ui.equal(root.report.comparison_basis.mode, "full", "Comparison with a partly recorded week");
+                ui.expect(ui.shows("the previous week"), "The page does not name the week before");
+                ui.expect(ui.named("digitalActivityChange", ui.named("aiMetric_responses"))?.visible, "No change against a partly recorded week");
                 root.view.select({kind: "all", anchor: daemon.currentDate});
             }],
             // ===== Agents and models =====

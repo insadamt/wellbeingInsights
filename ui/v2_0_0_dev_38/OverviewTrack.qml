@@ -30,7 +30,6 @@ T.AbstractButton {
     // Nothing now and nothing before is a fact, not a comparison.
     readonly property bool fair: Comparison.hasPercent(track.basis, period) && !(track.total === 0 && track.previous === 0)
     readonly property bool missing: shownValue === null || shownValue === undefined
-    readonly property bool uneven: !reading && Comparison.mode(track.basis, period) === "uneven"
     readonly property bool compared: Comparison.mode(track.basis, period) !== "none"
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
@@ -93,7 +92,6 @@ T.AbstractButton {
                 : root.reading || !root.fair ? root.formatValue(root.shownPast) + " " + root.ghostName.toLowerCase() : I18n.trFor("wellbeingInsights", "from %1").arg(root.formatValue(root.shownPast))
             font.features: ({tnum: 1})
         }
-        Caption { visible: past.known && root.uneven; width: parent.width; text: I18n.trFor("wellbeingInsights", "partly recorded") }
         Caption { visible: past.text !== "" && !past.known; width: parent.width; text: root.ghostName.toLowerCase() }
     }
     Bars {

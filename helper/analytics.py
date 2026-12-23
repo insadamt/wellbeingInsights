@@ -36,8 +36,7 @@ def context(db, payload):
     earliest = db.execute(f"SELECT MIN(date) FROM {coverage}").fetchone()[0]
     period = periods(payload, today, min(earliest, str(today)) if earliest else earliest)
     # Wellbeing keeps daily totals only, so pacing can cut whole days but never the current hour.
-    basis = comparison_basis(*period, today, current_hour(payload, today), hourly=False, recorded_from=earliest,
-                             whole=whole_before(payload))
+    basis = comparison_basis(*period, today, current_hour(payload, today), hourly=False, whole=whole_before(payload))
     return today, first_day, period, basis, earliest
 
 

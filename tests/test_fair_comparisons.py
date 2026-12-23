@@ -1,7 +1,7 @@
-"""When a comparison may carry a percentage: both windows recorded alike, or none is shown.
+"""What a period is compared with when the one before was recorded only in part, or when a day is still running.
 
-Why: a month recorded from its 12th day looks like growth against a full one, an agent's days before its first log
-look like zero use, and a running day looks low against a whole one. Every case here was found in real use.
+Why: whatever was recorded before is compared, also when it is only a part of the days; only a period without any record
+has no comparison. A running day looks low against a whole one. Every case here was found in real use.
 Depends on temporary archives only.
 """
 
@@ -13,32 +13,10 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
 from main import execute
-from pacing import comparison_basis
-from periods import periods
 from running_total import total_between
 from store import connect, ingest
 
 DATE = dt.date.fromisoformat
-
-
-class Coverage(unittest.TestCase):
-    def basis(self, recorded_from, first_record=None, **selection):
-        today = DATE("2026-12-22")
-        selection = {"kind": "month", "anchor": "2026-12-22", **selection}
-        return comparison_basis(*periods(selection, today, "2000-01-01"), today, 10, True, recorded_from, first_record)
-
-    def test_a_partly_recorded_period_is_uneven(self):
-        basis = self.basis("2026-11-12")
-        self.assertEqual((basis.mode, str(basis.since)), ("uneven", "2026-11-12"))
-        self.assertEqual(str(basis.end), "2026-11-22", "the window stays the same stretch of last month")
-        self.assertEqual(basis.payload()["since"], "2026-11-12")
-
-    def test_a_fully_recorded_or_unrecorded_period_is_not(self):
-        self.assertEqual(self.basis("2026-11-01").mode, "elapsed")
-        self.assertEqual(self.basis("2026-12-03").mode, "elapsed", "nothing recorded is nothing to compare, not half of it")
-
-    def test_one_of_two_sources_missing_makes_it_uneven(self):
-        self.assertEqual(self.basis("2026-12-08", first_record="2026-05-20").mode, "uneven")
 
 
 class Archive(unittest.TestCase):
@@ -54,6 +32,29 @@ class Archive(unittest.TestCase):
 
     def request(self, operation, **fields):
         return execute(self.db, {"operation": operation, "today": self.TODAY, "anchor": self.TODAY, "now_hour": 10, **fields})
+
+
+class PartlyRecorded(Archive):
+    """Records that begin in the middle of the period before are compared like any other."""
+
+    def setUp(self):
+        super().setUp()
+        ingest(self.db, {"today": self.TODAY, "now_minute": 600, "days": [
+            {"date": date, "active": active, "apps": {"editor": active}}
+            for date, active in (("2026-11-20", 1000), ("2026-11-28", 3000), (self.TODAY, 1500))]})
+
+    def test_the_recorded_days_are_compared(self):
+        for compare, mode, before, percent in (("point", "elapsed", 1000, 50), ("whole", "whole", 4000, -62.5)):
+            report = self.request("query", kind="month", compare=compare)
+            self.assertEqual((report["comparison_basis"]["mode"], report["previous"]["total"], report["total_delta"]["percent"]), (mode, before, percent))
+            self.assertEqual(report["apps"][0]["delta"]["percent"], percent)
+            track = self.request("overview_query", kind="month", compare=compare)["tracks"][0]
+            self.assertEqual((track["basis"]["mode"], track["previous"], track["delta"]["percent"]), (mode, before, percent))
+
+    def test_nothing_recorded_is_nothing_to_compare(self):
+        report = self.request("query", kind="month", anchor="2026-11-20")
+        self.assertEqual((report["comparison_basis"]["mode"], report["comparison"]["available"]), ("full", False))
+        self.assertIsNone(report["total_delta"]["percent"])
 
 
 class RunningDay(Archive):
@@ -103,14 +104,21 @@ class AgentCoverage(Archive):
                             (provider, provider + day, "file", provider + day, day, tokens))
         self.db.commit()
 
-    def test_two_agents_do_not_meet_one(self):
+    def test_two_agents_meet_the_one_before(self):
         report = self.request("ai_query", view="agents", kind="month")
-        self.assertEqual((report["comparison_basis"]["mode"], report["comparison_basis"]["since"]), ("uneven", "2026-12-08"))
+        self.assertEqual((report["comparison_basis"]["mode"], report["deltas"]["tokens"]["percent"]), ("elapsed", 850))
         self.assertEqual([agent["id"] for agent in report["agents"]], ["claude", "codex"], "the most used comes first")
         changes = {agent["id"]: agent["deltas"]["tokens"] for agent in report["agents"]}
         self.assertEqual(changes["codex"]["percent"], -50, "an agent recorded in both months keeps its own comparison")
         self.assertIsNone(changes["claude"], "one without earlier logs has none")
-        self.assertEqual(self.request("overview_query", kind="month")["tracks"][-1]["basis"]["mode"], "uneven")
+        track = self.request("overview_query", kind="month")["tracks"][-1]
+        self.assertEqual((track["basis"]["mode"], track["previous"], track["delta"]["percent"]), ("elapsed", 100, 850))
+
+    def test_an_agent_first_used_during_the_period_before_is_compared(self):
+        report = self.request("ai_query", view="overview", kind="month", anchor="2026-11-05")
+        codex = next(agent for agent in report["agents"] if agent["id"] == "codex")
+        self.assertEqual(codex["deltas"]["tokens"]["seconds"], 100 - 7)
+        self.assertEqual(report["models"][0]["delta_tokens"]["seconds"], 100 - 7)
 
     def test_days_before_an_agents_first_log_are_gaps(self):
         chart = self.request("ai_query", view="model", kind="month", provider="claude", model="unknown-model")["chart"]

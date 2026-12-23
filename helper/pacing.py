@@ -1,7 +1,6 @@
 """Comparison basis and seven-period trend windows shared by every report; depends on periods.py.
 
-A percentage is only fair between windows that were recorded alike. The basis therefore also says when the
-earlier window began before its source did ("uneven"), so the interface can show the figure without a percentage.
+An earlier window is compared with whatever was recorded in it, also when that is only a part of its days.
 A period that still runs meets the same stretch of the earlier one, or all of it when the request says so ("whole").
 """
 
@@ -20,8 +19,6 @@ class Basis(NamedTuple):
     start: dt.date | None
     end: dt.date | None
     until_hour: int | None
-    # First day everything in the comparison was recorded; set only when the earlier window starts before it.
-    since: dt.date | None = None
     # Whether the earlier window was cut short, so it is no longer a whole calendar period.
     cut: bool = False
     # Whether a period that still runs meets all of the earlier one.
@@ -32,7 +29,7 @@ class Basis(NamedTuple):
                    "prior_end": str(self.end) if self.end else None, "until_hour": self.until_hour}
         if self.whole:
             payload["whole"] = True
-        return {**payload, "since": str(self.since), "running": self.cut or self.whole} if self.since else payload
+        return payload
 
 
 def whole_before(request):
@@ -67,27 +64,11 @@ def current_hour(payload, today):
     return hour
 
 
-def comparison_basis(kind, start, end, prior_start, prior_end, today, now_hour, hourly, recorded_from=None, first_record=None,
-                     whole=False):
-    """Which previous window a period is compared with, so a partial period never meets a complete one.
+def comparison_basis(kind, start, end, prior_start, prior_end, today, now_hour, hourly, whole=False):
+    """The previous window cut at the point the current period has reached, or all of it when `whole` is chosen.
 
-    `recorded_from` is the first day on which everything the period adds up was recorded, `first_record` the first
-    day on which anything was; they differ when several agents or devices are added up. An earlier window that was
-    recorded only in part is "uneven"; one without any record keeps its mode and simply has nothing to compare.
+    A window without any record keeps its mode and simply has nothing to compare.
     """
-    basis = elapsed_window(kind, start, end, prior_start, prior_end, today, now_hour, hourly, whole)
-    whole, some = _date(recorded_from), _date(first_record or recorded_from)
-    if whole is None or basis.start is None or basis.start >= whole or some > basis.end:
-        return basis
-    return basis._replace(mode="uneven", since=whole)
-
-
-def _date(value):
-    return dt.date.fromisoformat(value) if isinstance(value, str) else value
-
-
-def elapsed_window(kind, start, end, prior_start, prior_end, today, now_hour, hourly, whole=False):
-    """The previous window cut at the point the current period has reached, or all of it when `whole` is chosen."""
     if prior_start is None:
         return Basis("none", None, None, None)
     if kind not in CALENDAR_KINDS or not start <= today <= end:

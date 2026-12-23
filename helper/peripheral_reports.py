@@ -16,8 +16,7 @@ def bounds(db, request, source, predicate, arguments):
     earliest = db.execute(f"SELECT MIN(date) FROM {source} WHERE {predicate}", arguments).fetchone()[0]
     today = parse_date(request["today"])
     kind, start, end, before, before_end = periods(request, today, earliest)
-    basis = comparison_basis(kind, start, end, before, before_end, today, current_hour(request, today), hourly=True, recorded_from=earliest,
-                             whole=whole_before(request))
+    basis = comparison_basis(kind, start, end, before, before_end, today, current_hour(request, today), hourly=True, whole=whole_before(request))
     return kind, start, end, basis, earliest, (before, before_end)
 
 

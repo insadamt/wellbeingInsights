@@ -230,16 +230,9 @@ def chart_patterns(db, base, period, today, earliest, now_hour, points, priced):
                                             (*params, str(start), str(end))), start, end) if kind == "year" else None}
 
 
-def recorded_since(db, provider, start, end):
-    """(first day anything here was recorded, first day all agents used in the period were).
-
-    Each agent's logs begin on their own day. A month with two agents is not comparable with one that knew only the
-    first, and one agent's days before its own first log are unknown, not empty.
-    """
-    first = {name: days["first_day"] for name, days in coverage(db).items() if days["first_day"] and provider in ("", name)}
-    used = {name for name in first if db.execute("SELECT 1 FROM ai_records WHERE provider=? AND day BETWEEN ? AND ? LIMIT 1",
-                                                 (name, str(start), str(end))).fetchone()}
-    return min(first.values(), default=None), max((day for name, day in first.items() if name in used), default=min(first.values(), default=None))
+def first_log(db, provider):
+    """First recorded day of one agent, or of any when none is named; the days before it are unknown, not empty."""
+    return min((days["first_day"] for name, days in coverage(db).items() if days["first_day"] and provider in ("", name)), default=None)
 
 
 def glance(db, request):
@@ -249,9 +242,7 @@ def glance(db, request):
     period = periods(request, today, earliest)
     kind, start, end, before, before_end = period
     now_hour = current_hour(request, today)
-    first, complete = recorded_since(db, "", start, min(end, today))
-    basis = comparison_basis(*period, today, now_hour, hourly=True, recorded_from=complete, first_record=first,
-                             whole=whole_before(request))
+    basis = comparison_basis(*period, today, now_hour, hourly=True, whole=whole_before(request))
     base = scope(db, {})
 
     def tokens(first, last, cut=""):
@@ -318,8 +309,8 @@ def coverage(db):
 
 
 def known_before(first_day, prior):
-    """Whether an agent was already recorded when the earlier window began; otherwise its change means nothing."""
-    return prior is not None and first_day is not None and first_day <= str(prior[0])
+    """Whether an agent was recorded at all by the end of the earlier window; otherwise there is nothing to compare."""
+    return prior is not None and first_day is not None and first_day <= str(prior[1])
 
 
 def agents(db, request, start, end, prior, whole):
@@ -421,11 +412,10 @@ def build(db, request):
     kind, start, end, _, _ = period
     finish = min(end, today)
     # One agent's chart starts with its own first log; days before it are gaps.
-    earliest, complete = recorded_since(db, request.get("provider", ""), start, finish)
+    earliest = first_log(db, request.get("provider", ""))
     # The page sends the hour as `hour`; `now_hour` is the shared name.
     now_hour = current_hour({"now_hour": request.get("now_hour", request.get("hour"))}, today)
-    basis = comparison_basis(*period, today, now_hour, hourly=True, recorded_from=complete, first_record=earliest,
-                             whole=whole_before(request))
+    basis = comparison_basis(*period, today, now_hour, hourly=True, whole=whole_before(request))
     # A previous window that ends before any imported history has no comparison.
     prior = ((basis.start, basis.end, hour_cut(basis, "day"))
              if basis.start and earliest and str(basis.end) >= earliest else None)

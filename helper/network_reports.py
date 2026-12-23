@@ -286,8 +286,8 @@ def build_report(db, request):
     kind, start, end, _, _ = period
     whole = whole_before(request)
     # Hourly traffic is cut at the current hour; per-connection traffic only per day.
-    hourly = comparison_basis(*period, today, current_hour(request, today), hourly=True, recorded_from=earliest, whole=whole)
-    daily = comparison_basis(*period, today, current_hour(request, today), hourly=False, recorded_from=earliest, whole=whole)
+    hourly = comparison_basis(*period, today, current_hour(request, today), hourly=True, whole=whole)
+    daily = comparison_basis(*period, today, current_hour(request, today), hourly=False, whole=whole)
     finish = min(end, today)
     live = runtime(db, request.get("include_live", True) is not False)
     result = {"view": view, "request_token": request.get("request_token"), "state": live["state"],

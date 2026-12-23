@@ -83,14 +83,13 @@ One period applies to every page: **Day**, **Week**, **Month**, **Year**, **All*
 
 With **Whole period**, a total that has not reached the earlier one yet is grey, because it is not less, only not there yet. It turns red once it passes. Averages keep their colour. Finished periods are compared whole with whole either way.
 
-A change only appears where both periods were recorded alike:
+Whatever was recorded in the period before is compared, also when that is only a part of its days:
 
 | Situation | What the page says |
 |---|---|
 | The period is still running, **Same point** | Compared with the same stretch of the one before: "by this time yesterday", "at this point last month" |
 | The period is still running, **Whole period** | Compared with all of the one before: "in all of yesterday", "in all of last month" |
 | Only whole days are known, **Same point** | Yesterday's full day, without a change |
-| The one before was recorded only in part, or one of several AI agents has no logs that far back | Its figure and "only partly recorded", without a change |
 | Nothing was recorded then | "Not recorded last month" |
 | All time | Nothing |
 
@@ -267,7 +266,7 @@ Offscreen, over 100 openings and ten imports, the window shows complete data 64 
 - [ ] Shrink the window to its smallest size, switch to a light theme, and turn on reduced motion. No page name is cut off, header actions keep their icon and explain themselves on hover, and nothing moves with reduced motion.
 - [ ] Set **Settings → Appearance → Compare with** to **Whole period**. Day, week, month and year name all of the period before on every page, the dashboard and DMS's overview; changes are grey below its total, red above it, and averages stay green or red. A finished period reads the same with both choices.
 - [ ] On the day after installing, check that today's screen time is compared "by this time yesterday" on Overview, Screen time and the dashboard, with the same figure on all of them. On the first day it names yesterday's full day.
-- [ ] Open a month whose predecessor was only partly recorded. It says so and shows no change; a month without any predecessor says "Not recorded".
+- [ ] Open a month whose predecessor was only partly recorded. It shows a change against the recorded days; a month without any predecessor says "Not recorded".
 - [ ] Add the new tiles in dashboard edit mode; your earlier arrangement is unchanged.
 - [ ] Minimise and restore keeps the view; closing releases the interface.
 - [ ] Names/icons survive uninstalling after capture; new source IDs remain separate until approved.

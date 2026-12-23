@@ -23,7 +23,7 @@ TestCase {
         compare(Comparison.phrase(tr, {mode: "none"}, "all", "3h"), "");
         compare(Comparison.phrase(tr, {mode: "whole"}, "week", "55h"), "vs 55h in all of last week");
         compare(Comparison.phrase(tr, {mode: "whole"}, "month", ""), "Not recorded last month");
-        verify(Comparison.hasPercent({mode: "whole"}, "day") && !Comparison.hasPercent({mode: "uneven", whole: true}, "month"));
+        verify(Comparison.hasPercent({mode: "whole"}, "day"));
         verify(!Comparison.hasPercent({mode: "full_partial"}, "day"), "part of a day has no fair percentage of a whole one");
     }
     function test_an_unrecorded_past_is_named_not_compared() {
@@ -32,9 +32,6 @@ TestCase {
         compare(Comparison.phrase(tr, {mode: "elapsed"}, "month", ""), "Not recorded last month");
         compare(Comparison.phrase(tr, {mode: "full"}, "month", ""), "Not recorded the month before");
         compare(Comparison.phrase(tr, {mode: "full"}, "custom", ""), "Not recorded the period before");
-        compare(Comparison.phrase(tr, {mode: "uneven", running: true}, "month", "94h"), "94h last month, only partly recorded");
-        compare(Comparison.phrase(tr, {mode: "uneven", running: false}, "week", "94h"), "94h the week before, only partly recorded");
-        verify(!Comparison.hasPercent({mode: "uneven"}, "month"));
     }
     function test_traffic_reads_in_words() {
         const one = Number(8.2).toLocaleString(Qt.locale(), "f", 1);

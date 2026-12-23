@@ -23,14 +23,12 @@ function before(tr, running, period) {
 }
 
 // One sentence naming what the number is compared with, e.g. "vs 1,240 by this time yesterday". An earlier period
-// without records, or recorded only in part, says so: a blank would read as "no change".
+// without records says so: a blank would read as "no change".
 function phrase(tr, basis, period, previousText) {
     if (!basis) return "";
     const kind = mode(basis, period);
     if (kind === "none") return "";
-    const earlier = before(tr, kind === "uneven" ? basis.running : kind !== "full", period);
-    if (!previousText) return tr("Not recorded %1").arg(earlier);
-    if (kind === "uneven") return tr("%1 %2, only partly recorded").arg(previousText).arg(earlier);
+    if (!previousText) return tr("Not recorded %1").arg(before(tr, kind !== "full", period));
     if (kind === "full_partial") return tr("Yesterday, full day: %1").arg(previousText);
     if (kind === "elapsed") {
         const elapsed = {day: tr("vs %1 by this time yesterday"), week: tr("vs %1 at this point last week"),
