@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Templates as T
 import qs.Common
 import qs.DCommon.Widgets
-import "Comparison.js" as Comparison
 import "Ink.js" as Ink
 
 Column {
@@ -20,11 +19,12 @@ Column {
     property real rowHeight: Theme.fontSizeMedium * 2.5
     // Wide enough for its longest value, so "130h 22m" is never cut.
     property real valueWidth: Theme.fontSizeMedium * Math.max(4.6, Math.min(7, Math.max(0, ...rows.map(row => String(row.value ?? "").length)) * 0.68))
-    readonly property real changeWidth: showsChange ? Theme.fontSizeMedium * Comparison.CHANGE_ROOM : 0
+    readonly property real changeWidth: showsChange ? Theme.fontSizeMedium * room.of(rows.map(row => row.delta)) : 0
     readonly property real nameWidth: Theme.fontSizeMedium * Math.max(6.5, Math.min(11, Math.max(0, ...rows.map(row => String(row.label ?? "").length)) * 0.52))
     // The bar takes what the longest name can spare; a list too narrow for both keeps the name.
     readonly property real barWidth: Math.min(width * 0.28, width - valueWidth - changeWidth - Theme.iconSizeMedium - nameWidth - Theme.spacingM * 2)
     signal opened(var row)
+    ChangeRoom { id: room }
 
     Repeater {
         // A count keeps the delegates between reports, so bars and figures move instead of blinking.

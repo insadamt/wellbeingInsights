@@ -8,6 +8,7 @@ import qs.Common
 import qs.DCommon.Common
 import "Plugin" as Plugin
 import "Plugin/ui/v2_0_0_dev_40/AiFormat.js" as Ai
+import "Plugin/ui/v2_0_0_dev_40/AiMeasures.js" as Measures
 
 ShellRoot {
     id: root
@@ -63,7 +64,8 @@ ShellRoot {
                 ui.equal(totals.tokens.total, root.expected.tokens, "Tokens");
                 ui.equal([totals.cost.low_micros, totals.cost.high_micros, totals.cost.unpriced], [root.expected.cost.low_micros, root.expected.cost.high_micros, root.expected.cost.unpriced], "Cost");
                 ui.equal(ui.named("aiMetric_responses").value, Ai.count(totals.responses), "Shown responses");
-                ui.expect(ui.named("aiMetric_cost").value.startsWith("≥"), "A partly priced cost is not a lower bound");
+                ui.equal(ui.named("aiMetric_cost").value, Measures.cost(totals.cost), "Shown cost");
+                ui.expect(!/[<>≤≥]/.test(ui.named("aiMetric_cost").value), "A partly priced cost carries a sign");
                 ui.equal(ui.all("digitalActivityChange", ui.named("aiOverview")).length, 0, "Comparisons over all time");
                 ui.equal(ui.all("aiAgentRow").length, 2, "Agents");
             }],

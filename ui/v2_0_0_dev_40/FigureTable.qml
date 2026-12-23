@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import "Comparison.js" as Comparison
 import "Ink.js" as Ink
 
 Grid {
@@ -15,6 +14,8 @@ Grid {
     readonly property real cellWidth: (width - (columns - 1) * columnSpacing) / columns
     columns: width >= Theme.fontSizeMedium * 40 ? widest : 1
     columnSpacing: Theme.spacingXL * 2
+    readonly property real changeRoom: fair ? room.of(figures.map(figure => figure.delta)) : 0
+    ChangeRoom { id: room }
     Repeater {
         model: root.figures.length
         Item {
@@ -44,7 +45,7 @@ Grid {
                 id: change
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: root.fair ? Theme.fontSizeMedium * Comparison.CHANGE_ROOM : 0
+                width: Theme.fontSizeMedium * root.changeRoom
                 height: mark.height
                 Change { id: mark; anchors.right: parent.right; visible: known && root.fair; delta: line.figure.delta ?? null; exact: line.figure.exact ?? "" }
             }

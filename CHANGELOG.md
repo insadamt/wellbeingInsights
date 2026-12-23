@@ -6,6 +6,7 @@
 - New **Overview**: screen time, key presses, clicks, network data and AI tokens on one time axis, read together at any hour, day or month.
 - Every chart draws the period before behind its bars. Years end with a map of every day, longer periods with the usual hours of the week. Years are always monthly.
 - New setting **Show changes as**: every change badge in the app, on the dashboard and on DMS's overview reads as a percentage (45%) or as a multiplier (1.45×, 0.55×), instead of a mix of both.
+- Figures are written out in full: a change of 1,250× or 124,900%, a share of 0.03% and a cost of $0.004, without ">", "<" or "≥" in front. API costs always show their full range, and the note beside them says what is not priced.
 - New setting **Compare with**: a period that is still running is compared with the same stretch of the one before, or with all of it. Against a whole period, a total stays grey until it gets there.
 - Comparisons use green for less and red for more on every page, AI included. A period that is still running is compared with the same stretch of the one before; screen time too, from the day after the update. A period that was recorded only in part is compared with what was recorded; one without any record says "Not recorded".
 - Wi-Fi sessions that a restart or a short loss of signal had cut into pieces are shown as one session when the break is two minutes or less.
@@ -39,7 +40,7 @@
 - Added AI Activity for Codex and Claude Code on this device: sessions, prompts, responses, tokens and models by period, agent and account, read from the agents' local logs without changing them. Reconstructed history and unreported values are marked; prompts and replies are never stored.
 - Added manual AI accounts with dated activity periods and bills. Unassigned activity stays unassigned, and deleting an account keeps its usage.
 - Archive schema 12 and version-12 backups add AI Activity; version-11 and older backups remain accepted and keep existing AI Activity on restore.
-- Added an estimated API cost in USD beside total tokens in AI Overview and model detail: what the counted tokens would cost at the standard pay-as-you-go API rates published on 2026-12-22, not a bill or subscription spend. Unknown models, unpriced prompt sizes and unreported token types are shown as not priced or as a lower bound, never as zero.
+- Added an estimated API cost in USD beside total tokens in AI Overview and model detail: what the counted tokens would cost at the standard pay-as-you-go API rates published on 2026-12-22, not a bill or subscription spend. Unknown models, unpriced prompt sizes and unreported token types are named as not priced beside the estimate, never shown as zero.
 - Bills can start from an editable USD list price for ChatGPT Plus/Pro and Claude Pro/Max/Ultra plans of the account's agents, and can record optional 20% VAT (added to a plan price, or included in a receipt amount). Saved bills keep their exact values.
 - Archive schema 13 and version-13 backups add the bill's plan preset and VAT to `ai_bills`; version-12 backups remain accepted and their bills restore with no VAT recorded.
 

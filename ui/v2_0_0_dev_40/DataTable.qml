@@ -30,11 +30,14 @@ Column {
     signal rowClicked(var row)
     signal actionClicked(var row)
     readonly property real unit: Theme.fontSizeMedium
+    ChangeRoom { id: changes }
     readonly property bool hasActions: rows.some(row => !!row.action)
     readonly property real trailing: hasActions ? Theme.buttonHeightXS + Theme.spacingXS : opens ? Theme.iconSizeSmall + Theme.spacingXS : 0
     readonly property real gutter: Theme.spacingL
     // What the names need, in text sizes: the least important column leaves before a usual name is cut. Very long names give way.
     readonly property real nameRoom: Math.max(9, Math.min(11.5, Math.max(0, ...rows.map(row => String(row.cells[0]?.text ?? row.cells[0] ?? "").length)) * 0.52 + 2.6)) + (rows.some(row => !!row.note) ? 2 : 0)
+    // Width of each column in text sizes; one with changes grows with its longest figure.
+    readonly property var spans: columns.map((column, index) => rows.some(row => row.cells[index]?.delta !== undefined) ? changes.of(rows.map(row => row.cells[index]?.delta), column.width) : column.width ?? 6)
     readonly property var shown: {
         const keep = columns.map((column, index) => index === 0);
         let room = width - unit * nameRoom - trailing;
@@ -42,7 +45,7 @@ Column {
         const silent = index => rows.length > 0 && rows.every(row => row.cells[index] !== null && typeof row.cells[index] === "object" && row.cells[index].delta === null);
         for (const index of columns.map((column, index) => index).slice(1).sort((a, b) => (columns[a].priority ?? 0) - (columns[b].priority ?? 0))) {
             if (silent(index)) continue;
-            const need = (columns[index].width ?? 6) * unit + gutter;
+            const need = spans[index] * unit + gutter;
             if (need > room) break;
             room -= need;
             keep[index] = true;
@@ -81,7 +84,7 @@ Column {
         readonly property string text: plain ? content ?? "" : compares ? "—" : content.text ?? ""
         readonly property bool wordy: root.columns[column]?.align === "left"
         visible: root.shown[column] ?? false
-        width: visible ? (root.columns[column].width ?? 6) * root.unit + root.gutter : 0
+        width: visible ? root.spans[column] * root.unit + root.gutter : 0
         height: parent?.height ?? 0
         StyledText {
             visible: !cell.compares || !difference.visible
@@ -133,7 +136,7 @@ Column {
             height: parent.height
             Repeater {
                 model: Math.max(0, root.columns.length - 1)
-                Head { required property int index; column: index + 1; visible: root.shown[column] ?? false; width: visible ? (root.columns[column].width ?? 6) * root.unit + root.gutter : 0 }
+                Head { required property int index; column: index + 1; visible: root.shown[column] ?? false; width: visible ? root.spans[column] * root.unit + root.gutter : 0 }
             }
         }
         Head { column: 0; anchors.left: parent.left; width: root.unit * 8 }

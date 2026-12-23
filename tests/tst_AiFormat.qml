@@ -1,5 +1,5 @@
 // AI Activity formatting: missing values stay distinct from zero, form input parses exactly, chart gaps survive,
-// API cost keeps ranges and lower bounds, and bill VAT matches helper/ai_plans.py.
+// API cost keeps ranges and small amounts, and bill VAT matches helper/ai_plans.py.
 import QtQuick
 import QtTest
 import "../ui/v2_0_0_dev_40/AiFormat.js" as Ai
@@ -49,15 +49,18 @@ TestCase {
         verify(!Ai.validDate(""));
     }
 
-    function test_api_cost_keeps_zero_ranges_and_lower_bounds() {
+    function test_api_cost_keeps_zero_and_ranges_and_has_no_sign() {
         const money = cents => "$" + (cents / 100).toLocaleString(Qt.locale(), "f", 2);
         compare(Ai.apiCost(null), "");
         compare(Ai.apiCost({low_micros: null, high_micros: null, complete: false}), "", "nothing priced is not zero");
         compare(Ai.apiCost({low_micros: 0, high_micros: 0, complete: true}), money(0));
-        compare(Ai.apiCost({low_micros: 4999, high_micros: 4999, complete: true}), "< $0.01");
+        const small = (value, digits) => "$" + value.toLocaleString(Qt.locale(), "f", digits);
+        compare([4, 4999, 9400, 9600, 10000].map(Ai.usd), [small(0.000004, 6), small(0.005, 3), small(0.009, 3), money(1), money(1)], "less than a cent keeps its first digit");
+        compare(Ai.apiCost({low_micros: 1200, high_micros: 3800, complete: true}), small(0.001, 3) + "–" + small(0.004, 3));
         compare(Ai.apiCost({low_micros: 12345000, high_micros: 12349999, complete: true}), money(1235), "same cents: one value");
         compare(Ai.apiCost({low_micros: 21000000, high_micros: 25500000, complete: true}), money(2100) + "–" + money(2550));
-        compare(Ai.apiCost({low_micros: 21000000, high_micros: 25500000, complete: false}), "≥ " + money(2100));
+        compare(Ai.apiCost({low_micros: 21000000, high_micros: 25500000, complete: false}), money(2100) + "–" + money(2550), "an incomplete estimate shows its range too");
+        compare(Ai.apiCost({low_micros: 12340000, high_micros: 12340000, complete: false}), money(1234));
         compare(Ai.usdCents(5000), 1, "half a cent rounds up once");
     }
 
@@ -104,16 +107,16 @@ TestCase {
         verify(Ai.rangeLabel("2026-12-20", "2027-01-19", "").split("2026").length === 2);
     }
 
-    function test_cost_cells_stay_short_and_keep_bounds() {
+    function test_cost_cells_stay_short() {
         compare(Ai.costCell(null), "—");
         compare(Ai.costCell({low_micros: null, high_micros: null, complete: false}), "—", "nothing priced is not zero");
         compare(Ai.costCell({low_micros: 1979770000, high_micros: 2475100000, complete: true}), "$" + Number(1980).toLocaleString(Qt.locale(), "f", 0) + "–" + Number(2475).toLocaleString(Qt.locale(), "f", 0));
-        verify(Ai.costCell({low_micros: 56230000, high_micros: 60000000, complete: false}).startsWith("≥ $56"));
+        compare(Ai.costCell({low_micros: 12340000, high_micros: 12340000, complete: false}), Ai.usd(12340000), "what is not priced is in the note, not in a sign");
         compare(Ai.costCell({low_micros: 360000, high_micros: 360000, complete: true}), Ai.usd(360000));
     }
 
     function test_a_tiny_share_is_not_zero() {
-        verify(Ai.percent(0.0001).startsWith("< "));
-        compare(Ai.percent(0), "0%");
+        const share = (value, digits) => value.toLocaleString(Qt.locale(), "f", digits) + "%";
+        compare([0, 0.0000032, 0.0003, 0.00096, 0.0123, 0.0996, 0.47, 1].map(Ai.percent), ["0%", share(0.0003, 4), share(0.03, 2), share(0.1, 1), share(1.2, 1), share(10, 1), "47%", "100%"]);
     }
 }

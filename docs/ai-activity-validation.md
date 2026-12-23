@@ -139,14 +139,14 @@ Two defects were found and fixed while reaching parity:
 | Claude cache-write lifetime (5 minutes or 1 hour) is not logged | Range from the 5-minute (1.25×) to the 1-hour (2×) write rate |
 | GPT-5.6 and later cache writes (30 minutes by default, 12 hours on request) | Range from the 30-minute to the 12-hour write rate |
 | Models before GPT-5.6 have no cache-write price | Written tokens are billed as input, which Codex already reports |
-| Codex does not report cache writes for a model that charges for them | Priced without writes and marked as a lower bound (≥) |
+| Codex does not report cache writes for a model that charges for them | Priced without writes; the note beside the cost says how many responses that is |
 | A token count is missing | Known counts are priced; the response is a lower bound |
 | OpenAI long context (prompt over 272K) and Claude Haiku 5.5 (prompt over 100,000) | The higher tier, using input + cache reads + cache writes as the prompt size |
 | A calculated Codex response may merge several requests | When it crosses a threshold, a range from the short to the long tier |
 | Prompt over 200K on a Claude model with a 200K window and no higher published rate | Not priced |
 | Batch, Flex, priority/fast mode, regional or data-residency, US-only inference, cloud partners | Never applied: the logs do not identify them, so standard rates are used |
 
-The result lists priced, partial and not-priced responses, the share of tokens not priced and up to five unpriced models. No responses is a true $0.00. A period that only has unpriced models shows **Not available**, never zero. Costs are summed exactly in 1e-12 USD and rounded once to micro-dollars, then to cents for display; a positive cost under half a cent shows as "< $0.01".
+The result lists priced, partial and not-priced responses, the share of tokens not priced and up to five unpriced models. No responses is a true $0.00. A period that only has unpriced models shows **Not available**, never zero. Costs are summed exactly in 1e-12 USD and rounded once to micro-dollars, then to cents for display; a cost under one cent keeps its first digit, such as "$0.004".
 
 **Bill presets and VAT.** Presets are USD web list prices checked on 2026-12-08: ChatGPT Plus $20/month (<https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus>); ChatGPT Pro 100, 200 and 500 at $100, $200 and $500/month (<https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers>); Claude Pro $20/month or $200/year billed upfront, Max $100/month and Ultra $200/month (<https://claude.com/pricing?currency=USD>). Ultra was formerly Max 20x (<https://support.claude.com/en/articles/17728952-what-is-the-ultra-plan>); the picker shows that name, but existing bills are never renamed. A preset fills an editable amount and USD; it fills the plan name only when the name is empty or came from another preset. Presets are not local, app-store or tax-inclusive prices, nor tax advice.
 

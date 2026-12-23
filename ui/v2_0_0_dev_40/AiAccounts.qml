@@ -5,6 +5,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import "AiFormat.js" as Ai
+import "AiMeasures.js" as Measures
 
 Column {
     id: root
@@ -86,7 +87,7 @@ Column {
             width: parent.width
             period: "all"
             label: root.tr("API cost of all use")
-            value: Ai.apiCost(root.account?.usage?.cost) || "—"
+            value: Measures.cost(root.account?.usage?.cost)
             number: root.account?.usage?.cost?.low_micros ?? 0
             comparison: root.share === null ? "" : root.share >= 2 ? root.times(root.share) + " " + root.weighedAgainst(root.account) : root.tr("%1 of %2").arg(root.times(root.share)).arg(root.weighedAgainst(root.account))
             stats: [

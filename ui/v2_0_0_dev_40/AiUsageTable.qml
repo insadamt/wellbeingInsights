@@ -1,5 +1,5 @@
-// Tokens by type: count, share, published rate (for one model) and estimated API cost, with a total. Why a cost is a
-// bound or a range, and what older logs did not report, sits behind one icon. Unreported tokens never read as zero.
+// Tokens by type: count, share, published rate (for one model) and estimated API cost, with a total. What a cost
+// leaves out, why it is a range, and what older logs did not report, sits behind one icon. Unreported tokens never read as zero.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common

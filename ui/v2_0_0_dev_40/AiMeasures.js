@@ -9,7 +9,7 @@ function amount(current, id) { return id === "tokens" ? current?.tokens?.total ?
 function cost(value) { const text = Ai.apiCost(value); return text.length > 12 ? Ai.costCell(value) : text || "—"; }
 function text(current, id) { return id === "cost" ? cost(current?.cost) : id === "tokens" ? Ai.tokens(current?.tokens?.total) : Ai.count(current?.[id]); }
 function exact(delta, id) { return id === "cost" ? Ai.costChange(delta) : Ai.change(delta, id === "tokens"); }
-// Why an estimate is a bound or a range, one reason a line; empty when there is no estimate.
+// What an estimate leaves out and why it is a range, one reason a line; empty when there is no estimate.
 function costNotes(tr, cost, rates) {
     if (!cost) return [];
     const lines = [tr("What this would cost at pay-as-you-go API rates of %1. Not a bill.").arg(Ai.dateLabel(cost.snapshot ?? ""))];

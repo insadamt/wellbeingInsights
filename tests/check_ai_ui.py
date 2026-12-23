@@ -85,7 +85,7 @@ def main():
                                                     "Cannot assign", "Unable to assign", "Unexpected token", "Recursive rearrange"))]
         if result.returncode or "AI_UI_PASS" not in log or errors:
             raise RuntimeError(f"AI UI check exited {result.returncode}\n{log[-10000:]}")
-        print("PASS: empty device, import while open, totals and lower-bound cost, chart measures, agent filter, weekly comparison,"
+        print("PASS: empty device, import while open, totals and partly priced cost, chart measures, agent filter, weekly comparison,"
               " agents and log status, models with published rates, accounts, assigned days, refused overlap, plan bills with VAT,"
               " unchanged re-save, renewal, deletion that keeps the use")
         print("Expected:", json.dumps(json.loads(expected)))

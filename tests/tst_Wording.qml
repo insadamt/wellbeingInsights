@@ -57,7 +57,7 @@ TestCase {
     function test_a_change_reads_as_a_percentage() {
         const locale = Qt.locale("en_US"), size = percent => Comparison.changeSize({percent: percent}, locale, "percent");
         compare([size(41.6), size(-4.25), size(9.96), size(-100), size(463.4), size(1240)], ["42%", "4.3%", "10%", "100%", "463%", "1,240%"]);
-        compare([size(9999), size(94100)], ["9,999%", "> 9,999%"], "past this the earlier figure was next to nothing");
+        compare([size(9999), size(124900), size(35999900)], ["9,999%", "124,900%", "35,999,900%"], "a large change is written out");
         compare(Comparison.changeSize({percent: 41.6}, locale), "42%", "a percentage unless something else was chosen");
         compare([size(null), Comparison.changeSize(null, locale, "percent")], ["", ""]);
         compare([Comparison.unchanged({percent: 0.04}, "percent"), Comparison.unchanged({percent: -0.05}, "percent")], [true, false]);
@@ -65,8 +65,9 @@ TestCase {
     function test_a_change_reads_as_a_multiplier() {
         const locale = Qt.locale("en_US"), size = percent => Comparison.changeSize({percent: percent}, locale, "multiple");
         compare([size(8), size(45), size(99.4), size(99.6), size(463.4), size(894), size(896), size(1240)], ["1.08×", "1.45×", "1.99×", "2.0×", "5.6×", "9.9×", "10×", "13×"]);
-        compare([size(-20), size(-45), size(-99.5), size(-99.6), size(-100)], ["0.80×", "0.55×", "0.01×", "< 0.01×", "0×"], "what is left of the earlier figure");
-        compare([size(9800), size(94100)], ["99×", "> 99×"]);
+        compare([size(-20), size(-45), size(-99.5), size(-99.6), size(-100)], ["0.80×", "0.55×", "0.005×", "0.004×", "0×"], "what is left of the earlier figure");
+        compare([size(-98.9), size(-99.04), size(-99.995)], ["0.01×", "0.01×", "0.00005×"], "a small one keeps its first digit");
+        compare([size(9800), size(124900), size(35999900)], ["99×", "1,250×", "360,000×"], "a large change is written out");
         compare(size(null), "");
         compare([Comparison.unchanged({percent: 0.4}, "multiple"), Comparison.unchanged({percent: -0.5}, "multiple")], [true, false], "nothing reads 1.00×");
         compare(Comparison.changeSize({percent: 45}, Qt.locale("de_DE"), "multiple"), "1,45×");

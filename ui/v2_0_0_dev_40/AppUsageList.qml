@@ -37,7 +37,7 @@ DListView {
     readonly property var buckets: period === "day" ? [] : Dates.chartBuckets(report)
     readonly property var trend: (report?.trend ?? []).map(entry => ({start: entry.start, end: entry.end, observed: entry.observed, value: entry.values?.[metric] ?? entry.values?.total ?? 0}))
     readonly property var columnWidths: ({
-        value: Theme.fontSizeMedium * 5, share: Theme.fontSizeMedium * 3.6, change: Theme.fontSizeMedium * Comparison.CHANGE_ROOM,
+        value: Theme.fontSizeMedium * 5, share: Theme.fontSizeMedium * 3.6, change: Theme.fontSizeMedium * room.of(cache.loaded.map(app => app.delta)),
         bar: width * 0.26, showsBar: width > Theme.fontSizeMedium * 40, showsChange: fair && !runningDay && width > Theme.fontSizeMedium * 28
     })
     signal appRequested(string appId)
@@ -57,6 +57,7 @@ DListView {
     reuseItems: true
     fadeInitialRows: false
     onLiveChanged: if (!live) { stopMomentum(); savedY = contentY; }
+    ChangeRoom { id: room }
     AppPageCache { id: cache; currentOnly: true; reportFiltered: true; controller: root.controller; selection: root.selection; report: root.report; live: root.live; search: root.searchText }
 
     header: Column {

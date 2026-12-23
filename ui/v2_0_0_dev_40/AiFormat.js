@@ -1,6 +1,7 @@
 // Formats AI Activity counts, token totals, estimated API cost, bill VAT and readable dates; missing
 // or unreported values stay distinct from zero. Date keys are local YYYY-MM-DD strings.
 .pragma library
+.import "Comparison.js" as Comparison
 
 const AGENTS = {codex: "Codex", claude: "Claude Code"};
 const AGENT_ICONS = {codex: "terminal", claude: "smart_toy"};
@@ -64,9 +65,10 @@ function measure(value, metric) {
     return metric === "tokens" ? tokens(value) : count(value);
 }
 
+// A small share keeps its first digit ("0.03%"), so it never reads as zero.
 function percent(fraction) {
-    if (fraction > 0 && fraction < 0.0005) return "< " + (0.1).toLocaleString(Qt.locale(), "f", 1) + "%";
-    return (fraction * 100).toLocaleString(Qt.locale(), "f", fraction > 0 && fraction < 0.1 ? 1 : 0) + "%";
+    const share = fraction * 100;
+    return share.toLocaleString(Qt.locale(), "f", share <= 0 || share >= 10 ? 0 : Math.max(1, Comparison.decimals(share))) + "%";
 }
 
 // "$24.00" beside the dollar estimates; other currencies keep their code, which is never ambiguous.
@@ -78,19 +80,18 @@ function money(cents, currency) {
 // Whole US cents from micro-dollars, rounded half up once for display.
 function usdCents(micros) { return Math.floor((micros + 5000) / 10000); }
 
+// Dollars and cents; less than a cent keeps its first digit instead ("$0.004").
 function usd(micros) {
-    const cents = usdCents(micros);
-    if (micros > 0 && cents === 0) return "< $0.01";
-    return "$" + (cents / 100).toLocaleString(Qt.locale(), "f", 2);
+    if (micros > 0 && micros < 10000) return "$" + (micros / 1e6).toLocaleString(Qt.locale(), "f", Math.max(2, Comparison.decimals(micros / 1e6)));
+    return "$" + (usdCents(micros) / 100).toLocaleString(Qt.locale(), "f", 2);
 }
 
-// Estimated API cost: a true zero, a value, a low–high range, a lower bound ("≥") when some
-// responses could not be fully priced, or "" when nothing could be priced.
+// Estimated API cost: a true zero, a value, a low–high range, or "" when nothing could be priced. What could not be
+// priced is named by the note beside the figure (AiMeasures.costNotes), never by a sign in front of it.
 function apiCost(cost) {
     if (!cost || cost.low_micros === null || cost.low_micros === undefined) return "";
-    const low = usd(cost.low_micros);
-    if (!cost.complete) return "≥ " + low;
-    return usdCents(cost.low_micros) === usdCents(cost.high_micros) ? low : low + "–" + usd(cost.high_micros);
+    const low = usd(cost.low_micros), high = usd(cost.high_micros);
+    return low === high ? low : low + "–" + high;
 }
 
 // The same estimate for a table cell: whole dollars from $100 up, so a range fits its column.
@@ -98,7 +99,7 @@ function costCell(cost) {
     if (!cost || cost.low_micros === null || cost.low_micros === undefined) return "—";
     const short = micros => micros >= 1e8 ? "$" + Math.round(micros / 1e6).toLocaleString(Qt.locale(), "f", 0) : usd(micros);
     const low = short(cost.low_micros), high = short(cost.high_micros);
-    return !cost.complete ? "≥ " + low : low === high ? low : low + "–" + high.slice(1);
+    return low === high ? low : low + "–" + high.slice(1);
 }
 
 // Published rate in USD per million tokens, from micro-dollars: $15, $0.30, $0.0625.

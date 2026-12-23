@@ -79,6 +79,7 @@ Item {
         else if (report && live) requestPage(0);
     }
     readonly property var liveRows: report?.today_apps ? localRows() : null
+    readonly property var loaded: liveRows ?? [].concat(...Object.values(pages))
     function localRows() {
         const terms = searchKey ? searchKey.split(" ") : [];
         const rows = (report?.today_apps ?? []).filter(app => (!currentOnly || app.seconds > 0)

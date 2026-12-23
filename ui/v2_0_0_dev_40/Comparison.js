@@ -95,25 +95,25 @@ const COMPARED_WITH = ["point", "whole"];
 
 // "percent" says how much more or less there is (45%), "multiple" how many times as much (1.45×, 0.55×).
 const CHANGE_STYLES = ["percent", "multiple"];
-// Text sizes that hold the longest of either style with its arrow.
+// Text sizes that hold a usual figure of either style with its arrow; ChangeRoom.qml widens a column for longer ones.
 const CHANGE_ROOM = 5;
 
 // Too small to be seen in the chosen style, where it would read 0.0% or 1.00×.
 function unchanged(delta, style) { return Math.abs(delta.percent) < (style === "multiple" ? 0.5 : 0.05); }
 
-// The arrow beside it already says which way. Past the largest figure of a style the earlier one was next to nothing, so a
-// longer number would say no more.
+// Decimals that reach the first digit of a value below one: 0.03 needs two, 0.004 three.
+function decimals(value) { return Math.max(0, -Number(value.toExponential(0).split("e")[1])); }
+
+// The arrow beside it already says which way. The figure is always written out, however large or small it is.
 function changeSize(delta, locale, style) {
     if (delta?.percent === null || delta?.percent === undefined) return "";
     const number = (value, digits) => Number(value).toLocaleString(locale, "f", digits);
     if (style === "multiple") {
         const times = 1 + delta.percent / 100;
-        if (times > 99) return "> " + number(99, 0) + "×";
-        if (times > 0 && times < 0.005) return "< " + number(0.01, 2) + "×";
-        return number(times, times === 0 || times >= 9.95 ? 0 : times < 1.995 ? 2 : 1) + "×";
+        return number(times, times === 0 || times >= 9.95 ? 0 : times >= 1.995 ? 1 : times >= 0.01 ? 2 : decimals(times)) + "×";
     }
     const size = Math.abs(delta.percent);
-    return size > 9999 ? "> " + number(9999, 0) + "%" : number(size, size >= 9.95 ? 0 : 1) + "%";
+    return number(size, size >= 9.95 ? 0 : 1) + "%";
 }
 
 // =============================================================================
